@@ -496,19 +496,17 @@ class PlayViewModel @Inject constructor(
             settingsRepository.getMaxThresholdDb().collect { sceneEffectsController.setMaxThreshold(it) }
         }
 
-        // Attach spatial audio — re-attach on mode change mid-playback
+        // OFF 仅渐变到零。暂停时释放，换曲导致音频会话重建时重新挂载。
         viewModelScope.launch {
-            combine(
-                playerManager.state.map { it.isPlaying },
-                _uiState.map { it.spatialMode }
-            ) { playing, mode ->
-                playing && mode != "OFF"
-            }.collect { shouldAttach ->
-                if (shouldAttach && !spatialAudioController.isActive) {
-                    spatialAudioController.attach(playerManager.getAudioSessionId())
-                } else if (!shouldAttach && spatialAudioController.isActive) {
-                    spatialAudioController.release()
+            combine(playerManager.state, _uiState.map { it.spatialMode }.distinctUntilChanged()) { state, mode ->
+                when {
+                    !state.isPlaying -> 0
+                    mode == "OFF" -> null
+                    else -> playerManager.getAudioSessionId()
                 }
+            }.distinctUntilChanged().collect { id ->
+                if (id == 0) spatialAudioController.release()
+                else if (id != null) spatialAudioController.attach(id)
             }
         }
 
@@ -1130,6 +1128,7 @@ class PlayViewModel @Inject constructor(
 
     fun setStereoBalance(value: Float) = spatialAudioController.setBalance(value)
     fun setStereoDistance(strength: Int) = spatialAudioController.setDistance(strength)
+    val surroundSpeed = spatialAudioController.speed
     fun setSurroundSpeed(speed: Float) = spatialAudioController.setSurroundSpeed(speed)
 
     // ── 淡入淡出 ──────────────────────────────────────────
@@ -1206,7 +1205,7 @@ class PlayViewModel @Inject constructor(
             stopNoise()
         }
         // Apply spatial
-        if (scene.spatialMode.isNotEmpty() && scene.spatialMode != "OFF") {
+        if (scene.spatialMode.isNotEmpty()) {
             try {
                 spatialAudioController.setMode(SpatialMode.valueOf(scene.spatialMode))
                 _uiState.update { it.copy(spatialMode = scene.spatialMode) }

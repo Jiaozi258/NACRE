@@ -207,7 +207,7 @@ fun ProfileScreen(
                         )
                     } else {
                         Text(
-                            stringResource(R.string.profile_not_logged_in),
+                            stringResource(R.string.profile_default_user),
                             color = TextSecondary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Medium
@@ -223,7 +223,7 @@ fun ProfileScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            // ═══ 登录 / 注册 ───────────────────────────────
+            // ═══ 本机资料 ───────────────────────────────
 
             if (isLoggedIn) {
                 // ── 已登录状态 ──────────────────────────────
@@ -250,7 +250,7 @@ fun ProfileScreen(
                         OutlinedButton(
                             onClick = {
                                 viewModel.logout()
-                                Toast.makeText(context, context.getString(R.string.profile_logged_out), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.profile_local_cleared), Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed),
@@ -258,12 +258,12 @@ fun ProfileScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Logout, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.profile_logout))
+                            Text(stringResource(R.string.profile_local_clear))
                         }
                     }
                 }
             } else {
-                // ── 未登录：登录/注册表单 ─────────────────────
+                // ── 创建本机资料 ─────────────────────
 
                 Card(
                     modifier = Modifier
@@ -275,11 +275,9 @@ fun ProfileScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         var inputUsername by remember { mutableStateOf("") }
-                        var inputPassword by remember { mutableStateOf("") }
-                        var isRegisterMode by remember { mutableStateOf(false) }
 
                         Text(
-                            if (isRegisterMode) stringResource(R.string.profile_register) else stringResource(R.string.common_login),
+                            stringResource(R.string.profile_local),
                             color = TextPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
@@ -309,18 +307,6 @@ fun ProfileScreen(
                             shape = RoundedCornerShape(10.dp)
                         )
 
-                        Spacer(Modifier.height(10.dp))
-
-                        OutlinedTextField(
-                            value = inputPassword,
-                            onValueChange = { inputPassword = it },
-                            label = { Text(stringResource(R.string.common_password)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(10.dp)
-                        )
-
                         Spacer(Modifier.height(14.dp))
 
                         Button(
@@ -329,32 +315,13 @@ fun ProfileScreen(
                                     Toast.makeText(context, context.getString(R.string.profile_enter_username), Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
-                                if (isRegisterMode) {
-                                    viewModel.register(inputUsername, inputPassword)
-                                    Toast.makeText(context, context.getString(R.string.profile_register_success), Toast.LENGTH_SHORT).show()
-                                } else {
-                                    viewModel.login(inputUsername, inputPassword)
-                                    Toast.makeText(context, context.getString(R.string.profile_login_success), Toast.LENGTH_SHORT).show()
-                                }
+                                viewModel.createProfile(inputUsername.trim())
                             },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = LocalAccentColor.current),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text(if (isRegisterMode) stringResource(R.string.profile_register) else stringResource(R.string.common_login))
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-
-                        TextButton(
-                            onClick = { isRegisterMode = !isRegisterMode },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                if (isRegisterMode) stringResource(R.string.profile_has_account) else stringResource(R.string.profile_no_account),
-                                color = LocalAccentColor.current,
-                                fontSize = 13.sp
-                            )
+                            Text(stringResource(R.string.profile_local_save))
                         }
                     }
                 }

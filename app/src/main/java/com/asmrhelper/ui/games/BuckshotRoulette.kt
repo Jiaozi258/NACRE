@@ -78,6 +78,11 @@ private data class BrConfig(
     val liveMax: Int = 6
 )
 
+private data class BrMessage(val res: Int, val number: Int? = null) {
+    @Composable
+    fun text(): String = if (number == null) stringResource(res) else stringResource(res, number)
+}
+
 private data class BrState(
     val phase: BrPhase = BrPhase.SETUP,
     val config: BrConfig = BrConfig(),
@@ -92,46 +97,13 @@ private data class BrState(
     val shotgun: Boolean = false,
     val handcuffed: Boolean = false,
     val bombOwner: Int = -1,
-    val message: String = "",
+    val message: BrMessage? = null,
     val winner: Int = -1,
     val round: Int = 1,
     val dealtHeart: Int? = null,
     val dealtBullets: Int? = null,
     val dealtLive: Int? = null
 )
-
-private const val RULES_TEXT = """《恶魔轮盘》简明规则
-
-【目标】
-互射把对方血量打到 0 即获胜。
-
-【开局流程】
-1. 随机抽三张牌定本局参数：
-   ♥ 血量 —— 双方各有多少血
-   ♣ 子弹数 —— 弹膛装几颗子弹
-   ♦ 实弹数 —— 其中几颗是实弹（其余为空弹）
-2. 黑桃牌判定每颗子弹：双数为实弹、单数为空弹，洗牌装膛（数量公开、顺序未知）。
-3. 猜拳/骰子随机决定谁先手。
-
-【你的回合】
-- 可先用任意张道具牌，然后必须开一枪（射对手或射自己）。
-- 射自己 + 空弹：你继续行动一回合。
-- 射对手 + 空弹：轮到对方。
-- 实弹命中：造成 1 点伤害（散弹 ×2），然后轮到对方。
-- 弹膛打空自动重新装弹（按你设定的范围重新随机），并各抽 1~3 张道具。
-
-【道具牌 · 全局牌堆共 37 张，用完即止】
-- 放大镜 A ×5：查看第一发是实弹还是空弹
-- 烟 2 ×5：回 1 点血
-- 啤酒 3 ×5：退掉第一发子弹
-- 散弹 4 ×5：下一发伤害 ×2
-- 手铐 5 ×4：对方跳过下个回合
-- 肾上腺素 6 ×4：偷对方一张道具
-- 转换器 7 ×4：第一发空变实 / 实变空
-- 小灵通 8 ×2：查看第 N 发（N=2~8）
-- 定时炸弹 9 ×1：25% 概率在持有者回合开始时爆炸扣 2 血，否则转交对方
-- 过期药 10 ×2：50% 回 2 血，50% 扣 1 血
-- 每人同种道具最多持 2 张；每回合（含重新装弹）各随机抽 1~3 张。"""
 
 @Composable
 internal fun BuckshotRouletteScreen(onClose: () -> Unit) {
@@ -162,13 +134,13 @@ internal fun BuckshotRouletteScreen(onClose: () -> Unit) {
                 maxHp = hp, playerHp = hp, aiHp = hp,
                 chamber = buildChamber(bullets, live),
                 itemDeck = newItemDeck(),
-                message = "♠ 子弹已装膛"
+                message = BrMessage(R.string.game_br_loaded)
             )
             state = s
             delay(600)
             s = drawItems(s, PLAYER, Random.nextInt(1, 4))
             s = drawItems(s, AI, Random.nextInt(1, 4))
-            s = s.copy(message = "🎴 双方抽取道具牌")
+            s = s.copy(message = BrMessage(R.string.game_br_draw))
             state = s
             delay(600)
             val first = Random.nextInt(2)
@@ -176,7 +148,7 @@ internal fun BuckshotRouletteScreen(onClose: () -> Unit) {
                 currentTurn = first,
                 phase = BrPhase.PLAYING,
                 round = 1,
-                message = if (first == PLAYER) "🎲 你猜拳获胜，先手" else "🎲 人机先手"
+                message = if (first == PLAYER) BrMessage(R.string.game_br_first) else BrMessage(R.string.game_br_ai_first)
             )
             state = s
         }
@@ -303,7 +275,7 @@ private fun ColumnScope.SetupContent(
 @Composable
 private fun ColumnScope.DealingContent(state: BrState) {
     Spacer(Modifier.height(20.dp))
-    Text("正在发牌…", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    Text(stringResource(R.string.game_br_dealing), color = TextSecondary, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     Spacer(Modifier.height(20.dp))
 
     Row(
@@ -331,8 +303,8 @@ private fun ColumnScope.DealingContent(state: BrState) {
     }
 
     Spacer(Modifier.height(24.dp))
-    if (state.message.isNotEmpty()) {
-        Text(state.message, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    if (state.message != null) {
+        Text(state.message.text(), color = TextPrimary, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
     Spacer(Modifier.weight(1f))
 }
@@ -430,11 +402,11 @@ private fun ColumnScope.PlayingContent(
     }
 
     if (state.shotgun) {
-        Text("🔫 散弹已上膛：下一发伤害 ×2", color = accent, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(stringResource(R.string.game_br_boost), color = accent, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
     }
     if (state.bombOwner >= 0) {
         val holder = if (state.bombOwner == PLAYER) stringResource(R.string.game_you) else stringResource(R.string.game_ai)
-        Text("💣 定时炸弹在$holder 处", color = ErrorRed, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Text(stringResource(R.string.game_br_holder, holder), color = ErrorRed, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
     }
     Text(
         text = "${stringResource(R.string.game_br_deck_left, state.itemDeck.size)} · ${stringResource(R.string.game_ai)} ${stringResource(R.string.game_br_items, state.aiItems.size)}",
@@ -442,8 +414,8 @@ private fun ColumnScope.PlayingContent(
         fontSize = 12.sp,
         modifier = Modifier.padding(top = 4.dp)
     )
-    if (state.message.isNotEmpty()) {
-        Text(state.message, color = TextPrimary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+    if (state.message != null) {
+        Text(state.message.text(), color = TextPrimary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     }
 
     Spacer(Modifier.weight(1f))
@@ -621,7 +593,7 @@ private fun RulesDialog(onDismiss: () -> Unit) {
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                Text(RULES_TEXT, color = TextPrimary, fontSize = 13.sp, lineHeight = 20.sp)
+                Text(stringResource(R.string.game_br_guide), color = TextPrimary, fontSize = 13.sp, lineHeight = 20.sp)
             }
         },
         confirmButton = {
@@ -689,34 +661,34 @@ private fun brUseItem(st: BrState, who: Int, item: BrItem): BrState {
     s = when (item) {
         BrItem.MAGNIFIER -> {
             val first = s.chamber.firstOrNull()
-            s.copy(message = when (first) { true -> "🔍 第一发是实弹"; false -> "🔍 第一发是空弹"; null -> "🔍 弹膛已空" })
+            s.copy(message = when (first) { true -> BrMessage(R.string.game_br_next_live); false -> BrMessage(R.string.game_br_next_blank); null -> BrMessage(R.string.game_br_empty) })
         }
-        BrItem.CIGARETTE -> brHeal(s, who, 1).copy(message = "🚬 回 1 点血")
-        BrItem.BEER -> if (s.chamber.isNotEmpty()) s.copy(chamber = s.chamber.drop(1), message = "🍺 退掉第一发子弹") else s
-        BrItem.SHOTGUN -> s.copy(shotgun = true, message = "🔫 散弹上膛，下一发伤害 ×2")
-        BrItem.HANDCUFFS -> s.copy(handcuffed = true, message = "⛓️ 对方下个回合将被跳过")
+        BrItem.CIGARETTE -> brHeal(s, who, 1).copy(message = BrMessage(R.string.game_br_heal))
+        BrItem.BEER -> if (s.chamber.isNotEmpty()) s.copy(chamber = s.chamber.drop(1), message = BrMessage(R.string.game_br_discard)) else s
+        BrItem.SHOTGUN -> s.copy(shotgun = true, message = BrMessage(R.string.game_br_double))
+        BrItem.HANDCUFFS -> s.copy(handcuffed = true, message = BrMessage(R.string.game_br_skip))
         BrItem.ADRENALINE -> {
             val oppHand = if (who == PLAYER) s.aiItems else s.playerItems
-            if (oppHand.isEmpty()) s.copy(message = "💉 对方没有道具可偷")
+            if (oppHand.isEmpty()) s.copy(message = BrMessage(R.string.game_br_nothing))
             else {
                 val stolen = oppHand[Random.nextInt(oppHand.size)]
-                if (who == PLAYER) s.copy(aiItems = removeOne(s.aiItems, stolen), playerItems = s.playerItems + stolen, message = "💉 偷到对方一张道具")
-                else s.copy(playerItems = removeOne(s.playerItems, stolen), aiItems = s.aiItems + stolen, message = "💉 对方偷走你一张道具")
+                if (who == PLAYER) s.copy(aiItems = removeOne(s.aiItems, stolen), playerItems = s.playerItems + stolen, message = BrMessage(R.string.game_br_take))
+                else s.copy(playerItems = removeOne(s.playerItems, stolen), aiItems = s.aiItems + stolen, message = BrMessage(R.string.game_br_taken))
             }
         }
         BrItem.CONVERTER -> {
-            if (s.chamber.isNotEmpty()) s.copy(chamber = s.chamber.toMutableList().apply { this[0] = !this[0] }.toList(), message = "🔁 第一发被调换")
+            if (s.chamber.isNotEmpty()) s.copy(chamber = s.chamber.toMutableList().apply { this[0] = !this[0] }.toList(), message = BrMessage(R.string.game_br_switch))
             else s
         }
         BrItem.PHONE -> {
             val n = Random.nextInt(2, 9).coerceAtMost(s.chamber.size)
-            if (n <= 0) s.copy(message = "📱 弹膛已空")
-            else s.copy(message = "📱 第 $n 发是${if (s.chamber[n - 1]) "实弹" else "空弹"}")
+            if (n <= 0) s.copy(message = BrMessage(R.string.game_br_phone_empty))
+            else s.copy(message = BrMessage(if (s.chamber[n - 1]) R.string.game_br_at_live else R.string.game_br_at_blank, n))
         }
-        BrItem.BOMB -> s.copy(bombOwner = opp, message = "💣 炸弹交给了对方")
+        BrItem.BOMB -> s.copy(bombOwner = opp, message = BrMessage(R.string.game_br_pass))
         BrItem.MEDICINE -> {
-            if (Random.nextFloat() < 0.5f) brHeal(s, who, 2).copy(message = "💊 过期药起效 +2")
-            else brDamage(s, who, 1).copy(message = "💊 过期药失效 -1")
+            if (Random.nextFloat() < 0.5f) brHeal(s, who, 2).copy(message = BrMessage(R.string.game_br_medicine_good))
+            else brDamage(s, who, 1).copy(message = BrMessage(R.string.game_br_medicine_bad))
         }
     }
     return s
@@ -731,9 +703,9 @@ private fun brShoot(st: BrState, who: Int, target: Int): BrState {
     s = s.copy(chamber = s.chamber.drop(1), shotgun = false)
     if (live) {
         s = brDamage(s, target, dmg)
-        s = s.copy(message = "💥 实弹！-$dmg")
+        s = s.copy(message = BrMessage(R.string.game_br_damage, dmg))
     } else {
-        s = s.copy(message = "💨 空弹")
+        s = s.copy(message = BrMessage(R.string.game_br_miss))
     }
     s = checkWinner(s)
     if (s.winner != -1) return s
@@ -747,15 +719,15 @@ private fun brNextTurn(s: BrState, fromWho: Int): BrState {
     val to = 1 - fromWho
     if (st.bombOwner == to) {
         if (Random.nextFloat() < 0.25f) {
-            st = brDamage(st, to, 2).copy(bombOwner = -1, message = "💥 炸弹爆炸！-2")
+            st = brDamage(st, to, 2).copy(bombOwner = -1, message = BrMessage(R.string.game_br_explode))
         } else {
-            st = st.copy(bombOwner = fromWho, message = "⏳ 炸弹没炸，转交给了对方")
+            st = st.copy(bombOwner = fromWho, message = BrMessage(R.string.game_br_transfer))
         }
         st = checkWinner(st)
         if (st.winner != -1) return st
     }
     if (st.handcuffed) {
-        st = st.copy(handcuffed = false, currentTurn = fromWho, message = "⛓️ 被手铐铐住，跳过回合")
+        st = st.copy(handcuffed = false, currentTurn = fromWho, message = BrMessage(R.string.game_br_skipped))
     } else {
         st = st.copy(currentTurn = to)
     }
@@ -769,7 +741,7 @@ private fun reloadIfNeeded(s: BrState): BrState {
     var st = s.copy(chamber = buildChamber(bullets, live), round = s.round + 1)
     st = drawItems(st, PLAYER, Random.nextInt(1, 4))
     st = drawItems(st, AI, Random.nextInt(1, 4))
-    return st.copy(message = "🔄 重新装弹")
+    return st.copy(message = BrMessage(R.string.game_br_reload))
 }
 
 private fun brDamage(s: BrState, who: Int, amount: Int): BrState =

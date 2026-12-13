@@ -521,18 +521,22 @@ class SettingsViewModel @Inject constructor(
 
     /** 重新读取各平台的登录信息（登录/退出后调用），并对已登录但昵称为空的平台按需拉取昵称。 */
     fun refreshAccounts() {
+        _connectionStatus.value = emptyMap()
         _accounts.value = musicSources.value.map { config ->
             val login = settingsRepository.getMusicLogin(config.id)
             AccountInfo(config, login.nickname, login.loginTime)
         }
         resolveMissingNicknames()
+        if (musicSourceManager.sourceForId("netease")?.isLoggedIn?.value == true) {
+            checkConnection("netease")
+        }
     }
 
     /** 网页/扫码登录时 nickname 为空：对已登录平台异步拉取真实昵称（或 QQ 号）补全显示。 */
     private fun resolveMissingNicknames() {
         viewModelScope.launch {
             _accounts.value.forEach { account ->
-                if (account.nickname.isBlank()) {
+                if (account.nickname.isBlank() && account.config.id != "netease") {
                     val source = musicSourceManager.sourceFor(account.config)
                     if (source.isLoggedIn.value) {
                         val nickname = runCatching { source.resolveAccountNickname() }.getOrDefault("")
@@ -553,15 +557,17 @@ class SettingsViewModel @Inject constructor(
     private val _connectionStatus = MutableStateFlow<Map<String, Boolean?>>(emptyMap())
     val connectionStatus: StateFlow<Map<String, Boolean?>> = _connectionStatus.asStateFlow()
 
-    /** 检查已登录平台的连接是否正常。
-     *  未登录的平台不视为“连接正常”——先校验登录态，再用推荐接口（QQ 需登录、网易云校验网络）探测。 */
+    /** 网易云使用账号资料验证，公开推荐即使未登录也可访问。 */
     fun checkConnection(sourceId: String) {
         viewModelScope.launch {
             _connectionStatus.value = _connectionStatus.value + (sourceId to null)
             val source = musicSourceManager.sourceForId(sourceId)
-            val ok = if (source == null || !source.isLoggedIn.value) false else runCatching {
-                source.getRecommendations().first().isNotEmpty()
-            }.getOrDefault(false)
+            val ok = source != null && source.isLoggedIn.value &&
+                runCatching { source.checkConnection() }.getOrDefault(false)
+            val login = settingsRepository.getMusicLogin(sourceId)
+            _accounts.value = _accounts.value.map {
+                if (it.config.id == sourceId) it.copy(nickname = login.nickname, loginTime = login.loginTime) else it
+            }
             _connectionStatus.value = _connectionStatus.value + (sourceId to ok)
         }
     }

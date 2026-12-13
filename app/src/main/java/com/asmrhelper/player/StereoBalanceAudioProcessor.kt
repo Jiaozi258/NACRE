@@ -15,14 +15,16 @@ import javax.inject.Singleton
 @Singleton
 class StereoBalanceAudioProcessor @Inject constructor() : BaseAudioProcessor() {
 
-    @Volatile private var leftGain = 1f
-    @Volatile private var rightGain = 1f
+    @Volatile private var target = 0f
+    private var applied = 0f
 
     /** 设置左右平衡（-1=全左, 0=居中, 1=全右）；线性平衡，居中两侧均为 1.0 不改变响度。 */
     fun setBalance(value: Float) {
-        val b = value.coerceIn(-1f, 1f)
-        leftGain = if (b < 0f) 1f else 1f - b
-        rightGain = if (b > 0f) 1f else 1f + b
+        target = value.coerceIn(-1f, 1f)
+    }
+
+    override fun onFlush() {
+        applied = target
     }
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
@@ -38,14 +40,19 @@ class StereoBalanceAudioProcessor @Inject constructor() : BaseAudioProcessor() {
         val frames = inputBuffer.remaining() / 4
         if (frames <= 0) return
         val outputBuffer = replaceOutputBuffer(frames * 4)
-        val l = leftGain
-        val r = rightGain
+        // 在缓冲区内平滑过渡，避免声像跳变产生咔哒声。
+        val end = target
+        val step = (end - applied) / frames
         repeat(frames) {
+            applied += step
+            val l = 1f - applied.coerceAtLeast(0f)
+            val r = 1f + applied.coerceAtMost(0f)
             val leftSample = (inputBuffer.short * l).toInt().coerceIn(-32768, 32767)
             val rightSample = (inputBuffer.short * r).toInt().coerceIn(-32768, 32767)
             outputBuffer.putShort(leftSample.toShort())
             outputBuffer.putShort(rightSample.toShort())
         }
+        applied = end
         outputBuffer.flip()
     }
 }

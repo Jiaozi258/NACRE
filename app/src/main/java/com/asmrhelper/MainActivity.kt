@@ -27,6 +27,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.asmrhelper.player.PlayerManager
+import com.asmrhelper.data.music.MusicSourceManager
 import com.asmrhelper.domain.repository.SettingsRepository
 import com.asmrhelper.ui.navigation.AsmrNavHost
 import com.asmrhelper.ui.theme.ASMRHelperTheme
@@ -49,6 +50,14 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var playerManager: PlayerManager
+
+    @Inject
+    lateinit var musicSourceManager: MusicSourceManager
+
+    override fun onStart() {
+        super.onStart()
+        musicSourceManager.refreshSessionIfDue()
+    }
 
     /** Android 13+ requires runtime permission for notifications. Without this,
      *  the foreground service notification is silently suppressed by the system. */

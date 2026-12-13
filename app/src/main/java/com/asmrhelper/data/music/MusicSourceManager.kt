@@ -63,6 +63,7 @@ class MusicSourceManager @Inject constructor(
     fun sourceForId(id: String): MusicSource? =
         SourcePresets.ALL.firstOrNull { it.id == id }?.let { sourceFor(it) }
 
+    @Synchronized
     fun sourceFor(config: SourceConfig): MusicSource =
         sourceCache.getOrPut(config.id) {
             val login = settingsRepository.getMusicLogin(config.id)
@@ -93,12 +94,16 @@ class MusicSourceManager @Inject constructor(
                 else -> NeteaseMusicSource(
                     client = okHttpClient,
                     context = context,
-                    persistedCookie = login.cookie,
-                    persistedNickname = login.nickname,
-                    onLoginChanged = onLoginChanged
+                    persisted = login,
+                    save = { settingsRepository.setMusicLogin(config.id, it) }
                 )
             }
         }
+
+    fun refreshSessionIfDue() {
+        val source = sourceFor(SourcePresets.NETEASE) as NeteaseMusicSource
+        scope.launch { source.refreshIfDue() }
+    }
 
     suspend fun setActive(id: String) {
         settingsRepository.setActiveSourceId(id)

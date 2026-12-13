@@ -29,6 +29,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import javax.inject.Inject
 
 /**
@@ -174,6 +175,8 @@ class DiscoverViewModel @Inject constructor(
     val hiddenModules: StateFlow<Set<String>> = settingsRepository.getDiscoverHiddenModules()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    private var refreshJob: Job? = null
+
     init {
         // 初始拉取 + 音源切换 / 登录状态变化时刷新（登录后能立刻看到歌单/电台/每日推荐）。
         viewModelScope.launch {
@@ -183,9 +186,10 @@ class DiscoverViewModel @Inject constructor(
 
     /** 重新拉取推荐 + 排行榜 + 电台 + 用户歌单（音源切换/登录后调用）。 */
     fun refresh() {
+        refreshJob?.cancel()
         _loading.value = true
         _loadFailed.value = false
-        viewModelScope.launch {
+        refreshJob = viewModelScope.launch {
             val source = activeSource.value
             coroutineScope {
                 launch { source.getRecommendations().collect { _recommendations.value = it } }

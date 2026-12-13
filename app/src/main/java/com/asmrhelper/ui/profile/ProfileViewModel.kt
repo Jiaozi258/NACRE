@@ -47,18 +47,13 @@ class ProfileViewModel @Inject constructor(
     private val _avatarPath = MutableStateFlow(prefs.getString("avatar_path", "") ?: "")
     val avatarPath: StateFlow<String> = _avatarPath.asStateFlow()
 
-    fun login(name: String, password: String) {
+    fun createProfile(name: String) {
         _isLoggedIn.value = true
         _username.value = name
         prefs.edit()
             .putBoolean("is_logged_in", true)
             .putString("username", name)
             .apply()
-    }
-
-    fun register(name: String, password: String) {
-        // 模拟注册：直接保存
-        login(name, password)
     }
 
     fun updateProfile(name: String, avatarPath: String) {

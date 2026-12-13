@@ -463,6 +463,22 @@ fun PlayScreen(
                 }
             }
 
+            if (state.spatialMode == "CIRCLE" || state.spatialMode == "SWEEP") {
+                val speed by viewModel.surroundSpeed.collectAsStateWithLifecycle()
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.play_pan_speed, speed), color = TextSecondary,
+                        style = MaterialTheme.typography.labelMedium)
+                    Slider(
+                        value = speed,
+                        onValueChange = viewModel::setSurroundSpeed,
+                        valueRange = 0.5f..3f,
+                        steps = 24,
+                        modifier = Modifier.weight(1f).padding(start = 12.dp),
+                        colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
+                    )
+                }
+            }
+
             // 场景 + 书签
             Row(
                 modifier = Modifier.fillMaxWidth(),

@@ -18,9 +18,8 @@ import java.security.MessageDigest
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.asmrhelper.domain.model.music.MusicLogin
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
@@ -37,17 +36,15 @@ import kotlin.random.Random
 class NeteaseMusicSource(
     private val client: OkHttpClient,
     private val context: Context,
-    persistedCookie: String = "",
-    persistedNickname: String = "",
-    private val onLoginChanged: (cookie: String, nickname: String, loginTime: Long) -> Unit = { _, _, _ -> }
+    persisted: MusicLogin = MusicLogin(),
+    save: (MusicLogin) -> Unit = {}
 ) : MusicSource {
 
     override val id: String = "netease"
     override val displayNameRes: Int = R.string.source_netease
 
-    private var cookie: String = persistedCookie
-    private var nickname: String = persistedNickname
-    private var uid: String = ""
+    private val session = NeteaseSession(persisted, save, ::postOnce)
+    private val cookie get() = session.login.cookie
 
     private val prefs = context.getSharedPreferences("asmr_settings", Context.MODE_PRIVATE)
 
@@ -61,13 +58,15 @@ class NeteaseMusicSource(
     /** xeapi 公钥状态缓存（内存 + SharedPreferences）。 */
     private var cachedPublicKeyState: PublicKeyState? = null
 
-    private val _isLoggedIn = MutableStateFlow(cookie.contains("MUSIC_U"))
-    override val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
+    override val isLoggedIn: StateFlow<Boolean> = session.isLoggedIn
+
+    override suspend fun checkConnection() = session.verify()
+    suspend fun refreshIfDue() = session.refreshIfDue()
 
     override val supportsAccountLogin: Boolean = true
     override val webLogin: WebLoginConfig =
         // `__csrf` 在登录页匿名状态下也会下发，会导致"未登录也判登录"；仅以 MUSIC_U 为准。
-        WebLoginConfig("https://music.163.com/#/login", "https://music.163.com", setOf("MUSIC_U"))
+        WebLoginConfig("https://music.163.com/#/login", "https://music.163.com", setOf("MUSIC_U"), companionKeys = setOf("__csrf"))
 
     override fun search(keyword: String, page: Int): Flow<List<RemoteSong>> = flow {
         ensureAnonymousSession()
@@ -184,23 +183,20 @@ class NeteaseMusicSource(
 
     /** 用户歌单：需登录并解析出 uid；匿名/失败返回空。 */
     override fun getUserPlaylists(): Flow<List<RemotePlaylist>> = flow {
-        val u = resolveUid()
-        if (u.isBlank()) {
-            emit(emptyList())
-            return@flow
+        val response = session.personal("/weapi/user/playlist") { uid ->
+            json(mapOf("uid" to uid, "limit" to "30", "offset" to "0"))
         }
-        val body = json(mapOf("uid" to u, "limit" to "30", "offset" to "0"))
-        emit(NeteaseJson.parseUserPlaylists(weapiPost("/weapi/user/playlist", body)))
+        emit(NeteaseJson.parseUserPlaylists(response))
     }
 
     /** 私人 FM（电台）：需登录；匿名/失败返回空。 */
     override fun getRadio(): Flow<List<RemoteSong>> = flow {
-        emit(NeteaseJson.parseRadio(weapiPost("/weapi/v1/radio/get", "{}")))
+        emit(NeteaseJson.parseRadio(session.personal("/weapi/v1/radio/get")))
     }
 
     /** 每日推荐歌曲：需登录；匿名/失败返回空。 */
     override fun getDailyRecommendSongs(): Flow<List<RemoteSong>> = flow {
-        emit(NeteaseJson.parseDailyRecommend(weapiPost("/weapi/v1/discovery/recommend/songs", "{}")))
+        emit(NeteaseJson.parseDailyRecommend(session.personal("/weapi/v1/discovery/recommend/songs")))
     }
 
     /** 推荐歌单（探索模块「歌单推荐」）；匿名可用。 */
@@ -263,14 +259,15 @@ class NeteaseMusicSource(
             ))
         }
         val path = if (isEmail) "/weapi/login" else "/weapi/login/cellphone"
-        val resp = weapiPostRaw(path, body)
-        val ck = resp.cookie.ifBlank { NeteaseJson.parseQrCookie(resp.body) }
-        if (NeteaseJson.parseCode(resp.body) == 200 && ck.contains("MUSIC_U")) {
-            cookie = ck
-            nickname = NeteaseJson.parseLoginNickname(resp.body).ifBlank { username }
-            uid = NeteaseJson.parseLoginUid(resp.body)
-            _isLoggedIn.value = true
-            onLoginChanged(cookie, nickname, System.currentTimeMillis())
+        ensureAnonymousSession()
+        val before = session.login
+        val resp = postOnce(path, body, before.cookie)
+        val ck = resp.mergedCookies(NeteaseJson.parseQrCookie(resp.body))
+        if (resp.code == 200 && session.signIn(
+                ck, NeteaseJson.parseLoginNickname(resp.body).ifBlank { username },
+                NeteaseJson.parseLoginUid(resp.body), before
+            )
+        ) {
             emit(Result.success(Unit))
         } else {
             val msg = NeteaseJson.parseMessage(resp.body).ifBlank { context.getString(R.string.login_failed) }
@@ -280,88 +277,50 @@ class NeteaseMusicSource(
 
     /** 从 WebView 登录页拿到的 cookie 注入登录态。 */
     override fun importLogin(cookie: String, nickname: String) {
-        this.cookie = cookie
-        this.nickname = nickname
-        _isLoggedIn.value = cookie.contains("MUSIC_U")
-        onLoginChanged(cookie, nickname, System.currentTimeMillis())
+        session.signIn(cookie, nickname)
     }
 
-    /** 网页登录无昵称：按需拉取当前登录用户资料（`/weapi/w/nuser/account/get` 返回 profile.nickname）。 */
     override suspend fun resolveAccountNickname(): String {
-        if (nickname.isNotBlank()) return nickname
-        val resp = weapiPost("/weapi/w/nuser/account/get", "{}")
-        val n = NeteaseJson.parseLoginNickname(resp)
-        if (n.isBlank()) return ""
-        nickname = n
-        onLoginChanged(cookie, n, System.currentTimeMillis())
-        return n
+        if (session.login.nickname.isBlank() && isLoggedIn.value) session.verify()
+        return session.login.nickname
     }
 
     override fun logout() {
-        cookie = ""
-        nickname = ""
-        uid = ""
-        _isLoggedIn.value = false
-        onLoginChanged("", "", 0L)
+        session.logout()
     }
 
-    /** 惰性解析登录用户 uid（账号密码登录已带，WebView 导入时按需拉取）。 */
-    private suspend fun resolveUid(): String {
-        if (uid.isNotBlank()) return uid
-        val resp = weapiPost("/weapi/w/nuser/account/get", "{}")
-        val u = NeteaseJson.parseLoginUid(resp)
-        if (u.isNotBlank()) uid = u
-        return uid
+    private suspend fun weapiPost(path: String, jsonBody: String): String {
+        ensureAnonymousSession()
+        val snapshot = session.login
+        val reply = postOnce(path, jsonBody, snapshot.cookie)
+        session.acceptCookies(snapshot, reply)
+        return reply.body
     }
 
-    // ── weapi POST ──────────────────────────────────────
-
-    private data class WeapiResp(val body: String, val cookie: String)
-
-    private suspend fun weapiPost(path: String, jsonBody: String): String =
-        weapiPostRaw(path, jsonBody).body
-
-    private suspend fun weapiPostRaw(path: String, jsonBody: String): WeapiResp {
-        if (cookie.isBlank()) ensureAnonymousSession()
-        return postOnce(path, jsonBody)
-    }
-
-    private suspend fun postOnce(path: String, jsonBody: String): WeapiResp =
+    private suspend fun postOnce(path: String, jsonBody: String, requestCookie: String): NeteaseReply =
         withContext(Dispatchers.IO) {
             try {
-                val form = Weapi.encrypt(jsonBody)
+                val csrf = cookieValue("__csrf", requestCookie)
+                val payload = JSONObject(jsonBody).put("csrf_token", csrf)
+                val form = Weapi.encrypt(payload.toString())
                 val body = FormBody.Builder()
                     .add("params", form.params)
                     .add("encSecKey", form.encSecKey)
                     .build()
                 val builder = Request.Builder()
-                    .url("https://music.163.com$path")
+                    .url("https://music.163.com$path?csrf_token=${urlEncode(csrf)}")
                     .header("User-Agent", USER_AGENT)
                     .header("Referer", "https://music.163.com")
                     .post(body)
-                if (cookie.isNotBlank()) builder.header("Cookie", cookie)
+                if (requestCookie.isNotBlank()) builder.header("Cookie", requestCookie)
                 client.newCall(builder.build()).execute().use { resp ->
-                    val respBody = if (resp.isSuccessful) resp.body?.string() ?: "" else ""
-                    WeapiResp(respBody, extractCookie(resp.headers("Set-Cookie"), cookie))
+                    if (resp.code == 401) NeteaseReply("""{"code":401}""")
+                    else NeteaseReply(resp.body?.string().orEmpty(), resp.headers("Set-Cookie"))
                 }
-            } catch (_: Exception) {
-                WeapiResp("", cookie)
+            } catch (_: java.io.IOException) {
+                NeteaseReply("")
             }
         }
-
-    /** 从 Set-Cookie 里取 `MUSIC_U`/`__csrf`，保留已有值，拼成 Cookie 头。 */
-    private fun extractCookie(setCookies: List<String>, existing: String): String {
-        if (setCookies.isEmpty()) return existing
-        val map = linkedMapOf<String, String>()
-        (listOf(existing) + setCookies).forEach { header ->
-            header.split(';').forEach { part ->
-                val kv = part.trim().split('=', limit = 2)
-                if (kv.size == 2 && kv[0].isNotBlank()) map[kv[0]] = kv[1]
-            }
-        }
-        return map.filterKeys { it == "MUSIC_U" || it == "__csrf" }
-            .entries.joinToString("; ") { "${it.key}=${it.value}" }
-    }
 
     private fun json(map: Map<String, String>): String {
         val obj = JSONObject()
@@ -373,13 +332,11 @@ class NeteaseMusicSource(
 
     /** 免登录也要一个游客 cookie（`MUSIC_A`），否则搜索/播放常返回空。 */
     private suspend fun ensureAnonymousSession() {
-        if (cookie.contains("MUSIC_U") || cookie.contains("MUSIC_A")) return
+        val before = session.login
+        if (before.cookie.isNotBlank()) return
         val state = loadOrFetchPublicKey() ?: return
         val musicA = registerAnonymous(state)
-        if (musicA.isNotBlank()) {
-            cookie = musicA
-            onLoginChanged(cookie, nickname, 0L)
-        }
+        session.acceptGuest(before, musicA)
     }
 
     /** 拉取并缓存 xeapi 公钥（`/api/bsr/sk/get`，明文 + HMAC 签名）。 */
@@ -589,8 +546,8 @@ class NeteaseMusicSource(
     private fun urlEncode(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
 
     /** 从当前 cookie 串提取单个键值（无则空串）。 */
-    private fun cookieValue(name: String): String =
-        Regex("""(?:^|;\s*)$name=([^;]*)""").find(cookie)?.groupValues?.get(1)?.trim() ?: ""
+    private fun cookieValue(name: String, raw: String = cookie): String =
+        Regex("""(?:^|;\s*)$name=([^;]*)""").find(raw)?.groupValues?.get(1)?.trim() ?: ""
 
     companion object {
         private const val ID_XOR_KEY = "3go8&$8*3*3h0k(2)2"

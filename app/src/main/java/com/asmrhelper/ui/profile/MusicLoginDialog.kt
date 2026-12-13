@@ -181,11 +181,13 @@ private fun QrWebLoginPanel(source: MusicSource, config: WebLoginConfig, onDone:
     var status by remember { mutableStateOf(context.getString(R.string.login_loading)) }
 
     // 轮询 WebView cookie，检测到任一鉴权键即完成登录（按 name 精确匹配，避免误命中子串）。
-    LaunchedEffect(config) {
+    var loginPageReady by remember(config) { mutableStateOf(false) }
+    LaunchedEffect(config, loginPageReady) {
+        if (!loginPageReady) return@LaunchedEffect
         while (true) {
             val all = CookieManager.getInstance().getCookie(config.cookieDomain) ?: ""
-            if (config.cookieKeys.any { Cookies.hasKey(all, it) }) {
-                source.importLogin(Cookies.select(all, config.cookieKeys), "")
+            if (config.cookieKeys.any { Cookies.select(all, setOf(it)).substringAfter('=', "").isNotBlank() }) {
+                source.importLogin(Cookies.select(all, config.cookieKeys + config.companionKeys), "")
                 Toast.makeText(context, context.getString(R.string.login_success), Toast.LENGTH_SHORT).show()
                 onDone()
                 break
@@ -214,11 +216,11 @@ private fun QrWebLoginPanel(source: MusicSource, config: WebLoginConfig, onDone:
                         }
                     }
                     // 打开登录页前清空旧 Cookie，避免退出后再次扫码自动登回上个账号
-                    CookieManager.getInstance().run {
-                        removeAllCookies(null)
-                        flush()
+                    // 等旧登录页的 Cookie 清理完成后再轮询，防止误导入旧账号。
+                    CookieManager.getInstance().removeAllCookies {
+                        loadUrl(config.url)
+                        loginPageReady = true
                     }
-                    loadUrl(config.url)
                 }
             },
             modifier = Modifier.fillMaxSize()

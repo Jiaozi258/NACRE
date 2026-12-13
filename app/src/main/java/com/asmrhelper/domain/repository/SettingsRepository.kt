@@ -143,7 +143,7 @@ interface SettingsRepository {
 
     // ── 音乐平台登录态（cookie + 昵称，键 music_login_<id>）──
     fun getMusicLogin(sourceId: String): MusicLogin
-    suspend fun setMusicLogin(sourceId: String, login: MusicLogin)
+    fun setMusicLogin(sourceId: String, login: MusicLogin)
     suspend fun clearMusicLogin(sourceId: String)
 
     // ── 播放页背景 / 音质 / 歌词偏移 ─────────────────────

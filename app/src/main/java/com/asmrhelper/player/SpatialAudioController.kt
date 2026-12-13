@@ -13,6 +13,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.abs
 
 enum class SpatialMode {
     OFF,
@@ -36,7 +38,10 @@ class SpatialAudioController @Inject constructor(
     @Volatile private var lastStrength: Short = 0
 
     /** 环绕动画速度倍率（0.5~3.0） */
-    @Volatile private var surroundSpeed: Float = 1f
+    private val _speed = MutableStateFlow(1f)
+    val speed = _speed.asStateFlow()
+    private var pan = 0f
+    private var sessionId = 0
 
     /** 左右平衡 (-1=全左, 0=居中, 1=全右) —— 由 StereoBalanceAudioProcessor 真实作用于 L/R 增益 */
     private val _balance = MutableStateFlow(0f)
@@ -45,69 +50,41 @@ class SpatialAudioController @Inject constructor(
     @Volatile var currentMode: SpatialMode = SpatialMode.OFF
         private set
 
-    @Volatile var isActive: Boolean = false
-        private set
-
     fun attach(audioSessionId: Int) {
+        if (sessionId == audioSessionId) return
         release()
-        if (audioSessionId == 0) return
-
+        if (audioSessionId <= 0) return
+        sessionId = audioSessionId
         try {
             val v = Virtualizer(0, audioSessionId)
-            v.enabled = true
             virtualizer = v
             applyStrength(v, 0)
-            // 重新应用当前模式强度（此时 virtualizer 已就绪）
-            if (currentMode != SpatialMode.OFF) {
-                isActive = true
-                applyModeStrength()
-            }
+            v.enabled = true
         } catch (_: Exception) {
-            // Audio effects not supported on this device
+            // 部分设备不支持 Virtualizer，仍可用 PCM 处理器实现声像移动。
+            runCatching { virtualizer?.release() }
             virtualizer = null
-            isActive = false
         }
+        setMode(currentMode)
     }
 
     fun setMode(mode: SpatialMode) {
         currentMode = mode
         animJob?.cancel()
         fadeJob?.cancel()
+        setPan(0f)
+        if (sessionId == 0) return
 
-        if (mode == SpatialMode.OFF) {
-            isActive = false
-            val v = virtualizer
-            // 关闭时只把强度渐变归零、保持 effect 启用，避免 enable/disable 突变爆音
-            if (v != null) fadeJob = scope.launch { fadeStrengthTo(v, 0) }
-            return
+        val target = when (mode) {
+            SpatialMode.OFF -> 0
+            SpatialMode.D3 -> 300
+            SpatialMode.WIDE -> 800
+            SpatialMode.SWEEP, SpatialMode.CIRCLE -> 400
         }
-        // 若 virtualizer 尚未创建（尚未 attach），这里先不置 isActive=true，
-        // 让 ViewModel 的 attach 守卫能触发 attach()；attach() 完成后会
-        // 通过 applyModeStrength() 应用 currentMode。
-        val v = virtualizer ?: return
-        isActive = true
-        when (mode) {
-            SpatialMode.D3 -> fadeJob = scope.launch { fadeStrengthTo(v, 300) }
-            SpatialMode.WIDE -> fadeJob = scope.launch { fadeStrengthTo(v, 800) }
-            SpatialMode.SWEEP, SpatialMode.CIRCLE -> {
-                applyStrength(v, 400)
-                startPanAnimation(mode == SpatialMode.CIRCLE)
-            }
-            SpatialMode.OFF -> {}
-        }
-    }
-
-    /** attach 时恢复用户已选模式：直接应用强度（首次创建，无爆音风险）。 */
-    private fun applyModeStrength() {
-        val v = virtualizer ?: return
-        when (currentMode) {
-            SpatialMode.OFF -> applyStrength(v, 0)
-            SpatialMode.D3 -> applyStrength(v, 300)
-            SpatialMode.WIDE -> applyStrength(v, 800)
-            SpatialMode.SWEEP, SpatialMode.CIRCLE -> {
-                applyStrength(v, 400)
-                startPanAnimation(currentMode == SpatialMode.CIRCLE)
-            }
+        // 关闭时保留效果器，播放停止或会话更换后再释放。
+        virtualizer?.let { v -> fadeJob = scope.launch { fadeStrengthTo(v, target) } }
+        if (mode == SpatialMode.SWEEP || mode == SpatialMode.CIRCLE) {
+            startPanAnimation(mode == SpatialMode.CIRCLE)
         }
     }
 
@@ -134,7 +111,12 @@ class SpatialAudioController @Inject constructor(
      *  由注入主播放器的 StereoBalanceAudioProcessor 真实作用于左右声道增益。 */
     fun setBalance(value: Float) {
         _balance.value = value.coerceIn(-1f, 1f)
-        balanceProcessor.setBalance(_balance.value)
+        setPan(pan)
+    }
+
+    private fun setPan(value: Float) {
+        pan = value
+        balanceProcessor.setBalance(panBalance(_balance.value, pan))
     }
 
     /** 设置声源距离（Virtualizer 强度 0~1000） */
@@ -144,24 +126,19 @@ class SpatialAudioController @Inject constructor(
 
     /** 设置环绕速度倍率 */
     fun setSurroundSpeed(speed: Float) {
-        surroundSpeed = speed.coerceIn(0.5f, 3f)
-        // 若正在环绕动画，重启以应用新速度
-        if (currentMode == SpatialMode.CIRCLE && isActive) {
-            animJob?.cancel()
-            startPanAnimation(true)
-        }
+        _speed.value = speed.coerceIn(0.5f, 3f)
     }
 
     private fun startPanAnimation(circular: Boolean) {
         animJob = scope.launch {
-            var t = 0f
-            while (isActive) {
-                if (circular) {
-                    val depth = (sin(t * 1.7f) * 0.5f + 0.5f).toFloat()
-                    virtualizer?.let { applyStrength(it, (400 + depth * 500).toInt()) }
+            var phase = 0.0
+            while (true) {
+                setPan(sin(phase).toFloat() * 0.85f)
+                if (circular && fadeJob?.isActive != true) {
+                    virtualizer?.let { applyStrength(it, (650 - 250 * cos(phase)).toInt()) }
                 }
-                t += 0.05f * surroundSpeed
-                delay((30L / surroundSpeed).toLong().coerceAtLeast(10L))
+                phase += 0.05 * _speed.value
+                delay(30L)
             }
         }
     }
@@ -169,14 +146,24 @@ class SpatialAudioController @Inject constructor(
     fun release() {
         animJob?.cancel()
         animJob = null
+        fadeJob?.cancel()
+        fadeJob = null
+        sessionId = 0
+        setPan(0f)
         // 不再 cancel scope：这是单例，scope 必须跨 attach/release 周期存活，
         // 否则后续 startPanAnimation 的 scope.launch 会落到已取消的 scope 上，
         // 导致扫掠/环绕动画静默失效。
         virtualizer?.let {
-            try { it.setStrength(0.toShort()); it.enabled = false; it.release() } catch (_: Exception) { }
+            runCatching { it.setStrength(0.toShort()) }
+            runCatching { it.enabled = false }
+            runCatching { it.release() }
         }
         virtualizer = null
-        isActive = false
+        lastStrength = 0
         // 保留 currentMode，使重新 attach 时能恢复用户已选的模式
     }
 }
+
+/** 自动移动只使用手动平衡剩余的余量，停止时准确回到用户设置。 */
+internal fun panBalance(balance: Float, pan: Float): Float =
+    (balance + pan * (1f - abs(balance))).coerceIn(-1f, 1f)

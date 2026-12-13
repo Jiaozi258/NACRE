@@ -10,6 +10,7 @@ import com.asmrhelper.domain.model.music.RemoteSong
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
 
 /**
  * 音乐音源统一接口。由各平台的原生实现（如 `NeteaseMusicSource`）直接请求
@@ -23,13 +24,17 @@ data class WebLoginConfig(
     val cookieDomain: String,
     val cookieKeys: Set<String>,
     val userAgent: String? = null,
-    val hintRes: Int? = null
+    val hintRes: Int? = null,
+    // 同登录凭据一起保存，但这些键单独出现时不能判定为已登录。
+    val companionKeys: Set<String> = emptySet()
 )
 
 interface MusicSource {
     val id: String
     @get:StringRes val displayNameRes: Int
     val isLoggedIn: StateFlow<Boolean>
+
+    suspend fun checkConnection(): Boolean = isLoggedIn.value && getRecommendations().first().isNotEmpty()
 
     /** 网页登录（WebView 抓 Cookie）配置；null 表示该源不支持网页登录。 */
     val webLogin: WebLoginConfig?

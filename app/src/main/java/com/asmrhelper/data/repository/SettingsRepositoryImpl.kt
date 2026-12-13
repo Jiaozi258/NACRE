@@ -526,18 +526,22 @@ class SettingsRepositoryImpl @Inject constructor(
             MusicLogin(
                 cookie = obj.optString("cookie"),
                 nickname = obj.optString("nickname"),
-                loginTime = obj.optLong("loginTime", 0L)
+                loginTime = obj.optLong("loginTime", 0L),
+                uid = obj.optString("uid", ""),
+                refreshedAt = obj.optLong("refreshedAt", 0L)
             )
         } catch (_: Exception) {
             MusicLogin()
         }
     }
 
-    override suspend fun setMusicLogin(sourceId: String, login: MusicLogin) {
+    override fun setMusicLogin(sourceId: String, login: MusicLogin) {
         val obj = org.json.JSONObject()
         obj.put("cookie", login.cookie)
         obj.put("nickname", login.nickname)
         obj.put("loginTime", login.loginTime)
+        obj.put("uid", login.uid)
+        obj.put("refreshedAt", login.refreshedAt)
         prefs.edit().putString("music_login_$sourceId", obj.toString()).apply()
     }
 

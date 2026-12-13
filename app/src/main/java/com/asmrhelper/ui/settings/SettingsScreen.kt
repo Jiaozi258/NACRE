@@ -708,7 +708,12 @@ private fun AccountCard(
                     formatLoginTime(context, loginTime)
                 )
             } else {
-                Text(stringResource(R.string.settings_account_not_logged), color = TextHint, fontSize = 12.sp)
+                val expired = config.id == "netease" && loginTime > 0
+                Text(
+                    stringResource(if (expired) R.string.settings_account_expired else R.string.settings_account_not_logged),
+                    color = if (expired) ErrorRed else TextHint,
+                    fontSize = 12.sp
+                )
             }
 
             if (isLoggedIn) {
@@ -738,7 +743,7 @@ private fun AccountCard(
                             Text(statusText, color = statusColor, fontSize = 13.sp)
                             Spacer(Modifier.width(8.dp))
                         }
-                        TextButton(onClick = onCheckConnection) {
+                        TextButton(onClick = onCheckConnection, enabled = !checked || status != null) {
                             Text(
                                 stringResource(R.string.settings_account_check_connection),
                                 color = LocalAccentColor.current,

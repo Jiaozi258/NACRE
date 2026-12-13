@@ -5,5 +5,7 @@ package com.asmrhelper.domain.model.music
 data class MusicLogin(
     val cookie: String = "",
     val nickname: String = "",
-    val loginTime: Long = 0L
+    val loginTime: Long = 0L,
+    val uid: String = "",
+    val refreshedAt: Long = 0L
 )
