@@ -12,6 +12,7 @@ import dagger.hilt.android.HiltAndroidApp
 class AsmrApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        com.asmrhelper.ui.theme.Appearance.initialize(this)
         CrashHandler.setup(this)
         ensureNotificationChannel()
     }

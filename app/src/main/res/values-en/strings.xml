@@ -300,7 +300,6 @@
     <string name="play_balance_left">Left</string>
     <string name="play_balance_right">Right</string>
     <string name="play_balance_center">Center</string>
-    <string name="play_eq_hint">Equalizer (more bands in settings)</string>
     <string name="play_eq_low">Low</string>
     <string name="play_eq_mid">Mid</string>
     <string name="play_eq_high">High</string>
@@ -603,7 +602,7 @@
     <string name="settings_remember_playback">Resume playback</string>
     <string name="settings_remember_playback_desc">Restore the last track and position on launch; when off, each launch starts blank</string>
     <string name="settings_ambient_fade">Ambient fade in/out</string>
-    <string name="settings_ambient_fade_desc">Fade ambient sounds in for 1s and out for 1s for smoother loops</string>
+    <string name="settings_ambient_fade_desc">Smooth transitions when starting, switching, stopping or looping</string>
     <string name="settings_bluetooth_stop">Pause when device disconnects</string>
     <string name="settings_bluetooth_stop_desc">Auto-pause when Bluetooth headphones or speakers disconnect</string>
     <string name="settings_bluetooth_resume">Resume when device connects</string>
@@ -611,9 +610,9 @@
     <string name="settings_pause_on_other">Pause when other apps play</string>
     <string name="settings_pause_on_other_desc">Auto-pause when other apps play audio or video</string>
     <string name="settings_seek_seconds">Seek time: %d seconds</string>
-    <string name="settings_volume_fade_off">Volume fade: off</string>
-    <string name="settings_volume_fade">Volume fade: %d ms</string>
-    <string name="settings_volume_fade_desc">Fade-in on play and fade-out on pause duration</string>
+    <string name="settings_volume_fade_off">Fade-in on resume is off</string>
+    <string name="settings_volume_fade">Fade in on resume for %d ms</string>
+    <string name="settings_volume_fade_desc">Applies only when resuming playback.</string>
 
     <!-- Equalizer -->
     <string name="settings_eq_not_ready">Equalizer not ready, play an audio first</string>
@@ -992,4 +991,26 @@
     <string name="profile_local_save">Save nickname</string>
     <string name="profile_local_clear">Clear local profile</string>
     <string name="profile_local_cleared">Local profile cleared</string>
+    <string name="ui_style">Interface style</string>
+    <string name="ui_motion">Reduce motion</string>
+    <string name="ui_pearl">Neumorphism</string>
+    <string name="ui_classic">Classic</string>
+    <string name="ui_base">Use theme background</string>
+    <string name="ui_person">Personalization</string>
+    <string name="ui_sound">Playback and sound</string>
+    <string name="ui_content">Content and storage</string>
+    <string name="ui_loop">Change repeat mode</string>
+    <string name="ui_tracks">Local tracks</string>
+    <string name="ui_discover">Discover</string>
+    <string name="ui_global">Global image</string>
+    <string name="ui_background">ASMR background</string>
+    <string name="ui_priority">Track artwork bindings take priority</string>
+    <string name="ui_theme_default">Default</string>
+    <string name="ambient_sources">Openly licensed ambient sounds</string>
+    <string name="ambient_source_note">Open a link, then import your download above. Check the license for each recording.</string>
+    <string name="ambient_forest">Forest recordings · CC0</string>
+    <string name="ambient_loops">Loopable ambience · CC0</string>
+    <string name="fade_each">Fade in and out for %.1f s each</string>
+    <string name="pause_fade">Fade out on pause</string>
+    <string name="fade_pause_time">Fade out over %.1f s</string>
 </resources>

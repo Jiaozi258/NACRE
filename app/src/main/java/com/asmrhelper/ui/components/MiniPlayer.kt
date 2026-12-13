@@ -1,5 +1,7 @@
 package com.asmrhelper.ui.components
 
+import androidx.compose.foundation.layout.*
+import com.asmrhelper.ui.theme.*
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -47,6 +49,22 @@ fun MiniPlayer(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (Soft) {
+        Row(modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)
+            .reliefSurface(24.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 20.dp)) {
+                Text(title.ifEmpty { stringResource(R.string.play_not_playing) }, color = TextPrimary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(4.dp).reliefSurface(2.dp, 1.dp, true)) {
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(LocalAccentColor.current))
+                }
+            }
+            PearlIcon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                stringResource(if (isPlaying) R.string.play_pause else R.string.play_play), onPlayPause)
+        }
+        return
+    }
     val bgColor by animateColorAsState(
         targetValue = if (isPlaying) LocalAccentColor.current.copy(alpha = 0.08f) else DarkSurface,
         animationSpec = tween(300)

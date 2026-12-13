@@ -1,5 +1,14 @@
 package com.asmrhelper.ui.discover
 
+import androidx.compose.material3.MaterialTheme
+import com.asmrhelper.ui.components.PearlIcon
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.layout.*
+import com.asmrhelper.ui.theme.*
+import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
+import com.asmrhelper.ui.components.AppField as OutlinedTextField
+import com.asmrhelper.ui.components.AppSwitch as Switch
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -34,13 +43,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -183,6 +189,12 @@ fun DiscoverScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
+            if (Soft) Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.ui_discover), Modifier.weight(1f), color = TextPrimary,
+                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                PearlIcon(Icons.Filled.Tune, stringResource(R.string.discover_settings_title), { showSettingsDialog = true })
+            }
             SearchBar(
                 query = query,
                 onQueryChange = viewModel::onQueryChange,
@@ -344,6 +356,7 @@ fun DiscoverScreen(
 
     if (showSettingsDialog) {
         DiscoverSettingsDialog(
+            platform = musicSources.firstOrNull { it.id == activeSourceId }?.displayNameRes,
             hiddenModules = hiddenModules,
             onToggle = viewModel::toggleModule,
             onOpenPlatformSwitch = {
@@ -426,7 +439,7 @@ private fun SearchBar(
                 unfocusedTextColor = TextPrimary
             )
         )
-        IconButton(onClick = onOpenSettings) {
+        if (!Soft) IconButton(onClick = onOpenSettings) {
             Icon(Icons.Filled.Settings, stringResource(R.string.discover_settings_title), tint = TextSecondary)
         }
     }
@@ -452,10 +465,12 @@ private fun DiscoverTabRow(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
+                    .background(if (selected && !Soft) accent.copy(alpha = 0.18f) else Color.Transparent)
                     .appleClickable { onSelect(i) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
+                if (Soft && selected) Box(Modifier.align(Alignment.BottomCenter).width(24.dp).height(3.dp)
+                    .background(accent, RoundedCornerShape(2.dp)))
                 Text(
                     stringResource(labelRes),
                     color = if (selected) accent else TextSecondary,
@@ -534,7 +549,7 @@ private fun SearchTabRow(selectedIndex: Int, labels: List<Int>, onSelect: (Int) 
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
+                    .background(if (selected && !Soft) accent.copy(alpha = 0.18f) else Color.Transparent)
                     .appleClickable { onSelect(i) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
@@ -742,12 +757,37 @@ private fun RecommendTab(
         }
         return
     }
+    val featured = Soft
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
     ) {
+        if (featured) item(key = "spotlight") {
+            val song = recommendations.first()
+            Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)
+                .reliefSurface().clip(RoundedCornerShape(24.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFFF0EDFF), Color(0xFFB4BAF6))))
+                .appleClickable { onPlay(recommendations, 0) }) {
+                if (!song.coverUrl.isNullOrBlank()) AsyncImage(model = song.coverUrl, contentDescription = null,
+                    contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                Row(Modifier.fillMaxWidth().heightIn(min = 144.dp).background(Brush.horizontalGradient(
+                    listOf(Color(0xFFF1EFFF), Color(0xDDE6E4FF), Color(0x11534CBA)))).padding(20.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.discover_recommendations), color = Color(0xFF594BBF),
+                            style = MaterialTheme.typography.labelMedium)
+                        Text(song.title, Modifier.padding(vertical = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            color = Color(0xFF2D314C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(song.artist, color = Color(0xFF505574), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.width(18.dp))
+                    Icon(Icons.Filled.PlayArrow, stringResource(R.string.play_play),
+                        Modifier.size(50.dp).background(Pearl, CircleShape).padding(10.dp), tint = Iris)
+                }
+            }
+        }
         itemsIndexed(recommendations, key = { _, it -> "rec:${it.sourceId}:${it.id}" }) { index, song ->
-            SongRow(song = song, onPlay = { onPlay(recommendations, index) })
+            if (!featured || index != 0) SongRow(song = song, onPlay = { onPlay(recommendations, index) })
         }
     }
 }
@@ -1094,6 +1134,7 @@ private fun PlatformSwitchDialog(
 ) {
     val context = LocalContext.current
     AlertDialog(
+        sheet = true, scroll = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.discover_switch_platform_title), color = TextPrimary) },
         text = {
@@ -1296,6 +1337,7 @@ private fun BigCover(coverUrl: String?) {
 
 @Composable
 private fun DiscoverSettingsDialog(
+    platform: Int?,
     hiddenModules: Set<String>,
     onToggle: (String) -> Unit,
     onOpenPlatformSwitch: () -> Unit,
@@ -1310,6 +1352,7 @@ private fun DiscoverSettingsDialog(
         DiscoverModule.RECENT to R.string.discover_recent
     )
     AlertDialog(
+        sheet = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.discover_settings_title), color = TextPrimary) },
         text = {
@@ -1328,6 +1371,7 @@ private fun DiscoverSettingsDialog(
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f)
                     )
+                    if (Soft && platform != null) Text(stringResource(platform), color = LocalAccentColor.current, fontSize = 13.sp)
                     Icon(Icons.Filled.ChevronRight, null, tint = TextHint, modifier = Modifier.size(18.dp))
                 }
                 modules.forEach { (key, labelRes) ->
@@ -1338,6 +1382,12 @@ private fun DiscoverSettingsDialog(
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (Soft) {
+                            val symbols = listOf(Icons.Filled.AutoAwesome, Icons.Filled.Today, Icons.Filled.Leaderboard,
+                                Icons.Filled.QueueMusic, Icons.Filled.Explore, Icons.Filled.History)
+                            Icon(symbols.getOrElse(modules.indexOf(key to labelRes)) { Icons.Filled.MusicNote }, null,
+                                Modifier.padding(end = 12.dp).size(20.dp), tint = if (visible) LocalAccentColor.current else TextHint)
+                        }
                         Text(stringResource(labelRes), color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         Switch(
                             checked = visible,

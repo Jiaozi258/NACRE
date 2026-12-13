@@ -1,5 +1,7 @@
 package com.asmrhelper.ui.history
 
+import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
+import com.asmrhelper.ui.components.AppCard as Card
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -106,6 +108,7 @@ fun HistoryScreen(
 
     if (showClearDialog) {
         AlertDialog(
+            scroll = true,
             onDismissRequest = { showClearDialog = false },
             title = { Text(stringResource(R.string.history_clear_title), color = TextPrimary) },
             text = { Text(stringResource(R.string.history_clear_confirm), color = TextSecondary) },

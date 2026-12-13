@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.settings
 
+import com.asmrhelper.player.PlaybackFade
 import android.content.Context
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -16,8 +17,6 @@ import com.asmrhelper.domain.music.SourceConfig
 import com.asmrhelper.domain.repository.AudioRepository
 import com.asmrhelper.domain.repository.PlaylistRepository
 import com.asmrhelper.domain.repository.SettingsRepository
-import com.asmrhelper.player.EqualizerController
-import com.asmrhelper.player.EqPreset
 import com.asmrhelper.player.SceneEffectsController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -38,7 +37,6 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val audioRepository: AudioRepository,
     private val playlistRepository: PlaylistRepository,
-    private val equalizerController: EqualizerController,
     private val sceneEffectsController: SceneEffectsController,
     private val musicSourceManager: MusicSourceManager,
     @ApplicationContext private val context: Context
@@ -76,6 +74,16 @@ class SettingsViewModel @Inject constructor(
 
     val bgColorIndex: StateFlow<Int> = settingsRepository.getBgColorIndex()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val globalImage = settingsRepository.getCurrentBgImagePath()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    fun selectBackgroundColor(index: Int) {
+        viewModelScope.launch {
+            settingsRepository.setBgColorIndex(index)
+            settingsRepository.setCurrentBgImagePath(null)
+        }
+    }
 
     fun cycleBgColor() {
         viewModelScope.launch {
@@ -309,6 +317,23 @@ class SettingsViewModel @Inject constructor(
 
     // ── 环境音渐入渐出 ──────────────────────────────────
 
+    private val _ambientFadeMs = MutableStateFlow(PlaybackFade.ambientMs(prefs.getInt("ambient_fade_ms", 800)))
+    val ambientFadeMs = _ambientFadeMs.asStateFlow()
+
+    fun setAmbientFadeMs(ms: Int) {
+        _ambientFadeMs.value = PlaybackFade.ambientMs(ms)
+        prefs.edit().putInt("ambient_fade_ms", _ambientFadeMs.value).apply()
+    }
+
+    // Read the legacy shared fade duration until the pause setting is changed.
+    private val _pauseFadeMs = MutableStateFlow(prefs.getInt("pause_fade_ms", prefs.getInt("volume_fade_ms", 0)))
+    val pauseFadeMs = _pauseFadeMs.asStateFlow()
+
+    fun setPauseFadeMs(ms: Int) {
+        _pauseFadeMs.value = ms.coerceIn(0, 3000)
+        prefs.edit().putInt("pause_fade_ms", _pauseFadeMs.value).apply()
+    }
+
     val ambientFadeEnabled: StateFlow<Boolean> = settingsRepository.getAmbientFadeEnabled()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
@@ -406,6 +431,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setSeekTimeSeconds(seconds) }
     }
     fun setVolumeFadeMs(ms: Int) {
+        if (!prefs.contains("pause_fade_ms")) setPauseFadeMs(pauseFadeMs.value)
         viewModelScope.launch { settingsRepository.setVolumeFadeMs(ms) }
     }
 
@@ -485,19 +511,6 @@ class SettingsViewModel @Inject constructor(
             sceneEffectsController.setMaxThreshold(db)
         }
     }
-
-    // ── 均衡器 ──────────────────────────────────────────
-
-    val eqEnabled: StateFlow<Boolean> = equalizerController.isEnabled
-    val eqBandLevels: StateFlow<List<Float>> = equalizerController.bandLevels
-    val eqBandFrequencies: List<Int> = equalizerController.bandFrequencies
-    val eqCurrentPreset: StateFlow<String> = equalizerController.currentPreset
-
-    fun setEqBand(band: Int, levelDb: Float) = equalizerController.setBandLevel(band, levelDb)
-    fun resetEq() = equalizerController.reset()
-    fun applyEqPreset(preset: EqPreset) = equalizerController.applyPreset(preset)
-    fun saveCustomEqPreset(name: String) = equalizerController.saveCustomPreset(name)
-    fun loadCustomEqPreset(): EqPreset? = equalizerController.loadCustomPreset()
 
     // ── 音源管理 ──────────────────────────────────────────
 

@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.components
 
+import com.asmrhelper.ui.theme.*
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -41,7 +42,7 @@ fun ModeToggleButton(
     Box(
         modifier = modifier
             .size(34.dp)
-            .background(DarkSurfaceVariant, CircleShape)
+            .then(if (Soft && mode == PlaybackMode.ASMR) Modifier else if (Soft) Modifier.reliefSurface(17.dp, 3.dp) else Modifier.background(DarkSurfaceVariant, CircleShape))
             .semantics {
                 role = Role.Button
                 contentDescription = description
@@ -50,7 +51,7 @@ fun ModeToggleButton(
             .pressScale(onPress = onToggle),
         contentAlignment = Alignment.Center
     ) {
-        Crossfade(targetState = mode, label = "mode_toggle") { target ->
+        Crossfade(targetState = mode, animationSpec = androidx.compose.animation.core.tween(if (LowMotion) 0 else 220), label = "mode_toggle") { target ->
             Icon(
                 imageVector = if (target == PlaybackMode.ASMR)
                     Icons.Filled.RadioButtonChecked

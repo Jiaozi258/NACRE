@@ -1,5 +1,16 @@
 package com.asmrhelper.ui.play
 
+import com.asmrhelper.ui.studio.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.filled.*
+import com.asmrhelper.ui.components.PearlIcon
+import com.asmrhelper.ui.theme.*
+import com.asmrhelper.ui.components.AppField as OutlinedTextField
+import com.asmrhelper.ui.components.AppSwitch as Switch
+import com.asmrhelper.ui.components.AppSlider as Slider
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -34,16 +45,13 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,7 +71,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,7 +91,6 @@ import com.asmrhelper.ui.play.folia.CenteredLyrics
 import com.asmrhelper.ui.play.folia.FoliaCommandBar
 import com.asmrhelper.ui.play.folia.ScrollLyrics
 import com.asmrhelper.ui.playlist.PlaylistViewModel
-import com.asmrhelper.ui.theme.DarkSurface
 import com.asmrhelper.ui.theme.DarkSurfaceVariant
 import com.asmrhelper.ui.theme.FrostedSurface
 import com.asmrhelper.ui.theme.ErrorRed
@@ -94,7 +100,6 @@ import com.asmrhelper.ui.theme.TextPrimary
 import com.asmrhelper.ui.theme.TextSecondary
 import com.asmrhelper.ui.theme.appleClickable
 import com.asmrhelper.util.LyricMode
-import com.asmrhelper.util.LyricScrollStyle
 import com.asmrhelper.util.LyricCaptionMode
 import com.asmrhelper.util.ShareHelper
 import com.asmrhelper.util.captionFor
@@ -129,6 +134,8 @@ fun MusicPlayScreen(
     val rawLyricsText by viewModel.rawLyricsText.collectAsStateWithLifecycle()
     val waveform by viewModel.waveformBytes.collectAsStateWithLifecycle()
     val fft by viewModel.fftMagnitudes.collectAsStateWithLifecycle()
+    val studio = LocalStudio.current
+    val look = LocalAppearance.current
     val backgroundMode by viewModel.backgroundMode.collectAsStateWithLifecycle()
     val backgroundContrastMode by viewModel.backgroundContrastMode.collectAsStateWithLifecycle()
     val blurBackgroundImage by viewModel.blurBackgroundImage.collectAsStateWithLifecycle()
@@ -188,10 +195,16 @@ fun MusicPlayScreen(
     val progressMs = state.playerState.progressMs
     val durationMs = state.playerState.durationMs
 
+    val darkBackdrop = Soft && !look.musicBase &&
+        (backgroundMode != PlaybackBackgroundMode.SYSTEM_SOLID && (backgroundMode != PlaybackBackgroundMode.CUSTOM_IMAGE ||
+            state.backgroundImagePath != null) || isSystemInDarkTheme())
+    val playerColors = if (darkBackdrop) PearlColors.copy(
+        textPrimary = Color.White, textSecondary = Color(0xFFE4E5ED), textHint = Color(0xFFD7DBE4)
+    ) else LocalAppColors.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) { detectTapGestures { interactionTick++ } }
+            .pureGesture { interactionTick++ }
     ) {
         AudioReactiveBackground(coverUrl, waveform, fft, backgroundMode, Modifier.fillMaxSize(), contrastMode = backgroundContrastMode, coverFilePath = coverFilePath, customImagePath = state.backgroundImagePath, blurCustomImage = blurBackgroundImage, visualizerEnabled = visualizerEnabled)
 
@@ -213,39 +226,42 @@ fun MusicPlayScreen(
             Spacer(Modifier.height(40.dp))
 
             // 歌词：跳转=逐词蹦出（单行）；滑动=多行带上下文
-            val lyricProgress = (progressMs + lyricOffsetMs).coerceAtLeast(0L)
-            // 副文本（翻译/谐音）：按模式选源，取与当前行时间戳对齐的一行，二者不同时显示
-            val caption = when (lyricCaptionMode) {
-                LyricCaptionMode.TRANSLATION -> lyrics.getOrNull(lyrics.currentLineIndex(lyricProgress))?.let { translatedLyrics.captionFor(it) }
-                LyricCaptionMode.ROMANIZATION -> lyrics.getOrNull(lyrics.currentLineIndex(lyricProgress))?.let { romanizedLyrics.captionFor(it) }
-                LyricCaptionMode.OFF -> null
-            }
-            if (lyricsMode == LyricMode.SCROLL) {
-                ScrollLyrics(
-                    lines = lyrics,
-                    progressMs = lyricProgress,
-                    fontSize = lyricsFontSize,
-                    lineSpacing = lyricsLineSpacing,
-                    shadowEnabled = lyricsShadowEnabled,
-                    alignment = lyricsAlignment,
-                    style = lyricsScrollStyle,
-                    caption = caption,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                )
-            } else {
-                CenteredLyrics(
-                    lines = lyrics,
-                    progressMs = lyricProgress,
-                    fontSize = lyricsFontSize,
-                    shadowEnabled = lyricsShadowEnabled,
-                    alignment = lyricsAlignment,
-                    caption = caption,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                )
+            CompositionLocalProvider(LocalAppColors provides playerColors) {
+                val lyricProgress = (progressMs + lyricOffsetMs).coerceAtLeast(0L)
+                // 副文本（翻译/谐音）：按模式选源，取与当前行时间戳对齐的一行，二者不同时显示
+                val caption = when (lyricCaptionMode) {
+                    LyricCaptionMode.TRANSLATION -> lyrics.getOrNull(lyrics.currentLineIndex(lyricProgress))?.let { translatedLyrics.captionFor(it) }
+                    LyricCaptionMode.ROMANIZATION -> lyrics.getOrNull(lyrics.currentLineIndex(lyricProgress))?.let { romanizedLyrics.captionFor(it) }
+                    LyricCaptionMode.OFF -> null
+                }
+                if (lyricsMode == LyricMode.SCROLL) {
+                    ScrollLyrics(
+                        lines = lyrics,
+                        progressMs = lyricProgress,
+                        fontSize = lyricsFontSize,
+                        lineSpacing = lyricsLineSpacing,
+                        shadowEnabled = lyricsShadowEnabled,
+                        alignment = lyricsAlignment,
+                        style = lyricsScrollStyle,
+                        caption = caption,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                } else {
+                    CenteredLyrics(
+                        lines = lyrics,
+                        progressMs = lyricProgress,
+                        fontSize = lyricsFontSize,
+                        shadowEnabled = lyricsShadowEnabled,
+                        alignment = lyricsAlignment,
+                        caption = caption,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
+
             }
 
             // 底部悬浮命令条：折叠只显歌名，点击展开完整控制
@@ -293,8 +309,10 @@ fun MusicPlayScreen(
                 .statusBarsPadding()
                 .padding(top = 4.dp, end = 16.dp)
         ) {
-            AsmrDropdownMenu(
+            if (Soft) PearlIcon(Icons.Filled.MoreHoriz, stringResource(R.string.menu_title), { showMoreDialog = true })
+            else AsmrDropdownMenu(
                 items = listOf(
+                    MenuItem("more", stringResource(R.string.menu_effects)),
                     MenuItem("library", stringResource(R.string.library_title)),
                     MenuItem("playlist", stringResource(R.string.play_menu_playlist)),
                     MenuItem("slideshow", stringResource(R.string.play_menu_images)),
@@ -304,6 +322,7 @@ fun MusicPlayScreen(
                 ),
                 onItemClick = { item ->
                     when (item.id) {
+                        "more" -> showMoreDialog = true
                         "library" -> onNavigateToLibrary(0)
                         "playlist" -> onNavigateToPlaylist()
                         "slideshow" -> onNavigateToSlideshow()
@@ -319,6 +338,7 @@ fun MusicPlayScreen(
     // ── 更多菜单 ───────────────────────────────────────
     if (showMoreDialog) {
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showMoreDialog = false },
             title = { Text(state.displayTitle.ifEmpty { stringResource(R.string.play_not_playing) }, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
@@ -327,9 +347,19 @@ fun MusicPlayScreen(
                         .height(520.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    MoreRow(stringResource(R.string.menu_timer), "", Icons.Filled.Timer) { showMoreDialog = false; showTimerDialog = true }
+                    if (Soft || studio.musicOrder.isNotEmpty()) MusicShortcuts(
+                        timer = { showMoreDialog = false; showTimerDialog = true },
+                        quality = { showMoreDialog = false; showQualityDialog = true },
+                        effects = { showMoreDialog = false; showEffectsDialog = true },
+                        share = { showMoreDialog = false; currentAudio?.let { ShareHelper.share(context, it) } }
+                    )
+                    Entry(Panel.CLIP) { showMoreDialog = false }
+                    Entry(Panel.PURE) { showMoreDialog = false }
+                    Entry(Panel.BACKDROP) { showMoreDialog = false }
+                    Entry(Panel.LAYOUT) { studio.layoutMusic = true; showMoreDialog = false }
+                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,0)) MoreRow(stringResource(R.string.menu_timer), "", Icons.Filled.Timer) { showMoreDialog = false; showTimerDialog = true }
                     MoreRow(stringResource(R.string.menu_song_info), "", Icons.Filled.Info) { showMoreDialog = false; showSongInfoDialog = true }
-                    MoreRow(stringResource(R.string.menu_share), "", Icons.Filled.Share) {
+                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,3)) MoreRow(stringResource(R.string.menu_share), "", Icons.Filled.Share) {
                         showMoreDialog = false
                         currentAudio?.let { ShareHelper.share(context, it) }
                     }
@@ -356,7 +386,7 @@ fun MusicPlayScreen(
                     }
                     MoreRow(stringResource(R.string.menu_queue), "", Icons.Filled.QueueMusic) { showMoreDialog = false; showQueueDialog = true }
                     MoreRow(stringResource(R.string.menu_background), "", Icons.Filled.Image) { showMoreDialog = false; showBackgroundDialog = true }
-                    MoreRow(stringResource(R.string.menu_quality), "", Icons.Filled.HighQuality) { showMoreDialog = false; showQualityDialog = true }
+                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,1)) MoreRow(stringResource(R.string.menu_quality), "", Icons.Filled.HighQuality) { showMoreDialog = false; showQualityDialog = true }
                     MoreRow(stringResource(R.string.menu_lyrics_edit), "", Icons.Filled.Edit) { showMoreDialog = false; showLyricsDialog = true }
                     // 本地播放列表按 Audio.id 索引，在线歌曲（QQ 非数字 mid / 网易云远程 id）
                     // 无法加入本地歌单——隐藏入口，避免写入悬空的 audioId。
@@ -364,8 +394,17 @@ fun MusicPlayScreen(
                         MoreRow(stringResource(R.string.menu_playlist), "", Icons.Filled.PlaylistPlay) { showMoreDialog = false; showPlaylistDialog = true }
                     }
                     MoreRow(stringResource(R.string.menu_toolbox), "", Icons.Filled.Build) { showMoreDialog = false; showToolboxDialog = true }
-                    MoreRow(stringResource(R.string.menu_effects), "", Icons.Filled.GraphicEq) { showMoreDialog = false; showEffectsDialog = true }
+                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,2)) MoreRow(stringResource(R.string.menu_effects), "", Icons.Filled.GraphicEq) { showMoreDialog = false; showEffectsDialog = true }
                     MoreRow(stringResource(R.string.menu_slice), "", Icons.Filled.ContentCut) { showMoreDialog = false; showSliceDialog = true }
+                    if (Soft) {
+                        MoreRow(stringResource(R.string.library_title), "", Icons.Filled.LibraryMusic) { showMoreDialog = false; onNavigateToLibrary(0) }
+                        MoreRow(stringResource(R.string.play_menu_playlist), "", Icons.Filled.QueueMusic) { showMoreDialog = false; onNavigateToPlaylist() }
+                        MoreRow(stringResource(R.string.play_menu_images), "", Icons.Filled.Slideshow) { showMoreDialog = false; onNavigateToSlideshow() }
+                        MoreRow(stringResource(R.string.play_menu_background), "", Icons.Filled.Image) { showMoreDialog = false; onNavigateToBackground() }
+                        MoreRow(stringResource(R.string.play_menu_trigger_pad), "", Icons.Filled.GraphicEq) { showMoreDialog = false; onNavigateToTriggerPad() }
+                        MoreRow(stringResource(R.string.play_menu_sleep_journal), "", Icons.Filled.Bedtime) { showMoreDialog = false; onNavigateToSleepJournal() }
+                        MoreRow(stringResource(R.string.settings_title), "", Icons.Filled.Settings) { showMoreDialog = false; onNavigateToSettings() }
+                    }
                 }
             },
             confirmButton = {},
@@ -380,6 +419,7 @@ fun MusicPlayScreen(
     // ── 歌词副文本（翻译/谐音）选择 ──────────────────────
     if (showLyricCaptionDialog) {
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showLyricCaptionDialog = false },
             title = { Text(stringResource(R.string.lyric_caption_title), color = TextPrimary) },
             text = {
@@ -423,6 +463,7 @@ fun MusicPlayScreen(
             else -> stringResource(R.string.song_info_source_local)
         }
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showSongInfoDialog = false },
             title = { Text(stringResource(R.string.song_info_title), color = TextPrimary) },
             text = {
@@ -446,18 +487,26 @@ fun MusicPlayScreen(
     // ── 背景选择对话框 ─────────────────────────────────
     if (showBackgroundDialog) {
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showBackgroundDialog = false },
             title = { Text(stringResource(R.string.menu_background), color = TextPrimary) },
             text = {
                 Column {
+                    if (Soft) TextButton(
+                        onClick = { look.musicDefault(true); showBackgroundDialog = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text((if (look.musicBase) "✓  " else "") + stringResource(R.string.ui_base),
+                            Modifier.fillMaxWidth(), color = if (look.musicBase) LocalAccentColor.current else TextSecondary)
+                    }
                     listOf(
                         PlaybackBackgroundMode.BLURRED_COVER to stringResource(R.string.bg_blurred_cover),
                         PlaybackBackgroundMode.FOLIA_DUOTONE to stringResource(R.string.bg_folia_duotone),
                         PlaybackBackgroundMode.SYSTEM_SOLID to stringResource(R.string.bg_system_solid)
                     ).forEach { (mode, label) ->
-                        val selected = backgroundMode == mode
+                        val selected = !(Soft && look.musicBase) && backgroundMode == mode
                         TextButton(
-                            onClick = { viewModel.setBackgroundMode(mode); showBackgroundDialog = false },
+                            onClick = { look.musicDefault(false); viewModel.setBackgroundMode(mode); showBackgroundDialog = false },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -469,9 +518,10 @@ fun MusicPlayScreen(
                         }
                     }
                     // 自定义图片：同 ASMR 界面，跳转背景图库上传/选用
-                    val customSelected = backgroundMode == PlaybackBackgroundMode.CUSTOM_IMAGE
+                    val customSelected = !(Soft && look.musicBase) && backgroundMode == PlaybackBackgroundMode.CUSTOM_IMAGE
                     TextButton(
                         onClick = {
+                            look.musicDefault(false)
                             viewModel.setBackgroundMode(PlaybackBackgroundMode.CUSTOM_IMAGE)
                             showBackgroundDialog = false
                             onNavigateToBackground()
@@ -500,6 +550,7 @@ fun MusicPlayScreen(
     if (showBluetoothDialog) {
         val devices = remember { viewModel.connectedAudioDevices() }
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showBluetoothDialog = false },
             title = { Text(stringResource(R.string.bluetooth_device_title), color = TextPrimary) },
             text = {
@@ -532,6 +583,7 @@ fun MusicPlayScreen(
     // ── 音质选择对话框 ─────────────────────────────────
     if (showQualityDialog) {
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showQualityDialog = false },
             title = { Text(stringResource(R.string.menu_quality), color = TextPrimary) },
             text = {
@@ -573,6 +625,7 @@ fun MusicPlayScreen(
         val playlist = state.playerState.playlist
         val currentIndex = state.playerState.playlistIndex
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showQueueDialog = false },
             title = { Text(stringResource(R.string.menu_queue), color = TextPrimary) },
             text = {
@@ -621,6 +674,7 @@ fun MusicPlayScreen(
     // ── 歌词偏移校准对话框 ─────────────────────────────
     if (showLyricOffsetDialog) {
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showLyricOffsetDialog = false },
             title = { Text(stringResource(R.string.lyric_offset_title), color = TextPrimary) },
             text = {
@@ -655,6 +709,7 @@ fun MusicPlayScreen(
     if (showTimerDialog) {
         var minutes by remember { mutableStateOf(30) }
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showTimerDialog = false },
             title = { Text(stringResource(R.string.play_sleep_timer), color = TextPrimary) },
             text = {
@@ -688,13 +743,14 @@ fun MusicPlayScreen(
     if (showLyricsDialog) {
         var lyricText by remember(showLyricsDialog) { mutableStateOf(rawLyricsText) }
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showLyricsDialog = false },
             title = { Text(stringResource(R.string.play_lyrics_title), color = TextPrimary) },
             text = {
                 Column {
                     Text(stringResource(R.string.play_lyrics_format_hint), color = TextHint, fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))
-                    androidx.compose.material3.OutlinedTextField(
+                    OutlinedTextField(
                         value = lyricText,
                         onValueChange = { lyricText = it },
                         placeholder = { Text(stringResource(R.string.play_lyrics_example), color = TextHint) },
@@ -731,6 +787,7 @@ fun MusicPlayScreen(
         val currentAudio = state.playerState.currentAudio
 
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showPlaylistDialog = false },
             title = { Text(stringResource(R.string.play_add_to_playlist), color = TextPrimary) },
             text = {
@@ -783,10 +840,11 @@ fun MusicPlayScreen(
         if (showCreateDialog) {
             var name by remember { mutableStateOf("") }
             FrostedAlertDialog(
+                sheet = true, scroll = true,
                 onDismissRequest = { showCreateDialog = false },
                 title = { Text(stringResource(R.string.play_create_playlist_title), color = TextPrimary) },
                 text = {
-                    androidx.compose.material3.OutlinedTextField(
+                    OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
                         placeholder = { Text(stringResource(R.string.play_playlist_name), color = TextHint) },
@@ -814,154 +872,15 @@ fun MusicPlayScreen(
 
     // ── 音效器对话框 ───────────────────────────────────
     if (showEffectsDialog) {
-        val eqLevels by viewModel.eqBandLevels.collectAsStateWithLifecycle()
-        val currentScene by viewModel.currentSceneEffect.collectAsStateWithLifecycle()
-        val loudness by viewModel.loudnessGain.collectAsStateWithLifecycle()
-        val balance by viewModel.stereoBalance.collectAsStateWithLifecycle()
-        val playbackSpeed by viewModel.playbackSpeed.collectAsStateWithLifecycle()
-        val playbackPitch by viewModel.playbackPitch.collectAsStateWithLifecycle()
-        val thresholdMode by viewModel.volumeThresholdMode.collectAsStateWithLifecycle()
-        val minThresholdDb by viewModel.minThresholdDb.collectAsStateWithLifecycle()
-        val maxThresholdDb by viewModel.maxThresholdDb.collectAsStateWithLifecycle()
-
-        FrostedAlertDialog(
-            onDismissRequest = { showEffectsDialog = false },
-            title = { Text(stringResource(R.string.play_effects_title), color = TextPrimary) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .height(420.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Text(stringResource(R.string.play_scene_effects), color = TextSecondary, fontSize = 13.sp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        com.asmrhelper.player.SceneEffect.entries.forEach { scene ->
-                            val selected = currentScene == scene
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) LocalAccentColor.current.copy(alpha = 0.2f) else DarkSurfaceVariant)
-                                    .clickable { viewModel.applySceneEffect(scene) }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Text(stringResource(scene.labelRes), color = if (selected) LocalAccentColor.current else TextSecondary, fontSize = 12.sp)
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
-                    Text(stringResource(R.string.play_volume_threshold), color = TextSecondary, fontSize = 13.sp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(stringResource(R.string.play_loudness_mode), stringResource(R.string.play_threshold_mode)).forEachIndexed { i, label ->
-                            val selected = thresholdMode == i
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) LocalAccentColor.current.copy(alpha = 0.2f) else DarkSurfaceVariant)
-                                    .clickable { viewModel.setVolumeThresholdMode(i) }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(label, color = if (selected) LocalAccentColor.current else TextSecondary, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                    if (thresholdMode == 0) {
-                        Text(stringResource(R.string.play_loudness_value, if (loudness == 0) stringResource(R.string.play_off) else "+${loudness / 100}.${(loudness % 100) / 10}dB"), color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                        Slider(
-                            value = loudness.toFloat(),
-                            onValueChange = { viewModel.setLoudnessGain(it.toInt()) },
-                            valueRange = 0f..1000f,
-                            steps = 9,
-                            colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
-                        )
-                    } else {
-                        Text(stringResource(R.string.play_max_threshold, maxThresholdDb), color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                        Slider(
-                            value = maxThresholdDb.toFloat(),
-                            onValueChange = { viewModel.setMaxThresholdDb(it.toInt()) },
-                            valueRange = -40f..0f,
-                            steps = 39,
-                            colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
-                        )
-                        Text(stringResource(R.string.play_min_threshold, minThresholdDb), color = TextSecondary, fontSize = 13.sp)
-                        Slider(
-                            value = minThresholdDb.toFloat(),
-                            onValueChange = { viewModel.setMinThresholdDb(it.toInt()) },
-                            valueRange = -60f..0f,
-                            steps = 59,
-                            colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
-                        )
-                    }
-
-                    HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
-                    Text(stringResource(R.string.play_speed, "%.2f".format(playbackSpeed)), color = TextSecondary, fontSize = 13.sp)
-                    Slider(
-                        value = playbackSpeed,
-                        onValueChange = { viewModel.setPlaybackSpeed(it) },
-                        valueRange = 0.5f..2f,
-                        colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
-                    )
-                    Text(stringResource(R.string.play_pitch, "%.2f".format(playbackPitch)), color = TextSecondary, fontSize = 13.sp)
-                    Slider(
-                        value = playbackPitch,
-                        onValueChange = { viewModel.setPlaybackPitch(it) },
-                        valueRange = 0.5f..2f,
-                        colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
-                    )
-
-                    HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
-                    Text(stringResource(R.string.play_balance, when { balance < -0.05f -> stringResource(R.string.play_balance_left); balance > 0.05f -> stringResource(R.string.play_balance_right); else -> stringResource(R.string.play_balance_center) }), color = TextSecondary, fontSize = 13.sp)
-                    Slider(
-                        value = balance,
-                        onValueChange = { viewModel.setStereoBalance(it) },
-                        valueRange = -1f..1f,
-                        colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
-                    )
-
-                    HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
-                    Text(stringResource(R.string.play_eq_hint), color = TextHint, fontSize = 12.sp)
-                    val bandLabels = listOf(stringResource(R.string.play_eq_low), stringResource(R.string.play_eq_mid), stringResource(R.string.play_eq_high))
-                    eqLevels.take(3).forEachIndexed { i, level ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-                            Text(bandLabels.getOrElse(i) { stringResource(R.string.play_band, i) }, color = TextSecondary, fontSize = 12.sp, modifier = Modifier.width(44.dp))
-                            Slider(
-                                value = level,
-                                onValueChange = { viewModel.setEqBand(i, it) },
-                                valueRange = -10f..10f,
-                                modifier = Modifier.weight(1f),
-                                colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showEffectsDialog = false }) { Text(stringResource(R.string.common_done), color = LocalAccentColor.current) }
-            },
-            dismissButton = {},
-            containerColor = FrostedSurface,
-            shape = RoundedCornerShape(16.dp)
-        )
+        MusicEffectsDialog(viewModel = viewModel, onDismiss = { showEffectsDialog = false })
     }
 
-    // ── 切片对话框 ─────────────────────────────────────
     if (showSliceDialog) {
         val duration = state.playerState.durationMs
         var startMs by remember(duration) { mutableStateOf(0f) }
         var endMs by remember(duration) { mutableStateOf(duration.toFloat()) }
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showSliceDialog = false },
             title = { Text(stringResource(R.string.play_slice_title), color = TextPrimary) },
             text = {
@@ -1000,6 +919,7 @@ fun MusicPlayScreen(
     // ── 工具箱对话框 ───────────────────────────────────
     if (showToolboxDialog) {
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showToolboxDialog = false },
             title = { Text(stringResource(R.string.play_toolbox_title), color = TextPrimary) },
             text = {
@@ -1062,6 +982,7 @@ fun MusicPlayScreen(
     // ── 双耳节拍选择对话框 ─────────────────────────────
     if (showBinauralDialog) {
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showBinauralDialog = false },
             title = { Text(stringResource(R.string.play_binaural_title), color = TextPrimary) },
             text = {
@@ -1122,6 +1043,7 @@ fun MusicPlayScreen(
     // ── 噪音生成选择对话框 ─────────────────────────────
     if (showNoiseDialog) {
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showNoiseDialog = false },
             title = { Text(stringResource(R.string.play_noise_title), color = TextPrimary) },
             text = {
@@ -1178,6 +1100,7 @@ fun MusicPlayScreen(
     // ── 环境音选择对话框 ───────────────────────────────
     if (showAmbientDialog) {
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showAmbientDialog = false },
             title = { Text(stringResource(R.string.play_ambient_title), color = TextPrimary) },
             text = {
@@ -1187,12 +1110,13 @@ fun MusicPlayScreen(
                         .height(360.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
+                    Entry(Panel.MIX) { showAmbientDialog = false }
                     Text(stringResource(R.string.play_builtin_sounds), color = TextHint, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 4.dp))
                     com.asmrhelper.domain.model.AmbientSource.BUILT_IN.forEach { source ->
                         val isBuiltInSelected = state.selectedAmbientPath == source.sourcePath
                         val isBuiltInPlaying = state.playerState.isBackgroundPlaying && isBuiltInSelected
                         TextButton(
-                            onClick = { viewModel.playBuiltInAmbient(source); showAmbientDialog = false },
+                            onClick = { if (isBuiltInPlaying) viewModel.toggleBackground() else viewModel.playBuiltInAmbient(source); showAmbientDialog = false },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(

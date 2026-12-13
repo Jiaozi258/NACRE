@@ -1,5 +1,15 @@
 package com.asmrhelper.ui.play
 
+import com.asmrhelper.ui.studio.*
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import com.asmrhelper.ui.components.PearlIcon
+import com.asmrhelper.ui.theme.*
+import com.asmrhelper.ui.components.AppSwitch as Switch
+import com.asmrhelper.ui.components.AppSlider as Slider
+import com.asmrhelper.ui.components.AppButton as Button
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
@@ -26,21 +36,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,9 +69,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -77,7 +80,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,9 +104,7 @@ import com.asmrhelper.ui.components.PlayPauseButton
 import com.asmrhelper.ui.settings.SettingsViewModel
 import com.asmrhelper.ui.games.MiniGame
 import com.asmrhelper.ui.theme.LocalAccentColor
-import com.asmrhelper.ui.theme.DarkBackground
 import com.asmrhelper.ui.theme.ErrorRed
-import com.asmrhelper.ui.theme.DarkSurface
 import com.asmrhelper.ui.theme.DarkSurfaceVariant
 import com.asmrhelper.ui.theme.FrostedSurface
 import com.asmrhelper.ui.theme.TextHint
@@ -124,6 +124,12 @@ fun PlayScreen(
     onNavigateToSleepJournal: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val studio = LocalStudio.current
+    val order = layoutOrder(studio.asmrOrder,false)
+    val layerActive by studio.mixer.active.collectAsStateWithLifecycle()
+    val base = Soft && LocalAppearance.current.asmrBase
+    val palette = SettingsViewModel.bgColorOptions
+    val backdrop = palette.getOrElse(state.backgroundColorIndex) { palette.first() }
     val blurBackgroundImage by viewModel.blurBackgroundImage.collectAsStateWithLifecycle()
     var showTimerDialog by remember { mutableStateOf(false) }
     var breathingGuide by remember { mutableStateOf(false) }
@@ -136,7 +142,8 @@ fun PlayScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SettingsViewModel.bgColorOptions.getOrElse(state.backgroundColorIndex) { SettingsViewModel.bgColorOptions[0] }.brush)
+            .pureGesture()
+            .then(if (base) Modifier.background(Pearl) else Modifier.background(backdrop.brush))
     ) {
         // Hypnosis background
         if (state.hypnosisEnabled) {
@@ -186,16 +193,32 @@ fun PlayScreen(
                             .then(if (blurBackgroundImage) Modifier.blur(40.dp) else Modifier),
                         contentScale = ContentScale.Crop
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.65f))
-                    )
+                    if (!Soft) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)))
                 }
             }
         }
 
         // 右上角下拉菜单
+        val brightInk = Soft && (state.hypnosisEnabled || state.backgroundImagePath != null ||
+            (!base && backdrop.colors.map { it.luminance() }.average() < .32))
+        val ink = if (brightInk) DarkAppColors.copy(textHint = Color.White, textSecondary = Color.White)
+            else LocalAppColors.current
+        CompositionLocalProvider(LocalAppColors provides ink) {
+        fun tool(id: Int) {
+            when(id) {
+                0 -> showAmbientDialog = true
+                1 -> breathingGuide = !breathingGuide
+                2 -> showBinauralDialog = true
+                3 -> showNoiseDialog = true
+                4 -> viewModel.cycleSpatialMode()
+                5 -> viewModel.toggleHaptic()
+                6 -> showGameDialog = true
+                7 -> showSceneDialog = true
+                8 -> showBookmarkDialog = true
+                9 -> viewModel.fadeOut(5000L)
+                10 -> viewModel.forward15s()
+            }
+        }
         AsmrDropdownMenu(
             items = listOf(
                 MenuItem("library", stringResource(R.string.library_title)),
@@ -203,16 +226,25 @@ fun PlayScreen(
                 MenuItem("slideshow", stringResource(R.string.play_menu_images)),
                 MenuItem("background", stringResource(R.string.play_menu_background)),
                 MenuItem("trigger_pad", stringResource(R.string.play_menu_trigger_pad)),
-                MenuItem("sleep_journal", stringResource(R.string.play_menu_sleep_journal))
-            ),
+                MenuItem("sleep_journal", stringResource(R.string.play_menu_sleep_journal)),
+                MenuItem("pure", Panel.PURE.title()),
+                MenuItem("backdrop", Panel.BACKDROP.title()),
+                MenuItem("layout", Panel.LAYOUT.title())
+            ) + order.filterNot { it.second }.map { MenuItem("tool_" + it.first, stringResource(asmrTools[it.first])) } +
+                if (Soft) listOf(MenuItem("settings", stringResource(R.string.settings_title))) else emptyList(),
             onItemClick = { item ->
                 when (item.id) {
+                    "pure" -> studio.panel = Panel.PURE
+                    "backdrop" -> studio.panel = Panel.BACKDROP
+                    "layout" -> { studio.layoutMusic = false; studio.panel = Panel.LAYOUT }
+                    "settings" -> onNavigateToSettings()
                     "library" -> onNavigateToLibrary(0)
                     "playlist" -> onNavigateToPlaylist()
                     "slideshow" -> onNavigateToSlideshow()
                     "background" -> onNavigateToBackground()
                     "trigger_pad" -> onNavigateToTriggerPad()
                     "sleep_journal" -> onNavigateToSleepJournal()
+                    else -> item.id.removePrefix("tool_").toIntOrNull()?.let { tool(it) }
                 }
             },
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding()
@@ -257,7 +289,9 @@ fun PlayScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 32.dp),
+                .then(if (Soft) Modifier.statusBarsPadding().navigationBarsPadding()
+                    .padding(top = 64.dp, bottom = 94.dp).verticalScroll(rememberScrollState()) else Modifier)
+                .padding(horizontal = if (Soft) 20.dp else 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // 音频标题
@@ -351,7 +385,8 @@ fun PlayScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { viewModel.previous() }) {
+                if (Soft) PearlIcon(Icons.Filled.SkipPrevious, stringResource(R.string.play_previous), { viewModel.previous() })
+                else IconButton(onClick = { viewModel.previous() }) {
                     Icon(
                         Icons.Filled.SkipPrevious,
                         contentDescription = stringResource(R.string.play_previous),
@@ -369,7 +404,8 @@ fun PlayScreen(
 
                 Spacer(modifier = Modifier.width(24.dp))
 
-                IconButton(onClick = { viewModel.next() }) {
+                if (Soft) PearlIcon(Icons.Filled.SkipNext, stringResource(R.string.play_next), { viewModel.next() })
+                else IconButton(onClick = { viewModel.next() }) {
                     Icon(
                         Icons.Filled.SkipNext,
                         contentDescription = stringResource(R.string.play_next),
@@ -382,40 +418,6 @@ fun PlayScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             // 环境音 + 呼吸引导 + 双耳节拍
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                TextButton(onClick = { showAmbientDialog = true }) {
-                    Text(
-                        text = stringResource(R.string.play_ambient),
-                        color = if (state.playerState.isBackgroundPlaying) LocalAccentColor.current else TextHint,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                TextButton(onClick = { breathingGuide = !breathingGuide }) {
-                    Text(
-                        text = stringResource(R.string.play_breathing),
-                        color = if (breathingGuide) LocalAccentColor.current else TextHint,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                TextButton(onClick = { showBinauralDialog = true }) {
-                    Text(
-                        text = stringResource(R.string.play_binaural),
-                        color = if (state.binauralActive) LocalAccentColor.current else TextHint,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-            }
-
-            // 噪音 + 空间音效 + 触觉反馈
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
                 val noiseLabel = if (state.noiseActive) {
                     when (state.noiseType) {
                         "PINK" -> stringResource(R.string.play_noise_pink)
@@ -423,14 +425,6 @@ fun PlayScreen(
                         else -> stringResource(R.string.play_noise_white)
                     }
                 } else stringResource(R.string.play_noise_off)
-                TextButton(onClick = { showNoiseDialog = true }) {
-                    Text(
-                        text = noiseLabel,
-                        color = if (state.noiseActive) LocalAccentColor.current else TextHint,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
                 val spatialLabel = when (state.spatialMode) {
                     "D3" -> stringResource(R.string.play_spatial_3d)
                     "SWEEP" -> stringResource(R.string.play_spatial_sweep)
@@ -438,31 +432,27 @@ fun PlayScreen(
                     "WIDE" -> stringResource(R.string.play_spatial_wide)
                     else -> stringResource(R.string.play_spatial_off)
                 }
-                TextButton(onClick = { viewModel.cycleSpatialMode() }) {
-                    Text(
-                        text = spatialLabel,
-                        color = if (state.spatialMode != "OFF") LocalAccentColor.current else TextHint,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                TextButton(onClick = { viewModel.toggleHaptic() }) {
-                    Text(
-                        text = stringResource(R.string.play_haptic),
-                        color = if (state.hapticEnabled) LocalAccentColor.current else TextHint,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                TextButton(onClick = { showGameDialog = true }) {
-                    Text(
-                        text = stringResource(R.string.play_mini_game),
-                        color = TextHint,
-                        style = MaterialTheme.typography.labelMedium
-                    )
+            val active = listOf(state.playerState.isBackgroundPlaying || layerActive, breathingGuide,
+                state.binauralActive, state.noiseActive, state.spatialMode != "OFF", state.hapticEnabled)
+            val tools = order.filter { it.second }.map { it.first }
+            listOf(tools.take(3),tools.drop(3).take(4),tools.drop(7)).forEachIndexed { line, ids ->
+                if (ids.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    ids.forEach { id ->
+                        val label = when(id) {
+                            3 -> noiseLabel
+                            4 -> spatialLabel
+                            8 -> if (state.bookmarks.isEmpty()) stringResource(R.string.play_bookmark)
+                                else stringResource(R.string.play_bookmark_count,state.bookmarks.size)
+                            else -> stringResource(asmrTools[id])
+                        }
+                        TextButton(onClick = { tool(id) },modifier=Modifier.weight(1f),
+                            contentPadding=PaddingValues(horizontal=1.dp,vertical=6.dp)) {
+                            Text(label, color = if (active.getOrNull(id)==true) LocalAccentColor.current else TextHint,
+                                style = if(line==2) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
+                        }
+                    }
                 }
             }
-
             if (state.spatialMode == "CIRCLE" || state.spatialMode == "SWEEP") {
                 val speed by viewModel.surroundSpeed.collectAsStateWithLifecycle()
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -479,32 +469,7 @@ fun PlayScreen(
                 }
             }
 
-            // 场景 + 书签
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                TextButton(onClick = { showSceneDialog = true }) {
-                    Text(stringResource(R.string.play_scene), color = TextHint, style = MaterialTheme.typography.labelSmall)
-                }
-                TextButton(onClick = { showBookmarkDialog = true }) {
-                    val bmCount = state.bookmarks.size
-                    Text(
-                        text = if (bmCount > 0) stringResource(R.string.play_bookmark_count, bmCount) else stringResource(R.string.play_bookmark),
-                        color = TextHint,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-                TextButton(onClick = { viewModel.fadeOut(5000L) }) {
-                    Text(stringResource(R.string.play_fade_out), color = TextHint, style = MaterialTheme.typography.labelSmall)
-                }
-                TextButton(onClick = { viewModel.forward15s() }) {
-                    Text(stringResource(R.string.play_fast_forward), color = TextHint, style = MaterialTheme.typography.labelSmall)
-                }
-            }
 
-            // ── 均衡器已移至设置界面 ──
-            // （此前均衡器面板会遮挡播放进度条，现已迁移到 设置 → 均衡器）
         }
 
         // 呼吸引导动画叠加层
@@ -516,6 +481,7 @@ fun PlayScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .then(if (Soft) Modifier.navigationBarsPadding() else Modifier)
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 20.dp)
         ) {
@@ -530,7 +496,7 @@ fun PlayScreen(
             var dragFraction by remember { mutableFloatStateOf(progressFraction) }
 
             // 拖拽时显示目标时间点
-            if (isDragging) {
+            if (isDragging && !Soft) {
                 val dragMs = (dragFraction * state.playerState.durationMs).toLong()
                 Text(
                     text = stringResource(R.string.play_drag_to, formatDuration(dragMs)),
@@ -570,7 +536,7 @@ fun PlayScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = formatDuration(state.playerState.progressMs),
+                    text = formatDuration(if (Soft && isDragging) (dragFraction * state.playerState.durationMs).toLong() else state.playerState.progressMs),
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary
                 )
@@ -582,6 +548,7 @@ fun PlayScreen(
             }
 
             Spacer(modifier = Modifier.height(2.dp))
+        }
         }
         }
         }
@@ -605,6 +572,7 @@ fun PlayScreen(
         var showPomodoroCustom by remember { mutableStateOf(false) }
 
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showTimerDialog = false },
             title = {
                 Text(stringResource(R.string.play_timer_title), color = TextPrimary, style = MaterialTheme.typography.titleMedium)
@@ -658,7 +626,8 @@ fun PlayScreen(
                             }
                         }
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             QuickTimerChip(stringResource(R.string.play_timer_15)) { viewModel.setTimerSeconds(15 * 60); showTimerDialog = false }
                             QuickTimerChip(stringResource(R.string.play_timer_30)) { viewModel.setTimerSeconds(30 * 60); showTimerDialog = false }
                             QuickTimerChip(stringResource(R.string.play_timer_45)) { viewModel.setTimerSeconds(45 * 60); showTimerDialog = false }
@@ -737,6 +706,7 @@ fun PlayScreen(
     // 双耳节拍选择对话框
     if (showBinauralDialog) {
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showBinauralDialog = false },
             title = {
                 Text(
@@ -826,6 +796,7 @@ fun PlayScreen(
     // 噪音类型选择对话框
     if (showNoiseDialog) {
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showNoiseDialog = false },
             title = { Text(stringResource(R.string.play_noise_title), color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
             text = {
@@ -892,6 +863,7 @@ fun PlayScreen(
     // 环境音选择对话框
     if (showAmbientDialog) {
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showAmbientDialog = false },
             title = { Text(stringResource(R.string.play_ambient_title), color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
             text = {
@@ -900,6 +872,7 @@ fun PlayScreen(
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                 ) {
+                    Entry(Panel.MIX) { showAmbientDialog = false }
                     // ── Built-in nature sounds ──
                     Text(
                         stringResource(R.string.play_builtin_sounds),
@@ -913,7 +886,7 @@ fun PlayScreen(
                         val isBuiltInPlaying = state.playerState.isBackgroundPlaying && isBuiltInSelected
                         TextButton(
                             onClick = {
-                                viewModel.playBuiltInAmbient(source)
+                                if (isBuiltInPlaying) viewModel.toggleBackground() else viewModel.playBuiltInAmbient(source)
                                 showAmbientDialog = false
                             },
                             modifier = Modifier.fillMaxWidth()
@@ -1062,6 +1035,7 @@ fun PlayScreen(
         var sceneName by remember { mutableStateOf("") }
         var sceneTab by remember { mutableIntStateOf(0) } // 0=save, 1=load
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showSceneDialog = false },
             title = { Text(stringResource(R.string.play_scene_title), color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
             text = {
@@ -1070,6 +1044,9 @@ fun PlayScreen(
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                 ) {
+                    Entry(Panel.TIMER) { showSceneDialog = false }
+                    Entry(Panel.RANDOM) { showSceneDialog = false }
+                    Entry(Panel.MIX) { showSceneDialog = false }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1153,7 +1130,8 @@ fun PlayScreen(
                                     )
                                 }
                                 Row {
-                                    IconButton(onClick = { viewModel.applyScene(scene); showSceneDialog = false }) {
+                                    val look = LocalAppearance.current
+                                    IconButton(onClick = { look.asmrDefault(false); viewModel.applyScene(scene); showSceneDialog = false }) {
                                         Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.play_play), tint = LocalAccentColor.current, modifier = Modifier.size(22.dp))
                                     }
                                     IconButton(onClick = { viewModel.deleteScene(scene) }) {
@@ -1176,6 +1154,7 @@ fun PlayScreen(
     if (showBookmarkDialog) {
         var newBookmarkName by remember { mutableStateOf("") }
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showBookmarkDialog = false },
             title = { Text(stringResource(R.string.play_bookmark_title), color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
             text = {
@@ -1184,6 +1163,7 @@ fun PlayScreen(
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                 ) {
+                    Entry(Panel.CLIP) { showBookmarkDialog = false }
                     // Add bookmark
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1257,6 +1237,7 @@ fun PlayScreen(
     // 小游戏选择对话框（2048 / 扫雷）
     if (showGameDialog) {
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showGameDialog = false },
             title = { Text(stringResource(R.string.mini_game_title), color = TextPrimary) },
             text = {
@@ -1329,6 +1310,10 @@ fun PlayScreen(
 
 @Composable
 private fun QuickTimerChip(label: String, onClick: () -> Unit) {
+    if (Soft) {
+        TextButton(onClick = onClick) { Text(label, color = LocalAccentColor.current) }
+        return
+    }
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))

@@ -1,5 +1,17 @@
 package com.asmrhelper.ui.profile
 
+import com.asmrhelper.ui.studio.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import com.asmrhelper.ui.components.PearlIcon
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import com.asmrhelper.ui.theme.*
+import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
+import com.asmrhelper.ui.components.AppField as OutlinedTextField
+import com.asmrhelper.ui.components.AppCard as Card
+import com.asmrhelper.ui.components.AppButton as Button
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,18 +43,13 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -116,7 +123,9 @@ fun ProfileScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.profile_title)) },
                 actions = {
-                    IconButton(onClick = onNavigateToSettings) {
+                    if (Soft) PearlIcon(Icons.Filled.Settings, stringResource(R.string.settings_title),
+                        onNavigateToSettings, Modifier.padding(end = 14.dp))
+                    else IconButton(onClick = onNavigateToSettings) {
                         Icon(Icons.Filled.Settings, stringResource(R.string.settings_title), tint = TextPrimary)
                     }
                 },
@@ -128,7 +137,57 @@ fun ProfileScreen(
         },
         containerColor = DarkBackground
     ) { padding ->
-        Column(
+        if (Soft) Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(106.dp).softAction(53.dp) { showEditDialog = true }.padding(8.dp).clip(CircleShape)) {
+                if (isLoggedIn && avatarPath.isNotEmpty() && File(avatarPath).exists()) {
+                    AsyncImage(model = File(avatarPath), contentDescription = stringResource(R.string.profile_avatar),
+                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else ShellAvatar()
+            }
+            Row(Modifier.appleClickable { showEditDialog = true }.padding(vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(username.ifEmpty { stringResource(R.string.profile_default_user) },
+                    color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Filled.Edit, stringResource(R.string.profile_edit_title),
+                    Modifier.padding(start = 8.dp).size(16.dp), tint = TextHint)
+            }
+            if (!isLoggedIn) Text(stringResource(R.string.profile_login_hint),
+                color = TextSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+            Row(Modifier.fillMaxWidth().padding(vertical = 22.dp).reliefSurface().padding(vertical = 18.dp)) {
+                listOf(R.string.ui_tracks to audioCount, R.string.profile_stat_playlists to playlistCount,
+                    R.string.profile_stat_backgrounds to bgImageCount).forEachIndexed { i, (label, count) ->
+                    if (i > 0) Box(Modifier.align(Alignment.CenterVertically).size(1.dp, 36.dp).background(DarkSurfaceVariant))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(count.toString(), color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(label), color = TextSecondary, fontSize = 12.sp, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().softAction(20.dp, onClick = onNavigateToListenStats).padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.MusicNote, null, tint = LocalAccentColor.current)
+                Text(stringResource(R.string.profile_listen_stats), Modifier.weight(1f).padding(start = 12.dp),
+                    color = TextPrimary, fontWeight = FontWeight.Medium)
+                Icon(Icons.Filled.ChevronRight, null, tint = TextHint)
+            }
+            Text(stringResource(R.string.profile_online_music), Modifier.align(Alignment.Start)
+                .padding(start = 4.dp, top = 26.dp, bottom = 14.dp), color = TextSecondary,
+                style = MaterialTheme.typography.labelLarge)
+            Column(Modifier.fillMaxWidth().reliefSurface().padding(vertical = 6.dp)) {
+                musicSources.forEach { config ->
+                    MusicPlatformRow(config, viewModel.musicSourceFor(config)) { loggedIn ->
+                        if (loggedIn) logoutConfig = config else loginConfig = config
+                    }
+                }
+            }
+            Entry(Panel.NIGHT)
+            Entry(Panel.CLIP)
+            if (isLoggedIn) TextButton(onClick = {
+                viewModel.logout()
+                Toast.makeText(context, context.getString(R.string.profile_local_cleared), Toast.LENGTH_SHORT).show()
+            }, modifier = Modifier.padding(top = 20.dp)) { Text(stringResource(R.string.profile_local_clear), color = TextSecondary) }
+        } else Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
@@ -456,6 +515,10 @@ fun ProfileScreen(
                 }
             }
 
+            Column(Modifier.padding(horizontal=18.dp)) {
+                Entry(Panel.NIGHT)
+                Entry(Panel.CLIP)
+            }
         }
     }
 
@@ -470,6 +533,7 @@ fun ProfileScreen(
 
     logoutConfig?.let { config ->
         AlertDialog(
+            scroll = true,
             onDismissRequest = { logoutConfig = null },
             containerColor = DarkSurface,
             title = { Text(stringResource(R.string.profile_logout), color = TextPrimary) },
@@ -494,6 +558,7 @@ fun ProfileScreen(
             currentAvatarPath = avatarPath,
             onDismiss = { showEditDialog = false },
             onSave = { name, path ->
+                if (!isLoggedIn) viewModel.createProfile(name)
                 viewModel.updateProfile(name, path)
                 showEditDialog = false
             }
@@ -543,6 +608,7 @@ private fun EditProfileDialog(
     }
 
     AlertDialog(
+        scroll = true,
         onDismissRequest = onDismiss,
         containerColor = DarkSurface,
         shape = RoundedCornerShape(16.dp),
@@ -694,6 +760,8 @@ private fun MusicPlatformRow(
     ) {
         Text(stringResource(config.displayNameRes), color = TextPrimary, fontSize = 14.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (Soft) Box(Modifier.padding(end = 6.dp).size(7.dp)
+                .background(if (loggedIn) Color(0xFF268275) else TextHint.copy(.4f), CircleShape))
             Text(
                 stateText,
                 color = if (loggedIn) LocalAccentColor.current else TextHint,
@@ -701,6 +769,25 @@ private fun MusicPlatformRow(
             )
             Spacer(Modifier.width(4.dp))
             Icon(Icons.Filled.ChevronRight, null, tint = TextHint, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun ShellAvatar() {
+    Canvas(Modifier.fillMaxSize()) {
+        drawCircle(Brush.linearGradient(listOf(Color.White, Color(0xFFD3CEFF), Color(0xFF9A91DE))))
+        val unit = size.minDimension
+        fun point(t: Float): Offset {
+            val r = unit * .38f * kotlin.math.exp((t - 13f) * .22f)
+            return center + Offset(kotlin.math.cos(t) * r, kotlin.math.sin(t) * r)
+        }
+        for (i in 0..144) {
+            val t = 13f * i / 144
+            val radius = unit * .14f * kotlin.math.exp((t - 13f) * .22f)
+            drawCircle(Color(0x22796EB6), radius, point(t) + Offset(unit * .015f, unit * .022f))
+            drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xFFEBE9FF), Color(0xFFB6AFE6)),
+                center = point(t) - Offset(radius * .35f, radius * .35f), radius = radius * 1.5f), radius, point(t))
         }
     }
 }

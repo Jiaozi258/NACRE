@@ -12,14 +12,17 @@ fun ASMRHelperTheme(
     preset: ThemePreset = ThemePreset.APPLE_BLUE,
     darkTheme: Boolean = true,
     customFontFamily: FontFamily? = null,
+    appearance: Appearance,
     content: @Composable () -> Unit
 ) {
-    val appColors = if (darkTheme) DarkAppColors else LightAppColors
+    val soft = appearance.soft
+    val accent = if (soft) ThemePreset.entries.getOrNull(appearance.tint)?.accent ?: Iris else preset.accent
+    val appColors = if (soft) PearlColors else if (darkTheme) DarkAppColors else LightAppColors
 
     val colorScheme = if (darkTheme) {
         darkColorScheme(
-            primary = preset.accent,
-            secondary = preset.accentVariant,
+            primary = accent,
+            secondary = if (soft) accent else preset.accentVariant,
             background = appColors.background,
             surface = appColors.surface,
             surfaceVariant = appColors.surfaceVariant,
@@ -32,8 +35,8 @@ fun ASMRHelperTheme(
         )
     } else {
         lightColorScheme(
-            primary = preset.accent,
-            secondary = preset.accentVariant,
+            primary = accent,
+            secondary = if (soft) accent else preset.accentVariant,
             background = appColors.background,
             surface = appColors.surface,
             surfaceVariant = appColors.surfaceVariant,
@@ -48,7 +51,8 @@ fun ASMRHelperTheme(
 
     CompositionLocalProvider(
         LocalAppColors provides appColors,
-        LocalAccentColor provides preset.accent
+        LocalAppearance provides appearance,
+        LocalAccentColor provides accent
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

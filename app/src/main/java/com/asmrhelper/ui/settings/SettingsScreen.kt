@@ -1,5 +1,17 @@
 package com.asmrhelper.ui.settings
 
+import com.asmrhelper.ui.studio.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.asmrhelper.ui.theme.*
+import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
+import com.asmrhelper.ui.components.AppMenu as DropdownMenu
+import com.asmrhelper.ui.components.AppField as OutlinedTextField
+import com.asmrhelper.ui.components.AppCard as Card
+import com.asmrhelper.ui.components.AppSwitch as Switch
+import com.asmrhelper.ui.components.AppSlider as Slider
+import com.asmrhelper.ui.components.AppButton as Button
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -42,7 +54,6 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
@@ -56,21 +67,15 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -92,7 +97,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -145,7 +149,6 @@ private enum class SettingsCategory(
     PERSONAL(R.string.category_personal, R.string.category_personal_sub, Icons.Filled.Lock),
     ACCOUNTS(R.string.category_accounts, R.string.category_accounts_sub, Icons.Filled.Person),
     PLAYBACK(R.string.category_playback, R.string.category_playback_sub, Icons.Filled.Loop),
-    EQUALIZER(R.string.category_equalizer, R.string.category_equalizer_sub, Icons.Filled.GraphicEq),
     APPEARANCE(R.string.category_appearance, R.string.category_appearance_sub, Icons.Filled.Palette),
     STORAGE(R.string.category_storage, R.string.category_storage_sub, Icons.Filled.Storage),
     AMBIENT(R.string.category_ambient, R.string.category_ambient_sub, Icons.Filled.MusicNote),
@@ -175,7 +178,6 @@ fun SettingsScreen(
         SettingsCategory.PERSONAL -> PersonalPreferenceScreen(onBack = { category = null }, viewModel = viewModel)
         SettingsCategory.ACCOUNTS -> AccountManagementScreen(onBack = { category = null }, viewModel = viewModel)
         SettingsCategory.PLAYBACK -> PlaybackSettingsScreen(onBack = { category = null }, viewModel = viewModel)
-        SettingsCategory.EQUALIZER -> EqualizerSettingsScreen(onBack = { category = null }, viewModel = viewModel)
         SettingsCategory.APPEARANCE -> AppearanceSettingsScreen(onBack = { category = null }, viewModel = viewModel)
         SettingsCategory.STORAGE -> StorageSettingsScreen(onBack = { category = null }, viewModel = viewModel)
         SettingsCategory.AMBIENT -> AmbientSettingsScreen(onBack = { category = null }, viewModel = viewModel)
@@ -219,6 +221,28 @@ private fun SettingsHub(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp)
         ) {
+            if (Soft) {
+                val groups = listOf(
+                    R.string.ui_person to listOf(SettingsCategory.PERSONAL, SettingsCategory.APPEARANCE, SettingsCategory.ACCOUNTS),
+                    R.string.ui_sound to listOf(SettingsCategory.PLAYBACK,
+                        SettingsCategory.AUDIO_EFFECTS, SettingsCategory.AMBIENT, SettingsCategory.LYRICS),
+                    R.string.ui_content to listOf(SettingsCategory.STORAGE, SettingsCategory.ABOUT)
+                )
+                groups.forEach { (title, cats) ->
+                    Text(stringResource(title), Modifier.padding(start = 24.dp, top = 18.dp, bottom = 12.dp),
+                        color = TextSecondary, style = MaterialTheme.typography.labelLarge)
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).reliefSurface().padding(8.dp)) {
+                        cats.forEach { cat ->
+                            if (cat == SettingsCategory.ABOUT) {
+                                SettingsEntryRow(Icons.Filled.MusicNote, R.string.music_source_settings_title, R.string.music_source_settings_sub, onNavigateToMusicSources)
+                                SettingsEntryRow(Icons.Filled.Info, R.string.history_title, R.string.history_subtitle, onNavigateToHistory)
+                            }
+                            SettingsEntryRow(cat.icon, cat.labelRes, cat.subtitleRes) { onOpen(cat) }
+                        }
+                    }
+                }
+                return@Column
+            }
             SettingsCategory.entries.forEach { cat ->
                 SettingsEntryRow(icon = cat.icon, titleRes = cat.labelRes, subtitleRes = cat.subtitleRes) { onOpen(cat) }
                 HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 20.dp))
@@ -788,6 +812,8 @@ private fun PlaybackSettingsScreen(
     val loopMode by viewModel.loopMode.collectAsStateWithLifecycle()
     val fadeOutMode by viewModel.fadeOutMode.collectAsStateWithLifecycle()
     val rememberPlayback by viewModel.rememberPlayback.collectAsStateWithLifecycle()
+    val ambientFadeMs by viewModel.ambientFadeMs.collectAsStateWithLifecycle()
+    val pauseFadeMs by viewModel.pauseFadeMs.collectAsStateWithLifecycle()
     val ambientFade by viewModel.ambientFadeEnabled.collectAsStateWithLifecycle()
     val bluetoothStop by viewModel.bluetoothStopEnabled.collectAsStateWithLifecycle()
     val bluetoothResume by viewModel.bluetoothResumeEnabled.collectAsStateWithLifecycle()
@@ -976,6 +1002,13 @@ private fun PlaybackSettingsScreen(
                     )
                 )
             }
+            if (ambientFade) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(stringResource(R.string.fade_each, ambientFadeMs / 1000f), color = TextSecondary, fontSize = 13.sp)
+                    Slider(value = ambientFadeMs.toFloat(), onValueChange = { viewModel.setAmbientFadeMs(it.toInt()) },
+                        valueRange = 300f..1000f, steps = 6)
+                }
+            }
         }
 
         Card(
@@ -1102,151 +1135,20 @@ private fun PlaybackSettingsScreen(
                     colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
                 )
                 Text(stringResource(R.string.settings_volume_fade_desc), color = TextHint, fontSize = 12.sp)
-            }
-        }
-    }
-}
-
-// ═══════════════════════════════════════════════════════════
-//  3. 均衡器
-// ═══════════════════════════════════════════════════════════
-
-@Composable
-private fun EqualizerSettingsScreen(
-    onBack: () -> Unit,
-    viewModel: SettingsViewModel
-) {
-    val eqEnabled by viewModel.eqEnabled.collectAsStateWithLifecycle()
-    val eqLevels by viewModel.eqBandLevels.collectAsStateWithLifecycle()
-    val eqCurrentPreset by viewModel.eqCurrentPreset.collectAsStateWithLifecycle()
-
-    SubScreenScaffold(title = stringResource(R.string.category_equalizer), onBack = onBack) {
-        SectionHeader(icon = Icons.Filled.GraphicEq, title = stringResource(R.string.category_equalizer))
-
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            shape = CardShape,
-            colors = CardDefaults.cardColors(containerColor = DarkSurface),
-            border = HairlineBorder
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                if (!eqEnabled) {
-                    Text(stringResource(R.string.settings_eq_not_ready), color = TextHint, fontSize = 13.sp)
-                } else {
-                    // ── 预设选择 ──
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        com.asmrhelper.player.EqualizerController.PRESETS.forEach { preset ->
-                            val selected = eqCurrentPreset == preset.name
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) LocalAccentColor.current.copy(alpha = 0.2f) else DarkSurfaceVariant)
-                                    .clickable { viewModel.applyEqPreset(preset) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(stringResource(preset.nameRes), color = if (selected) LocalAccentColor.current else TextSecondary, fontSize = 12.sp)
-                            }
-                        }
-                        val custom = remember { viewModel.loadCustomEqPreset() }
-                        if (custom != null) {
-                            val selected = eqCurrentPreset == custom.name
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) LocalAccentColor.current.copy(alpha = 0.2f) else DarkSurfaceVariant)
-                                    .clickable { viewModel.applyEqPreset(custom) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(custom.name, color = if (selected) LocalAccentColor.current else TextSecondary, fontSize = 12.sp)
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // ── 10 段频段调节 ──
-                    val freqLabels = viewModel.eqBandFrequencies
-                    eqLevels.forEachIndexed { i, level ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val freq = freqLabels.getOrElse(i) { 0 }
-                            val freqLabel = if (freq >= 1000) "${freq / 1000}k" else "$freq"
-                            Text(freqLabel, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.width(44.dp))
-                            Slider(
-                                value = level,
-                                onValueChange = { viewModel.setEqBand(i, it) },
-                                valueRange = -10f..10f,
-                                modifier = Modifier.weight(1f),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = LocalAccentColor.current,
-                                    activeTrackColor = LocalAccentColor.current
-                                )
-                            )
-                            Text(
-                                "${if (level >= 0) "+" else ""}${"%.0f".format(level)}",
-                                color = if (level != 0f) LocalAccentColor.current else TextHint,
-                                fontSize = 10.sp,
-                                modifier = Modifier.width(34.dp),
-                                textAlign = TextAlign.End
-                            )
-                        }
-                    }
-
-                    // ── 保存为自定义预设 + 重置 ──
-                    var showSavePreset by remember { mutableStateOf(false) }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        TextButton(onClick = { showSavePreset = true }) {
-                            Text(stringResource(R.string.settings_eq_save_custom), color = LocalAccentColor.current, fontSize = 12.sp)
-                        }
-                        TextButton(onClick = { viewModel.resetEq() }) {
-                            Text(stringResource(R.string.settings_eq_reset), color = TextSecondary, fontSize = 12.sp)
-                        }
-                    }
-
-                    if (showSavePreset) {
-                        var presetName by remember { mutableStateOf("") }
-                        AlertDialog(
-                            onDismissRequest = { showSavePreset = false },
-                            title = { Text(stringResource(R.string.settings_eq_save_custom_title), color = TextPrimary) },
-                            text = {
-                                androidx.compose.material3.OutlinedTextField(
-                                    value = presetName,
-                                    onValueChange = { presetName = it },
-                                    placeholder = { Text(stringResource(R.string.settings_eq_preset_name), color = TextHint) },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(
-                                    onClick = {
-                                        if (presetName.isNotBlank()) {
-                                            viewModel.saveCustomEqPreset(presetName)
-                                            showSavePreset = false
-                                        }
-                                    },
-                                    enabled = presetName.isNotBlank()
-                                ) { Text(stringResource(R.string.common_save), color = LocalAccentColor.current) }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { showSavePreset = false }) { Text(stringResource(R.string.common_cancel), color = TextSecondary) }
-                            },
-                            containerColor = DarkSurface,
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                    }
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.pause_fade), Modifier.weight(1f), color = TextPrimary,
+                        fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    var lastDuration by remember { mutableIntStateOf(if (pauseFadeMs > 0) pauseFadeMs else 500) }
+                    Switch(checked = pauseFadeMs > 0, onCheckedChange = {
+                        if (!it) lastDuration = pauseFadeMs
+                        viewModel.setPauseFadeMs(if (it) lastDuration else 0)
+                    })
+                }
+                if (pauseFadeMs > 0) {
+                    Text(stringResource(R.string.fade_pause_time, pauseFadeMs / 1000f), color = TextSecondary, fontSize = 13.sp)
+                    Slider(value = pauseFadeMs.toFloat(), onValueChange = { viewModel.setPauseFadeMs(it.toInt()) },
+                        valueRange = 100f..3000f, steps = 28)
                 }
             }
         }
@@ -1263,7 +1165,8 @@ private fun AppearanceSettingsScreen(
     onBack: () -> Unit,
     viewModel: SettingsViewModel
 ) {
-    val bgColorIndex by viewModel.bgColorIndex.collectAsStateWithLifecycle()
+    val savedColorIndex by viewModel.bgColorIndex.collectAsStateWithLifecycle()
+    val bgColorIndex = savedColorIndex.coerceIn(SettingsViewModel.bgColorOptions.indices)
     val themePresetOrdinal by viewModel.themePresetOrdinal.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val backgroundContrastMode by viewModel.backgroundContrastMode.collectAsStateWithLifecycle()
@@ -1285,9 +1188,11 @@ private fun AppearanceSettingsScreen(
     }
 
     SubScreenScaffold(title = stringResource(R.string.category_appearance), onBack = onBack) {
+        Box(Modifier.padding(horizontal = 16.dp)) { Entry(Panel.BACKDROP) }
+        val look = LocalAppearance.current
+        StylePicker()
         SectionHeader(icon = Icons.Filled.Palette, title = stringResource(R.string.settings_appearance_section))
-
-        Card(
+        if (!Soft) Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1349,12 +1254,48 @@ private fun AppearanceSettingsScreen(
             colors = CardDefaults.cardColors(containerColor = DarkSurface),
             border = HairlineBorder
         ) {
+            if (Soft) {
+                val image by viewModel.globalImage.collectAsStateWithLifecycle()
+                val options = SettingsViewModel.bgColorOptions
+                val selected = when {
+                    image != null -> -2
+                    look.asmrBase -> -1
+                    else -> bgColorIndex
+                }
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text(stringResource(R.string.ui_background), color = TextPrimary, fontWeight = FontWeight.Medium)
+                    Text(stringResource(when (selected) {
+                        -2 -> R.string.ui_global
+                        -1 -> R.string.ui_base
+                        else -> options[selected].labelRes
+                    }), fontSize = 13.sp, color = LocalAccentColor.current)
+                    FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        for (index in -1..options.lastIndex) {
+                            val option = options.getOrNull(index)
+                            val name = stringResource(option?.labelRes ?: R.string.ui_base)
+                            Box(Modifier.size(48.dp).selectable(selected == index) {
+                                look.asmrDefault(index == -1)
+                                viewModel.selectBackgroundColor(if (index == -1) bgColorIndex else index)
+                            }.semantics { contentDescription = name }.padding(5.dp)
+                                .then(if (selected == index) Modifier.border(2.dp, LocalAccentColor.current, CircleShape) else Modifier)
+                                .padding(4.dp).reliefSurface(15.dp, 2.dp).clip(CircleShape)
+                                .then(if (option != null) Modifier.background(option.brush) else Modifier))
+                        }
+                    }
+                    Text(stringResource(R.string.ui_priority), fontSize = 12.sp, color = TextHint)
+                }
+                return@Card
+            }
             val option = SettingsViewModel.bgColorOptions[bgColorIndex]
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { viewModel.cycleBgColor() }
+                    .clickable {
+                        viewModel.cycleBgColor()
+                        look.asmrDefault(false)
+                    }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -1392,8 +1333,11 @@ private fun AppearanceSettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (Soft) TextButton(onClick = { look.accent(-1) }) {
+                        Text(stringResource(R.string.ui_theme_default), color = Iris)
+                    }
                     ThemePreset.entries.forEach { preset ->
-                        val isSelected = preset.ordinal == themePresetOrdinal
+                        val isSelected = preset.ordinal == (if (Soft) look.tint else themePresetOrdinal)
                         Box(
                             modifier = Modifier
                                 .width(64.dp)
@@ -1402,7 +1346,7 @@ private fun AppearanceSettingsScreen(
                                     if (isSelected) preset.accent.copy(alpha = 0.15f)
                                     else DarkSurfaceVariant
                                 )
-                                .clickable { viewModel.setThemePresetOrdinal(preset.ordinal) }
+                                .clickable { if (look.soft) look.accent(preset.ordinal) else viewModel.setThemePresetOrdinal(preset.ordinal) }
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1523,6 +1467,7 @@ private fun AppearanceSettingsScreen(
 
     if (showFontDialog) {
         AlertDialog(
+            scroll = true,
             onDismissRequest = { showFontDialog = false },
             title = { Text(stringResource(R.string.settings_font_type), color = TextPrimary) },
             text = {
@@ -1585,6 +1530,7 @@ private fun StorageSettingsScreen(
     var showClearImageDialog by remember { mutableStateOf(false) }
 
     SubScreenScaffold(title = stringResource(R.string.category_storage), onBack = onBack) {
+        Box(Modifier.padding(horizontal = 16.dp)) { Entry(Panel.BACKUP) }
         SectionHeader(icon = Icons.Filled.Storage, title = stringResource(R.string.settings_cache_section))
 
         Card(
@@ -1655,6 +1601,7 @@ private fun StorageSettingsScreen(
     // ── 确认对话框：清除图片缓存 ───────────────────────
     if (showClearImageDialog) {
         AlertDialog(
+            scroll = true,
             onDismissRequest = { showClearImageDialog = false },
             title = { Text(stringResource(R.string.settings_clear_image_cache)) },
             text = { Text(stringResource(R.string.settings_clear_image_cache_confirm)) },
@@ -1773,6 +1720,27 @@ private fun AmbientSettingsScreen(
                         }
                     }
                     HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 16.dp))
+                }
+            }
+        }
+        SectionHeader(icon = Icons.Filled.MusicNote, title = stringResource(R.string.ambient_sources))
+        Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = CardShape,
+            colors = CardDefaults.cardColors(containerColor = DarkSurface)) {
+            Text(stringResource(R.string.ambient_source_note), Modifier.padding(16.dp), color = TextHint, fontSize = 13.sp)
+            listOf(
+                Triple("Freesound", R.string.ambient_forest, "https://freesound.org/people/sensingtheforest/packs/42937/"),
+                Triple("Wikimedia Commons", R.string.ambient_rain, "https://commons.wikimedia.org/wiki/Category:Sounds_of_rain"),
+                Triple("OpenGameArt", R.string.ambient_loops, "https://opengameart.org/content/forest-ambience")
+            ).forEach { (name, label, url) ->
+                Column(Modifier.fillMaxWidth().clickable {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        Toast.makeText(context, R.string.settings_open_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(name + "  ·  " + stringResource(label), color = TextPrimary, fontSize = 14.sp)
+                    Text(url, color = LocalAccentColor.current, fontSize = 12.sp)
                 }
             }
         }
@@ -2421,7 +2389,7 @@ private fun AboutSettingsScreen(onBack: () -> Unit) {
             colors = CardDefaults.cardColors(containerColor = DarkSurface),
             border = HairlineBorder
         ) {
-            AboutRow(label = stringResource(R.string.settings_version_info), value = "NACRE$versionName")
+            AboutRow(label = stringResource(R.string.settings_version_info), value = "NACRE $versionName")
 
             HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
 
@@ -2475,10 +2443,10 @@ private fun AboutSettingsScreen(onBack: () -> Unit) {
     }
 }
 
-/** 读取当前安装版本名，失败时回退 "0.21"。 */
+/** 读取当前安装版本名，失败时读取构建版本。 */
 private fun currentVersionName(context: android.content.Context): String =
     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-        .getOrNull() ?: "0.21"
+        .getOrNull() ?: com.asmrhelper.BuildConfig.VERSION_NAME
 
 /** 拉取 GitHub latest release 的 tag 与本地版本对比，返回展示给用户的提示文案。 */
 private fun checkForUpdate(context: android.content.Context): String {

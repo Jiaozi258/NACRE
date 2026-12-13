@@ -1,5 +1,7 @@
 package com.asmrhelper.ui.background
 
+import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
+import com.asmrhelper.ui.components.AppCard as Card
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.Manifest
@@ -35,8 +37,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -229,6 +229,7 @@ fun BackgroundGalleryScreen(
        ════════════════════════════════════════════ */
     if (showDeleteDialog && targetImage != null) {
         AlertDialog(
+            scroll = true,
             onDismissRequest = {
                 showDeleteDialog = false
                 targetImage = null

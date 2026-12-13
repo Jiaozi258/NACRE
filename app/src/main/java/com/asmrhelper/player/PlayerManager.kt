@@ -1,5 +1,6 @@
 package com.asmrhelper.player
 
+import android.os.SystemClock
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
@@ -44,6 +45,28 @@ class PlayerManager @Inject constructor(
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    internal val mixer = LayerMixer(context, scope)
+    private var resumeLayers = false
+    private var masterGain = 1f
+    private var output: Float = 1f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            mainPlayer.volume = field * masterGain
+        }
+
+    internal fun master(value: Float) {
+        masterGain = value.coerceIn(0f, 1f)
+        output = output
+    }
+
+    internal fun mix(layers: List<Layer>, resource: (String) -> Int) {
+        cancelAmbientTransition()
+        backgroundPlayer.pause()
+        audioFocusManager.requestFocus()
+        startMediaServiceIfNeeded()
+        mixer.apply(layers, resource)
+    }
+
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
@@ -92,7 +115,7 @@ class PlayerManager @Inject constructor(
     private fun getFadeOutMode(): Int = settingsPrefs.getInt("fade_out_mode", 0)
     // 其他应用播放音频时是否暂停（关闭则降音而非暂停）
     private fun isPauseOnOtherAudioEnabled(): Boolean = settingsPrefs.getBoolean("pause_on_other_audio", true)
-    // 播放渐强 / 暂停渐弱的时长（0=关闭）
+    // Before the two settings were split, both used volume_fade_ms.
     private fun getVolumeFadeMs(): Int = settingsPrefs.getInt("volume_fade_ms", 0)
 
     /** Save last-played audio so the service can resume after restart.
@@ -218,6 +241,8 @@ class PlayerManager @Inject constructor(
             val toPlay = if (audio.isRemoteSong() && audio.filePath.isBlank()) {
                 resolveRemoteUrlOrNull(audio) ?: return@launch
             } else audio
+            cancelMainTransition()
+            output = focusGain
             val mediaItem = MediaItem.fromUri(toPlay.filePath)
             mainPlayer.setMediaItem(mediaItem)
             mainPlayer.prepare()
@@ -251,24 +276,35 @@ class PlayerManager @Inject constructor(
         // ── 音频焦点：统一管理主播放器与环境音的暂停/恢复 ──
         audioFocusManager.onFocusLost = {
             if (isPauseOnOtherAudioEnabled()) {
-                resumeMainOnFocus = mainPlayer.isPlaying
-                resumeBackgroundOnFocus = backgroundPlayer.isPlaying
+                resumeLayers = mixer.active.value && !mixer.paused
+                mixer.pause()
+                resumeMainOnFocus = mainPlayer.isPlaying && !pausingMain
+                resumeBackgroundOnFocus = backgroundPlayer.playWhenReady && !pausingAmbient
+                cancelMainTransition()
+                cancelAmbientTransition()
                 mainPlayer.pause()
+                output = focusGain
                 backgroundPlayer.pause()
                 _state.update { it.copy(isPlaying = false, isBackgroundPlaying = false) }
             } else {
                 // 设置关闭：不暂停，仅降音，待其它应用结束再恢复
-                mainPlayer.volume = 0.2f
-                backgroundPlayer.volume = 0.2f
+                focusGain = 0.2f
+                output = focusGain
+                setAmbientGain(ambientGain)
             }
         }
         audioFocusManager.onFocusDuck = {
-            mainPlayer.volume = 0.2f
-            backgroundPlayer.volume = 0.2f
+            focusGain = 0.2f
+            output = focusGain
+            setAmbientGain(ambientGain)
         }
         audioFocusManager.onFocusGained = {
-            mainPlayer.volume = 1f
-            backgroundPlayer.volume = 1f
+            focusGain = 1f
+            mixer.focus = 1f
+            if (resumeLayers) mixer.resume()
+            resumeLayers = false
+            if (volumeFadeJob?.isActive != true) output = focusGain
+            setAmbientGain(ambientGain)
             if (resumeMainOnFocus) {
                 resumeMainOnFocus = false
                 if (mainPlayer.playbackState == Player.STATE_ENDED) mainPlayer.seekTo(0)
@@ -276,15 +312,23 @@ class PlayerManager @Inject constructor(
             }
             if (resumeBackgroundOnFocus) {
                 resumeBackgroundOnFocus = false
+                startAmbientEnvelope()
                 backgroundPlayer.play()
             }
         }
 
         // ── 设备接入/移除：断开设备停止播放，连接耳机续播 ──
         audioDeviceMonitor.onDeviceDisconnected = {
-            if (mainPlayer.isPlaying || backgroundPlayer.isPlaying) {
-                pausedByDeviceDisconnect = true
+            resumeLayers = false
+            mixer.stop(true)
+            if (mainPlayer.playWhenReady || backgroundPlayer.playWhenReady) {
+                pausedByDeviceDisconnect = mainPlayer.playWhenReady && !pausingMain
+                resumeMainOnFocus = false
+                resumeBackgroundOnFocus = false
+                cancelMainTransition()
+                cancelAmbientTransition()
                 mainPlayer.pause()
+                output = focusGain
                 backgroundPlayer.pause()
                 _state.update { it.copy(isPlaying = false, isBackgroundPlaying = false) }
             }
@@ -406,31 +450,6 @@ class PlayerManager @Inject constructor(
             }
         }
 
-        // ── 环境音循环交叉淡入淡出：在循环边界处淡出，循环后淡入 ──
-        scope.launch {
-            var lastBgPos = 0L
-            while (true) {
-                delay(150L)
-                if (!isAmbientFadeEnabled() || !backgroundPlayer.isPlaying) {
-                    lastBgPos = backgroundPlayer.currentPosition
-                    continue
-                }
-                val pos = backgroundPlayer.currentPosition
-                val dur = backgroundPlayer.duration
-                if (dur > 0L && backgroundPlayer.repeatMode == Player.REPEAT_MODE_ONE) {
-                    // 检测循环回绕（位置从接近结尾跳回开头）
-                    if (pos < lastBgPos - 300L) {
-                        // 已循环回开头 — 渐入
-                        fadeBackgroundIn()
-                    } else if (dur - pos < 800L && !bgFadingOut) {
-                        // 接近结尾 — 渐出
-                        fadeBackgroundOut(800L)
-                    }
-                }
-                lastBgPos = pos
-            }
-        }
-
         // ── 结尾淡出模式：歌曲接近结尾时渐出并停止 ──
         scope.launch {
             while (true) {
@@ -440,15 +459,7 @@ class PlayerManager @Inject constructor(
                     val pos = mainPlayer.currentPosition
                     if (dur > 0L && dur - pos < fadeOutDurationMs) {
                         pendingFadeOutAtEnd = false
-                        val remaining = (dur - pos).coerceAtLeast(100L)
-                        val steps = 15
-                        for (i in steps downTo 1) {
-                            mainPlayer.volume = i.toFloat() / steps
-                            delay(remaining / steps)
-                        }
-                        mainPlayer.pause()
-                        mainPlayer.volume = 1f
-                        _state.update { it.copy(isPlaying = false) }
+                        startPauseRamp((dur - pos).coerceAtLeast(1L))
                     }
                 }
             }
@@ -462,43 +473,75 @@ class PlayerManager @Inject constructor(
         }
     }
 
-    // ── 环境音渐入渐出辅助方法 ─────────────────────────
+    private var ambientEnvelope: Job? = null
+    private var ambientExit: Job? = null
+    private var ambientGain = 1f
+    private var focusGain = 1f
+        set(value) { field = value; mixer.focus = value }
+    private var ambientPath: String? = null
+    private var pausingAmbient = false
 
-    private var bgFadeJob: Job? = null
-    @Volatile private var bgFadingOut = false
+    private fun ambientDuration() = PlaybackFade.ambientMs(settingsPrefs.getInt("ambient_fade_ms", 800))
 
-    private fun fadeBackgroundIn() {
-        bgFadingOut = false
-        bgFadeJob?.cancel()
-        bgFadeJob = scope.launch {
-            val steps = 20
-            backgroundPlayer.volume = 0f
-            for (i in 1..steps) {
-                backgroundPlayer.volume = i.toFloat() / steps
-                delay(50L) // 共 1 秒
+    private fun setAmbientGain(value: Float) {
+        ambientGain = value
+        val output = value * focusGain
+        if (backgroundPlayer.volume != output) backgroundPlayer.volume = output
+    }
+
+    private fun cancelAmbientTransition() {
+        ambientEnvelope?.cancel()
+        ambientExit?.cancel()
+        pausingAmbient = false
+    }
+
+    private fun startAmbientEnvelope(startGain: Float = 0f) {
+        ambientEnvelope?.cancel()
+        var previous = backgroundPlayer.currentPosition.coerceAtLeast(0L)
+        var origin = previous - (startGain * ambientDuration()).toLong()
+        setAmbientGain(if (isAmbientFadeEnabled()) startGain else 1f)
+        ambientEnvelope = scope.launch {
+            while (backgroundPlayer.playWhenReady && backgroundPlayer.playbackState != Player.STATE_ENDED) {
+                if (!backgroundPlayer.isPlaying) {
+                    delay(40)
+                    continue
+                }
+                val position = backgroundPlayer.currentPosition
+                val duration = backgroundPlayer.duration
+                if (position < previous) origin = 0L
+                previous = position
+                val fade = ambientDuration()
+                val enabled = isAmbientFadeEnabled()
+                setAmbientGain(if (enabled) PlaybackFade.ambientGain(position, duration, position - origin, fade) else 1f)
+                val nearEdge = position - origin < fade || (duration > 0 && duration - position <= fade + 150)
+                delay(if (enabled && nearEdge) 16L else 100L)
             }
-            backgroundPlayer.volume = 1f
         }
     }
 
-    private fun fadeBackgroundOut(durationMs: Long = 1000L) {
-        // 防止循环边界处重复启动多个重叠的渐出协程（音量抖动）
-        if (bgFadingOut) return
-        bgFadingOut = true
-        bgFadeJob?.cancel()
-        bgFadeJob = scope.launch {
-            try {
-                val steps = 20
-                val stepMs = durationMs / steps
-                for (i in steps downTo 1) {
-                    backgroundPlayer.volume = i.toFloat() / steps
-                    delay(stepMs)
-                }
-                // 保持静音，等待 fadeBackgroundIn 或停止后恢复
-                backgroundPlayer.volume = 0f
-            } finally {
-                bgFadingOut = false
-            }
+    private suspend fun ramp(start: Float, end: Float, ms: Long, applyGain: (Float) -> Unit) {
+        val startTime = SystemClock.elapsedRealtime()
+        while (true) {
+            val elapsed = SystemClock.elapsedRealtime() - startTime
+            applyGain(PlaybackFade.interpolate(start, end, elapsed, ms))
+            if (elapsed >= ms) return
+            delay(minOf(16L, ms - elapsed))
+        }
+    }
+
+    private fun finishAmbient(pausing: Boolean, finish: () -> Unit) {
+        cancelAmbientTransition()
+        if (!backgroundPlayer.isPlaying || !isAmbientFadeEnabled()) {
+            finish()
+            return
+        }
+        pausingAmbient = pausing
+        val remaining = backgroundPlayer.duration - backgroundPlayer.currentPosition
+        val ms = ambientDuration().toLong()
+        ambientExit = scope.launch {
+            ramp(ambientGain, 0f, if (remaining > 0) minOf(ms, remaining) else ms, ::setAmbientGain)
+            pausingAmbient = false
+            finish()
         }
     }
 
@@ -506,10 +549,7 @@ class PlayerManager @Inject constructor(
         when (event) {
             is PlayerEvent.Play -> play(event.audio, event.playlist)
             is PlayerEvent.PlayRadio -> playRadio(event.audio, event.playlist)
-            PlayerEvent.Pause -> {
-                pauseWithVolumeFade()
-                audioFocusManager.abandonFocus()
-            }
+            PlayerEvent.Pause -> pauseWithVolumeFade()
             PlayerEvent.Resume -> {
                 // 修复：歌曲自然播完后（STATE_ENDED）直接 play() 是空操作。
                 // 先 seek 回开头，播放器才回到 READY 状态可再次播放。
@@ -577,40 +617,60 @@ class PlayerManager @Inject constructor(
     fun getAudioSessionId(): Int = mainPlayer.audioSessionId
 
     private var volumeFadeJob: Job? = null
+    var pausingMain = false
+        private set
 
-    /** 播放时渐强（volumeFadeMs=0 时立即播放）。 */
-    private fun playWithVolumeFade() {
-        val ms = getVolumeFadeMs()
-        if (ms <= 0) { mainPlayer.volume = 1f; mainPlayer.play(); return }
+    private fun cancelMainTransition() {
         volumeFadeJob?.cancel()
-        mainPlayer.volume = 0f
+        fadeJob?.cancel()
+        crossfadeJob?.cancel()
+        pausingMain = false
+        pendingFadeOutAtEnd = false
+    }
+
+    private fun playWithVolumeFade() {
+        val from = if (mainPlayer.isPlaying) output else 0f
+        cancelMainTransition()
+        val ms = getVolumeFadeMs()
+        output = if (ms > 0) from else focusGain
         mainPlayer.play()
-        volumeFadeJob = scope.launch {
-            val steps = 20
-            val stepMs = (ms.toLong() / steps).coerceAtLeast(1L)
-            for (i in 1..steps) {
-                mainPlayer.volume = i.toFloat() / steps
-                delay(stepMs)
-            }
-            mainPlayer.volume = 1f
+        if (ms > 0) volumeFadeJob = scope.launch {
+            ramp(from / focusGain, 1f, ms.toLong()) { output = it * focusGain }
         }
     }
 
-    /** 暂停时渐弱（volumeFadeMs=0 时立即暂停）。 */
+    internal fun pauseForPlan() {
+        cancelMainTransition()
+        completePause()
+    }
+
+    private fun completePause() {
+        pausingMain = false
+        mainPlayer.pause()
+        output = focusGain
+        if (!mixer.active.value && (!backgroundPlayer.playWhenReady || backgroundPlayer.playbackState == Player.STATE_ENDED)) {
+            audioFocusManager.abandonFocus()
+        }
+    }
+
     private fun pauseWithVolumeFade() {
-        val ms = getVolumeFadeMs()
-        if (ms <= 0) { mainPlayer.pause(); return }
-        volumeFadeJob?.cancel()
+        if (pausingMain) return
+        val ms = settingsPrefs.getInt("pause_fade_ms", getVolumeFadeMs()).coerceIn(0, 3000)
+        if (ms == 0 || !mainPlayer.isPlaying) {
+            cancelMainTransition()
+            completePause()
+            return
+        }
+        startPauseRamp(ms.toLong())
+    }
+
+    private fun startPauseRamp(durationMs: Long) {
+        cancelMainTransition()
+        pausingMain = true
+        val gain = (output / focusGain).coerceIn(0f, 1f)
         volumeFadeJob = scope.launch {
-            val start = mainPlayer.volume
-            val steps = 20
-            val stepMs = (ms.toLong() / steps).coerceAtLeast(1L)
-            for (i in steps downTo 1) {
-                mainPlayer.volume = start * i.toFloat() / steps
-                delay(stepMs)
-            }
-            mainPlayer.pause()
-            mainPlayer.volume = 1f
+            ramp(gain, 0f, durationMs) { output = it * focusGain }
+            completePause()
         }
     }
 
@@ -669,13 +729,12 @@ class PlayerManager @Inject constructor(
     }
 
     private fun playResolved(audio: Audio, playlist: List<Audio>) {
+        if (audio.filePath != state.value.currentAudio?.filePath) clearSlice()
         remoteRetryCount = 0
-        crossfadeJob?.cancel()
-        crossfadeJob = null
-        pendingFadeOutAtEnd = false
+        cancelMainTransition()
         // Reset volume in case a previous crossfade was cancelled mid-fade,
         // leaving the volume at a partial value.
-        mainPlayer.volume = 1f
+        output = focusGain
         // 队列变化（用户重新起播，而非随机/顺序切歌）时清空随机历史栈，
         // 避免残留的旧索引在新队列里跳到错误的曲目。
         if (playlist !== currentPlaylist) {
@@ -701,17 +760,17 @@ class PlayerManager @Inject constructor(
                 val steps = 10
                 val stepMs = crossfadeMs / steps
                 for (i in steps downTo 1) {
-                    mainPlayer.volume = i.toFloat() / steps
+                    output = focusGain * i.toFloat() / steps
                     delay(stepMs.toLong())
                 }
                 mainPlayer.setMediaItem(MediaItem.fromUri(audio.filePath))
                 mainPlayer.prepare()
                 mainPlayer.play()
                 for (i in 1..steps) {
-                    mainPlayer.volume = i.toFloat() / steps
+                    output = focusGain * i.toFloat() / steps
                     delay(stepMs.toLong())
                 }
-                mainPlayer.volume = 1f
+                output = focusGain
             }
         } else {
             val mediaItem = MediaItem.fromUri(audio.filePath)
@@ -820,6 +879,16 @@ class PlayerManager @Inject constructor(
     }
 
     private fun handlePlaybackEnded() {
+        if (sliceStartMs >= 0L && sliceEndMs > sliceStartMs && !pausingMain) {
+            mainPlayer.seekTo(sliceStartMs)
+            mainPlayer.play()
+            return
+        }
+        if (pausingMain) {
+            cancelMainTransition()
+            completePause()
+            return
+        }
         // 电台无终点：单曲循环除外，其余情况顺序续播并自动找新歌
         if (isRadioQueue) {
             if (_state.value.loopMode == LoopMode.SINGLE) {
@@ -846,88 +915,98 @@ class PlayerManager @Inject constructor(
     }
 
     private fun toggleBackground() {
-        val wasPlaying = _state.value.isBackgroundPlaying
-        if (wasPlaying) {
-            // 停止环境音：直接暂停，不在此处渐出——渐入渐出只在循环边界生效
-            backgroundPlayer.pause()
-            backgroundPlayer.volume = 1f
-        } else {
-            backgroundPlayer.volume = 1f
-            backgroundPlayer.play()
-            audioFocusManager.requestFocus()
+        mixer.stop(true)
+        if (pausingAmbient) {
+            val gain = ambientGain
+            cancelAmbientTransition()
+            startAmbientEnvelope(gain)
+        } else if (backgroundPlayer.playWhenReady && backgroundPlayer.playbackState != Player.STATE_ENDED) {
+            finishAmbient(pausing = true) { backgroundPlayer.pause() }
+        } else if (backgroundPlayer.mediaItemCount > 0) {
+            resumeAmbient()
         }
-        _state.update { it.copy(isBackgroundPlaying = !wasPlaying) }
     }
 
-    /** 设置背景音轨的音频文件。保留已有的循环模式设置。 */
-    fun setBackgroundAudio(filePath: String) {
-        // Preserve repeat mode — if user previously enabled ambient loop,
-        // new ambient audio should also loop.
-        val currentRepeatMode = backgroundPlayer.repeatMode
-        backgroundPlayer.setMediaItem(MediaItem.fromUri(filePath))
-        backgroundPlayer.prepare()
-        backgroundPlayer.repeatMode = currentRepeatMode
-        backgroundPlayer.playWhenReady = true
-        // 渐入渐出只在循环边界生效，切换音源时直接满音量起播
-        backgroundPlayer.volume = 1f
+    private fun resumeAmbient() {
+        cancelAmbientTransition()
         audioFocusManager.requestFocus()
+        if (backgroundPlayer.playbackState == Player.STATE_ENDED) backgroundPlayer.seekTo(0)
+        if (backgroundPlayer.playbackState == Player.STATE_IDLE) backgroundPlayer.prepare()
+        startAmbientEnvelope()
+        backgroundPlayer.play()
     }
 
-    /** 设置环境音是否循环播放 */
+    fun setBackgroundAudio(filePath: String) {
+        mixer.stop(true)
+        if (filePath == ambientPath && backgroundPlayer.mediaItemCount > 0) {
+            if (backgroundPlayer.isPlaying) {
+                val gain = ambientGain
+                cancelAmbientTransition()
+                startAmbientEnvelope(gain)
+            } else resumeAmbient()
+            return
+        }
+        finishAmbient(pausing = false) {
+            ambientPath = filePath
+            backgroundPlayer.pause()
+            backgroundPlayer.setMediaItem(MediaItem.fromUri(filePath))
+            backgroundPlayer.prepare()
+            audioFocusManager.requestFocus()
+            startAmbientEnvelope()
+            backgroundPlayer.play()
+        }
+    }
+
     fun setAmbientLoop(enabled: Boolean) {
         backgroundPlayer.repeatMode = if (enabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         _state.update { it.copy(ambientLoopEnabled = enabled) }
     }
 
-    /** 停止并释放背景音轨 */
     fun stopBackground() {
-        backgroundPlayer.stop()
-        _state.update { it.copy(isBackgroundPlaying = false) }
+        finishAmbient(pausing = true) {
+            backgroundPlayer.pause()
+            backgroundPlayer.stop()
+            _state.update { it.copy(isBackgroundPlaying = false) }
+        }
     }
 
     private fun fadeOut(durationMs: Long) {
-        fadeOutDurationMs = durationMs
-        // 结尾淡出模式：等歌曲/音频接近结尾时再淡出
         if (getFadeOutMode() == 1) {
+            fadeOutDurationMs = durationMs
             pendingFadeOutAtEnd = true
-            return
-        }
-        // 当前位置淡出模式
-        fadeJob?.cancel()
-        fadeJob = scope.launch {
-            val steps = 20
-            val stepMs = durationMs / steps
-            for (i in steps downTo 1) {
-                mainPlayer.volume = i.toFloat() / steps
-                delay(stepMs)
-            }
-            mainPlayer.pause()
-            mainPlayer.volume = 1f
-            _state.update { it.copy(isPlaying = false) }
+        } else {
+            startPauseRamp(durationMs)
         }
     }
 
     private fun fadeIn(durationMs: Long) {
-        fadeJob?.cancel()
-        val startVol = mainPlayer.volume
+        cancelMainTransition()
+        val startVol = output
         fadeJob = scope.launch {
             val steps = 20
             val stepMs = durationMs / steps
             mainPlayer.play()
             for (i in 0..steps) {
-                mainPlayer.volume = (startVol + (1f - startVol) * i.toFloat() / steps).coerceAtMost(1f)
+                output = (startVol + (1f - startVol) * i.toFloat() / steps).coerceAtMost(1f)
                 delay(stepMs)
             }
-            mainPlayer.volume = 1f
+            output = focusGain
             _state.update { it.copy(isPlaying = true) }
         }
     }
 
     /** 停止播放并释放背景音轨（但不释放 ExoPlayer 实例） */
     fun stop() {
-        crossfadeJob?.cancel()
-        fadeJob?.cancel()
+        resumeLayers = false
+        mixer.stop(true)
+        resumeMainOnFocus = false
+        resumeBackgroundOnFocus = false
+        pausedByDeviceDisconnect = false
+        cancelMainTransition()
+        cancelAmbientTransition()
         mainPlayer.pause()
+        output = focusGain
+        backgroundPlayer.pause()
         backgroundPlayer.stop()
         _state.update { it.copy(isPlaying = false, isBackgroundPlaying = false) }
         audioFocusManager.abandonFocus()
@@ -943,6 +1022,7 @@ class PlayerManager @Inject constructor(
     }
 
     fun release() {
+        mixer.stop(true)
         scope.cancel()
         audioDeviceMonitor.stop()
         mainPlayer.release()

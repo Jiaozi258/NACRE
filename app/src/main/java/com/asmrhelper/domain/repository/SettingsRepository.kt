@@ -29,6 +29,7 @@ interface SettingsRepository {
     suspend fun setAppLanguage(mode: Int)
     fun getBgColorIndex(): Flow<Int>
     suspend fun setBgColorIndex(index: Int)
+    fun observeBindingPath(audioId: Long): Flow<String?>
     fun getCurrentBgImagePath(): Flow<String?>
     suspend fun setCurrentBgImagePath(path: String?)
     fun getAmbientAudios(): Flow<List<String>>

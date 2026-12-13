@@ -1,5 +1,14 @@
 package com.asmrhelper.ui.play
 
+import com.asmrhelper.ui.studio.*
+import com.asmrhelper.ui.theme.DarkSurface
+import androidx.compose.foundation.layout.Spacer
+import com.asmrhelper.ui.components.AppField as OutlinedTextField
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.*
+import com.asmrhelper.ui.components.AppSwitch as Switch
+import com.asmrhelper.ui.components.AppSlider as Slider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,9 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,6 +71,7 @@ fun MusicToolboxDialog(
     onDismiss: () -> Unit
 ) {
     FrostedAlertDialog(
+        sheet = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.play_toolbox_title), color = TextPrimary) },
         text = {
@@ -137,7 +145,7 @@ fun MusicEffectsDialog(
     viewModel: PlayViewModel,
     onDismiss: () -> Unit
 ) {
-    val eqLevels by viewModel.eqBandLevels.collectAsStateWithLifecycle()
+    var showEqualizer by remember { mutableStateOf(false) }
     val currentScene by viewModel.currentSceneEffect.collectAsStateWithLifecycle()
     val loudness by viewModel.loudnessGain.collectAsStateWithLifecycle()
     val balance by viewModel.stereoBalance.collectAsStateWithLifecycle()
@@ -147,7 +155,25 @@ fun MusicEffectsDialog(
     val minThresholdDb by viewModel.minThresholdDb.collectAsStateWithLifecycle()
     val maxThresholdDb by viewModel.maxThresholdDb.collectAsStateWithLifecycle()
 
+    if (showEqualizer) {
+        FrostedAlertDialog(
+            sheet = true,
+            onDismissRequest = { showEqualizer = false },
+            title = { Text(stringResource(R.string.category_equalizer), color = TextPrimary) },
+            text = {
+                Column(Modifier.fillMaxWidth().height(440.dp).verticalScroll(rememberScrollState())) {
+                    MusicEqualizer(viewModel)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showEqualizer = false }) { Text(stringResource(R.string.common_back)) }
+            }
+        )
+        return
+    }
+
     FrostedAlertDialog(
+        sheet = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.play_effects_title), color = TextPrimary) },
         text = {
@@ -156,6 +182,13 @@ fun MusicEffectsDialog(
                     .height(420.dp)
                     .verticalScroll(rememberScrollState())
             ) {
+                Entry(Panel.DEVICE,onDismiss)
+                TextButton(onClick = { showEqualizer = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.category_equalizer), Modifier.weight(1f),
+                        color = LocalAccentColor.current, textAlign = TextAlign.Start)
+                    Text(stringResource(R.string.category_equalizer_sub) + "  ›", color = TextSecondary, fontSize = 12.sp)
+                }
+                HorizontalDivider(color = DarkSurfaceVariant, modifier = Modifier.padding(bottom = 10.dp))
                 Text(stringResource(R.string.play_scene_effects), color = TextSecondary, fontSize = 13.sp)
                 Row(
                     modifier = Modifier
@@ -253,21 +286,6 @@ fun MusicEffectsDialog(
                     colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
                 )
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
-                Text(stringResource(R.string.play_eq_hint), color = TextHint, fontSize = 12.sp)
-                val bandLabels = listOf(stringResource(R.string.play_eq_low), stringResource(R.string.play_eq_mid), stringResource(R.string.play_eq_high))
-                eqLevels.take(3).forEachIndexed { i, level ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-                        Text(bandLabels.getOrElse(i) { stringResource(R.string.play_band, i) }, color = TextSecondary, fontSize = 12.sp, modifier = Modifier.width(44.dp))
-                        Slider(
-                            value = level,
-                            onValueChange = { viewModel.setEqBand(i, it) },
-                            valueRange = -10f..10f,
-                            modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
-                        )
-                    }
-                }
             }
         },
         confirmButton = {
@@ -287,6 +305,7 @@ fun MusicBinauralDialog(
     onDismiss: () -> Unit
 ) {
     FrostedAlertDialog(
+        sheet = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.play_binaural_title), color = TextPrimary) },
         text = {
@@ -352,6 +371,7 @@ fun MusicNoiseDialog(
     onDismiss: () -> Unit
 ) {
     FrostedAlertDialog(
+        sheet = true, scroll = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.play_noise_title), color = TextPrimary) },
         text = {
@@ -413,6 +433,7 @@ fun MusicAmbientDialog(
     onDismiss: () -> Unit
 ) {
     FrostedAlertDialog(
+        sheet = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.play_ambient_title), color = TextPrimary) },
         text = {
@@ -422,12 +443,13 @@ fun MusicAmbientDialog(
                     .height(360.dp)
                     .verticalScroll(rememberScrollState())
             ) {
+                Entry(Panel.MIX,onDismiss)
                 Text(stringResource(R.string.play_builtin_sounds), color = TextHint, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 4.dp))
                 AmbientSource.BUILT_IN.forEach { source ->
                     val isBuiltInSelected = state.selectedAmbientPath == source.sourcePath
                     val isBuiltInPlaying = state.playerState.isBackgroundPlaying && isBuiltInSelected
                     TextButton(
-                        onClick = { viewModel.playBuiltInAmbient(source); onDismiss() },
+                        onClick = { if (isBuiltInPlaying) viewModel.toggleBackground() else viewModel.playBuiltInAmbient(source); onDismiss() },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -520,4 +542,130 @@ fun MusicAmbientDialog(
         containerColor = FrostedSurface,
         shape = RoundedCornerShape(16.dp)
     )
+}
+
+@Composable
+private fun MusicEqualizer(viewModel: PlayViewModel) {
+    val eqEnabled by viewModel.eqEnabled.collectAsStateWithLifecycle()
+    val eqLevels by viewModel.eqBandLevels.collectAsStateWithLifecycle()
+    val eqCurrentPreset by viewModel.eqCurrentPreset.collectAsStateWithLifecycle()
+    var savedRevision by remember { mutableIntStateOf(0) }
+    if (!eqEnabled) {
+        Text(stringResource(R.string.settings_eq_not_ready), color = TextHint, fontSize = 13.sp)
+    } else {
+        // ── 预设选择 ──
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            com.asmrhelper.player.EqualizerController.PRESETS.forEach { preset ->
+                val selected = eqCurrentPreset == preset.name
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) LocalAccentColor.current.copy(alpha = 0.2f) else DarkSurfaceVariant)
+                        .clickable { viewModel.applyEqPreset(preset) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(stringResource(preset.nameRes), color = if (selected) LocalAccentColor.current else TextSecondary, fontSize = 12.sp)
+                }
+            }
+            val custom = remember(eqCurrentPreset, savedRevision) { viewModel.loadCustomEqPreset() }
+            if (custom != null) {
+                val selected = eqCurrentPreset == custom.name
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) LocalAccentColor.current.copy(alpha = 0.2f) else DarkSurfaceVariant)
+                        .clickable { viewModel.applyEqPreset(custom) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(custom.name, color = if (selected) LocalAccentColor.current else TextSecondary, fontSize = 12.sp)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ── 10 段频段调节 ──
+        val freqLabels = viewModel.eqBandFrequencies
+        eqLevels.forEachIndexed { i, level ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val freq = freqLabels.getOrElse(i) { 0 }
+                val freqLabel = if (freq >= 1000) "${freq / 1000}k" else "$freq"
+                Text(freqLabel, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.width(44.dp))
+                Slider(
+                    value = level,
+                    onValueChange = { viewModel.setEqBand(i, it) },
+                    valueRange = -10f..10f,
+                    modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(
+                        thumbColor = LocalAccentColor.current,
+                        activeTrackColor = LocalAccentColor.current
+                    )
+                )
+                Text(
+                    "${if (level >= 0) "+" else ""}${"%.0f".format(level)}",
+                    color = if (level != 0f) LocalAccentColor.current else TextHint,
+                    fontSize = 10.sp,
+                    modifier = Modifier.width(34.dp),
+                    textAlign = TextAlign.End
+                )
+            }
+        }
+
+        // ── 保存为自定义预设 + 重置 ──
+        var showSavePreset by remember { mutableStateOf(false) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            TextButton(onClick = { showSavePreset = true }) {
+                Text(stringResource(R.string.settings_eq_save_custom), color = LocalAccentColor.current, fontSize = 12.sp)
+            }
+            TextButton(onClick = { viewModel.resetEq() }) {
+                Text(stringResource(R.string.settings_eq_reset), color = TextSecondary, fontSize = 12.sp)
+            }
+        }
+
+        if (showSavePreset) {
+            var presetName by remember { mutableStateOf("") }
+            FrostedAlertDialog(
+                scroll = true,
+                onDismissRequest = { showSavePreset = false },
+                title = { Text(stringResource(R.string.settings_eq_save_custom_title), color = TextPrimary) },
+                text = {
+                    OutlinedTextField(
+                        value = presetName,
+                        onValueChange = { presetName = it },
+                        placeholder = { Text(stringResource(R.string.settings_eq_preset_name), color = TextHint) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (presetName.isNotBlank()) {
+                                viewModel.saveCustomEqPreset(presetName.trim())
+                                savedRevision++
+                                showSavePreset = false
+                            }
+                        },
+                        enabled = presetName.isNotBlank()
+                    ) { Text(stringResource(R.string.common_save), color = LocalAccentColor.current) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSavePreset = false }) { Text(stringResource(R.string.common_cancel), color = TextSecondary) }
+                },
+                containerColor = DarkSurface,
+                shape = RoundedCornerShape(16.dp)
+            )
+        }
+    }
 }

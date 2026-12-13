@@ -137,6 +137,7 @@ class SettingsRepositoryImpl @Inject constructor(
     }
 
     private val _currentBgImagePath = MutableStateFlow(prefs.getString("current_bg_image", null))
+    override fun observeBindingPath(audioId: Long): Flow<String?> = imageDao.observeBindingPath(audioId)
     override fun getCurrentBgImagePath(): Flow<String?> = _currentBgImagePath
     override suspend fun setCurrentBgImagePath(path: String?) {
         if (path != null) prefs.edit().putString("current_bg_image", path).apply()

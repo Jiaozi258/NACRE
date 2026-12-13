@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.theme
 
+import com.asmrhelper.ui.components.AppCard as Card
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -49,9 +50,9 @@ val ChipShape = RoundedCornerShape(Radius.chip)
  */
 val HairlineBorder: BorderStroke
     @Composable @ReadOnlyComposable
-    get() = BorderStroke(1.dp, TextPrimary.copy(alpha = 0.08f))
+    get() = BorderStroke(1.dp, TextPrimary.copy(alpha = if (Soft) 0f else 0.08f))
 
 /** 磨砂玻璃底（悬浮条/底部栏）：半透明 surface + hairline 描边，透过它看到已模糊的背景。 */
 val GlassSurface: Color
     @Composable @ReadOnlyComposable
-    get() = DarkSurface.copy(alpha = 0.45f)
+    get() = if (Soft) Pearl else DarkSurface.copy(alpha = 0.45f)

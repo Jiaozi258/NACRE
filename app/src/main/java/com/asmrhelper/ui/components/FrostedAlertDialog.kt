@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.components
 
+import com.asmrhelper.ui.theme.*
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,8 +36,14 @@ fun FrostedAlertDialog(
     titleContentColor: Color = AlertDialogDefaults.titleContentColor,
     textContentColor: Color = AlertDialogDefaults.textContentColor,
     tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
+    sheet: Boolean = false,
+    scroll: Boolean = false,
     properties: DialogProperties = DialogProperties()
 ) {
+    if (Soft) {
+        SoftDialog(onDismissRequest, sheet, modifier, icon, title, text, dismissButton, confirmButton, scroll)
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = { FrostedContent { confirmButton() } },
@@ -53,4 +60,32 @@ fun FrostedAlertDialog(
         tonalElevation = tonalElevation,
         properties = properties
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: @Composable (() -> Unit)? = null,
+    icon: @Composable (() -> Unit)? = null,
+    title: @Composable (() -> Unit)? = null,
+    text: @Composable (() -> Unit)? = null,
+    shape: Shape = AlertDialogDefaults.shape,
+    containerColor: Color = AlertDialogDefaults.containerColor,
+    iconContentColor: Color = AlertDialogDefaults.iconContentColor,
+    titleContentColor: Color = AlertDialogDefaults.titleContentColor,
+    textContentColor: Color = AlertDialogDefaults.textContentColor,
+    tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
+    sheet: Boolean = false,
+    scroll: Boolean = false,
+    properties: DialogProperties = DialogProperties()
+) {
+    if (Soft) {
+        SoftDialog(onDismissRequest, sheet, modifier, icon, title, text, dismissButton, confirmButton, scroll)
+    } else {
+        AlertDialog(onDismissRequest, confirmButton, modifier, dismissButton, icon, title, text,
+            shape, containerColor, iconContentColor, titleContentColor, textContentColor, tonalElevation, properties)
+    }
 }

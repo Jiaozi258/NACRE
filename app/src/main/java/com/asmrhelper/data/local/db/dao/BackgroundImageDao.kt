@@ -29,9 +29,16 @@ interface BackgroundImageDao {
         SELECT bi.* FROM background_image bi
         INNER JOIN audio_bg_binding b ON bi.id = b.image_id
         WHERE b.audio_id = :audioId
-        LIMIT 1
+        ORDER BY b.rowid DESC LIMIT 1
     """)
     suspend fun getBindingForAudio(audioId: Long): BackgroundImageEntity?
+
+    @Query("""
+        SELECT bi.file_path FROM background_image bi
+        INNER JOIN audio_bg_binding b ON bi.id = b.image_id
+        WHERE b.audio_id = :audioId ORDER BY b.rowid DESC LIMIT 1
+    """)
+    fun observeBindingPath(audioId: Long): Flow<String?>
 
     @Query("DELETE FROM audio_bg_binding WHERE audio_id = :audioId")
     suspend fun clearBindingsForAudio(audioId: Long)

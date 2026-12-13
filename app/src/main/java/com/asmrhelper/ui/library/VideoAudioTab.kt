@@ -1,5 +1,7 @@
 package com.asmrhelper.ui.library
 
+import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
+import com.asmrhelper.ui.components.AppCard as Card
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -29,8 +31,6 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -107,6 +107,7 @@ fun VideoAudioTab(
 
     if (showDeleteDialog && audioToDelete != null) {
         AlertDialog(
+            scroll = true,
             onDismissRequest = {
                 showDeleteDialog = false
                 audioToDelete = null

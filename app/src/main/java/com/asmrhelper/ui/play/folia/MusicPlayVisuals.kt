@@ -1,5 +1,7 @@
 package com.asmrhelper.ui.play.folia
 
+import com.asmrhelper.ui.theme.*
+import com.asmrhelper.ui.components.AppSlider as Slider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -49,7 +51,6 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -139,7 +140,7 @@ fun AudioReactiveBackground(
     val secondary = Color(secondaryLong.toInt())
 
     val transition = rememberInfiniteTransition(label = "coverBg")
-    val scale by transition.animateFloat(
+    val scale by if (LowMotion) remember { mutableStateOf(1f) } else transition.animateFloat(
         initialValue = 1f,
         targetValue = 1.18f,
         animationSpec = infiniteRepeatable(
@@ -149,7 +150,7 @@ fun AudioReactiveBackground(
         label = "coverScale"
     )
     // 空闲也流动：一条横移的高光带 + 次色呼吸，无 FFT 数据时背景依旧有动感
-    val drift by transition.animateFloat(
+    val drift by if (LowMotion) remember { mutableStateOf(0.5f) } else transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -158,7 +159,7 @@ fun AudioReactiveBackground(
         ),
         label = "flowDrift"
     )
-    val breathe by transition.animateFloat(
+    val breathe by if (LowMotion) remember { mutableStateOf(1f) } else transition.animateFloat(
         initialValue = 0.8f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -175,7 +176,9 @@ fun AudioReactiveBackground(
     }
 
     Box(modifier = modifier.clipToBounds()) {
-        when (mode) {
+        val plain = Soft && LocalAppearance.current.musicBase
+        if (plain) Box(Modifier.fillMaxSize().background(Pearl))
+        else when (mode) {
             PlaybackBackgroundMode.BLURRED_COVER -> {
                 Box(modifier = Modifier.fillMaxSize().background(primary)) {
                     if (coverModel != null) {
@@ -279,6 +282,7 @@ fun AudioReactiveBackground(
         }
 
         // 反应层：横移高光带（始终流动）+ 底部向上流动的柔光柱（有音频数据时）
+        if (LowMotion) return@Box
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -568,8 +572,8 @@ fun FoliaCommandBar(
     var interactionTick by remember { mutableStateOf(0) }
     val shownValue = dragValue ?: progress.coerceIn(0f, 1f)
 
-    LaunchedEffect(expanded, interactionTick) {
-        if (expanded) {
+    LaunchedEffect(expanded, interactionTick, dragValue != null) {
+        if (expanded && dragValue == null) {
             delay(3000)
             expanded = false
         }
@@ -582,13 +586,13 @@ fun FoliaCommandBar(
 
     // 磨砂玻璃：半透明渐变底 + 细高光描边，透过它看到已模糊的背景 → 磨砂质感
     Surface(
-        modifier = modifier.animateContentSize(animationSpec = springSpec),
+        modifier = modifier.softSurface().then(if (LowMotion) Modifier else Modifier.animateContentSize(animationSpec = springSpec)),
         shape = RoundedCornerShape(24.dp),
         color = Color.Transparent,
         border = HairlineBorder
     ) {
         Box(
-            modifier = Modifier.background(GlassSurface)
+            modifier = Modifier.background(if (Soft) Pearl else GlassSurface)
         ) {
             Column {
                 // 标题行始终显示：折叠时只有歌名，点按整条切换
@@ -623,8 +627,8 @@ fun FoliaCommandBar(
                 // 展开区：弹性展开/收缩
                 AnimatedVisibility(
                     visible = expanded,
-                    enter = expandVertically(animationSpec = springSpec) + fadeIn(),
-                    exit = shrinkVertically(animationSpec = springSpec) + fadeOut()
+                    enter = if (LowMotion) androidx.compose.animation.EnterTransition.None else expandVertically(animationSpec = springSpec) + fadeIn(),
+                    exit = if (LowMotion) androidx.compose.animation.ExitTransition.None else shrinkVertically(animationSpec = springSpec) + fadeOut()
                 ) {
                     Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
                         if (artist?.isNotBlank() == true) {

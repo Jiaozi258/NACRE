@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.asmrhelper.R
 import com.asmrhelper.domain.model.AmbientSource
 import com.asmrhelper.domain.model.Audio
-import com.asmrhelper.domain.model.BackgroundImage
 import com.asmrhelper.domain.model.LoopMode
 import com.asmrhelper.domain.model.PlaybackBackgroundMode
 import com.asmrhelper.domain.model.PlaybackMode
@@ -142,6 +141,7 @@ class PlayViewModel @Inject constructor(
     private val noiseGenerator: NoiseGenerator,
     private val spatialAudioController: SpatialAudioController,
     private val hapticFeedbackController: HapticFeedbackController,
+    private val database: com.asmrhelper.data.local.db.AsmrDatabase,
     private val sceneRepository: SceneRepository,
     private val bookmarkRepository: BookmarkRepository,
     private val equalizerController: EqualizerController,
@@ -154,6 +154,9 @@ class PlayViewModel @Inject constructor(
     private val playStatRepository: PlayStatRepository
 ) : ViewModel() {
 
+    internal val studio by lazy {
+        com.asmrhelper.ui.studio.Studio(context, this, playerManager, database, settingsRepository, viewModelScope)
+    }
     private val _uiState = MutableStateFlow(PlayUiState())
     val uiState: StateFlow<PlayUiState> = _uiState.asStateFlow()
 
@@ -370,9 +373,12 @@ class PlayViewModel @Inject constructor(
             }
         }
 
-        // 收集全局背景图设置
         viewModelScope.launch {
-            settingsRepository.getCurrentBgImagePath().collect { path ->
+            playbackBackground(
+                playerManager.state.map { it.currentAudio?.id },
+                settingsRepository.getCurrentBgImagePath(),
+                settingsRepository::observeBindingPath
+            ).collect { path ->
                 _uiState.update { it.copy(backgroundImagePath = path) }
             }
         }
@@ -694,7 +700,6 @@ class PlayViewModel @Inject constructor(
         viewModelScope.launch {
             val resolved = resolveRemoteUrl(audio)
             playerManager.handleEvent(PlayerEvent.Play(resolved, uiState.value.audioList))
-            loadBackgroundForAudio(resolved.id)
         }
     }
 
@@ -704,7 +709,6 @@ class PlayViewModel @Inject constructor(
             val resolved = audios.map { async { resolveRemoteUrl(it) } }.awaitAll()
             resolved.firstOrNull()?.let { audio ->
                 playerManager.handleEvent(PlayerEvent.Play(audio, resolved))
-                loadBackgroundForAudio(audio.id)
             }
         }
     }
@@ -718,7 +722,6 @@ class PlayViewModel @Inject constructor(
                 it.filePath == audio.filePath || (audio.id != 0L && it.id == audio.id)
             } ?: resolveRemoteUrl(audio)
             playerManager.handleEvent(PlayerEvent.Play(tapped, resolved))
-            loadBackgroundForAudio(tapped.id)
         }
     }
 
@@ -741,12 +744,16 @@ class PlayViewModel @Inject constructor(
     /** Load the last-played audio info for shortcut resume / widget. */
     fun loadLastPlayback(): Audio? = playerManager.loadLastPlayback()
 
+    val eqBandFrequencies get() = equalizerController.bandFrequencies
+    fun saveCustomEqPreset(name: String) = equalizerController.saveCustomPreset(name)
+    fun loadCustomEqPreset(): EqPreset? = equalizerController.loadCustomPreset()
     fun setEqBand(band: Int, levelDb: Float) = equalizerController.setBandLevel(band, levelDb)
     fun resetEq() = equalizerController.reset()
     fun applyEqPreset(preset: EqPreset) = equalizerController.applyPreset(preset)
 
     fun togglePlayPause() {
-        val event = if (uiState.value.playerState.isPlaying) PlayerEvent.Pause
+        studio.record("touch")
+        val event = if (uiState.value.playerState.isPlaying && !playerManager.pausingMain) PlayerEvent.Pause
         else PlayerEvent.Resume
         playerManager.handleEvent(event)
     }
@@ -754,7 +761,10 @@ class PlayViewModel @Inject constructor(
     /** 彻底停止：停止播放、释放音频焦点、关闭前台服务与通知栏。 */
     fun stopPlayback() = playerManager.stopPlaybackAndService()
 
-    fun seekTo(positionMs: Long) = playerManager.handleEvent(PlayerEvent.SeekTo(positionMs))
+    fun seekTo(positionMs: Long) {
+        studio.record("touch")
+        playerManager.handleEvent(PlayerEvent.SeekTo(positionMs))
+    }
 
     fun next() = playerManager.handleEvent(PlayerEvent.Next)
     fun previous() = playerManager.handleEvent(PlayerEvent.Previous)
@@ -827,7 +837,8 @@ class PlayViewModel @Inject constructor(
         // If background is not playing and we have a selected ambient, start it
         val selectedPath = _uiState.value.selectedAmbientPath
         if (!_uiState.value.playerState.isBackgroundPlaying && selectedPath != null) {
-            setBackgroundAudio(selectedPath)
+            val builtIn = AmbientSource.BUILT_IN.firstOrNull { it.sourcePath == selectedPath }
+            if (builtIn != null) playBuiltInAmbient(builtIn) else setBackgroundAudio(selectedPath)
         } else {
             playerManager.handleEvent(PlayerEvent.ToggleBackground)
         }
@@ -848,10 +859,7 @@ class PlayViewModel @Inject constructor(
             if (path != null) {
                 setBackgroundAudio(path)
             } else {
-                // 取消选择环境音：仅当环境音正在播放时才停止，避免误置 isBackgroundPlaying。
-                if (_uiState.value.playerState.isBackgroundPlaying) {
-                    playerManager.handleEvent(PlayerEvent.ToggleBackground)
-                }
+                playerManager.stopBackground()
             }
         }
     }
@@ -899,6 +907,8 @@ class PlayViewModel @Inject constructor(
 
     fun setTimerSeconds(totalSeconds: Int) {
         cancelTimer()
+        studio.stopSchedule()
+        studio.record("start")
         val minutes = totalSeconds / 60
         val totalMs = totalSeconds * 1000L
         _uiState.update { it.copy(timerMinutes = minutes, timerRemainingMs = totalMs, timerActive = true) }
@@ -911,6 +921,7 @@ class PlayViewModel @Inject constructor(
                 }
             }
             _uiState.update { it.copy(timerActive = false, timerMinutes = 0, timerRemainingMs = 0L) }
+            studio.record("end")
             playerManager.handleEvent(PlayerEvent.Pause)
         }
     }
@@ -919,6 +930,7 @@ class PlayViewModel @Inject constructor(
     fun setTimer(minutes: Int) = setTimerSeconds(minutes * 60)
 
     fun cancelTimer() {
+        studio.cancelNight()
         timerJob?.cancel()
         timerJob = null
         _uiState.update { it.copy(timerMinutes = 0, timerRemainingMs = 0L, timerActive = false) }
@@ -999,19 +1011,6 @@ class PlayViewModel @Inject constructor(
             runPomodoroPhase()
         }
     }
-
-    fun loadBackgroundForAudio(audioId: Long) {
-        viewModelScope.launch {
-            // Audio-bound background takes priority over global
-            val boundImage = settingsRepository.getBindingForAudio(audioId)
-            if (boundImage != null) {
-                _uiState.update { it.copy(backgroundImagePath = boundImage.filePath) }
-            }
-            // If no binding, global bg (if any) is already being collected by getCurrentBgImagePath
-        }
-    }
-
-    // ── 双耳节拍 ──────────────────────────────────────────
 
     fun toggleBinaural(preset: BinauralPreset) {
         if (_uiState.value.binauralActive && _uiState.value.binauralPreset == preset) {
@@ -1224,6 +1223,7 @@ class PlayViewModel @Inject constructor(
     // ── 书签 ───────────────────────────────────────────────
 
     fun addBookmark(name: String) {
+        studio.record("bookmark")
         val audio = _uiState.value.playerState.currentAudio ?: return
         viewModelScope.launch {
             bookmarkRepository.save(
@@ -1258,6 +1258,8 @@ class PlayViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        studio.stopSchedule()
+        playerManager.mixer.stop(true)
         super.onCleared()
         hypnosisUiJob?.cancel()
         noiseGenerator.stop()

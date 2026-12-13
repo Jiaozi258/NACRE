@@ -1,5 +1,9 @@
 package com.asmrhelper.ui.slideshow
 
+import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
+import com.asmrhelper.ui.components.AppMenu as DropdownMenu
+import com.asmrhelper.ui.components.AppSlider as Slider
+import com.asmrhelper.ui.components.AppButton as Button
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -252,6 +256,7 @@ fun ImageSlideshowContent(
     if (showCreateAlbumDialog) {
         var albumName by remember { mutableStateOf("") }
         AlertDialog(
+            scroll = true,
             onDismissRequest = { showCreateAlbumDialog = false },
             title = { Text(stringResource(R.string.slideshow_new_album), color = TextPrimary) },
             text = {
@@ -297,6 +302,7 @@ fun ImageSlideshowContent(
     // ── Delete confirmation dialog ───────────────────────
     if (showDeleteConfirmDialog) {
         AlertDialog(
+            scroll = true,
             onDismissRequest = { showDeleteConfirmDialog = false },
             title = { Text(stringResource(R.string.slideshow_delete_image_title), color = TextPrimary) },
             text = { Text(stringResource(R.string.slideshow_delete_image_confirm), color = TextSecondary) },

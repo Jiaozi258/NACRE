@@ -101,13 +101,14 @@ class MainActivity : ComponentActivity() {
         // 自定义字体：导入后本 Activity recreate，重新加载最新字体路径
         val fontFamily = AppFont.loadFontFamily(this)
 
+        val appearance = com.asmrhelper.ui.theme.Appearance(this)
         setContent {
             val ordinal by settingsRepository.getThemePresetOrdinal()
                 .collectAsState(initial = presetOrdinal)
             val preset = ThemePreset.fromOrdinalOrDefault(ordinal)
             val themeModeOrdinal by settingsRepository.getThemeMode()
                 .collectAsState(initial = 0)
-            val darkTheme = ThemeMode.entries.getOrElse(themeModeOrdinal) { ThemeMode.FOLLOW_SYSTEM }
+            val darkTheme = !appearance.soft && ThemeMode.entries.getOrElse(themeModeOrdinal) { ThemeMode.FOLLOW_SYSTEM }
                 .resolveDark(isSystemInDarkTheme())
             // 无障碍：显示大小缩放（默认 1.0 = 100%）
             val displayScale by settingsRepository.getDisplayScale()
@@ -148,14 +149,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            ASMRHelperTheme(preset = preset, darkTheme = darkTheme, customFontFamily = fontFamily) {
+            ASMRHelperTheme(preset = preset, darkTheme = darkTheme, customFontFamily = fontFamily, appearance = appearance) {
                 val density = LocalDensity.current
                 CompositionLocalProvider(
                     LocalDensity provides Density(
                         density.density * displayScale,
                         density.fontScale * displayScale
                     ),
-                    LocalFrostedGlass provides frostedGlass
+                    LocalFrostedGlass provides (frostedGlass && !appearance.soft)
                 ) {
                     AsmrNavHost()
                 }

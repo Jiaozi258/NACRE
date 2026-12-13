@@ -1,5 +1,15 @@
 package com.asmrhelper.ui.play
 
+import com.asmrhelper.ui.studio.*
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.filled.*
+import com.asmrhelper.ui.components.PearlIcon
+import com.asmrhelper.ui.theme.*
+import com.asmrhelper.ui.components.AppField as OutlinedTextField
+import com.asmrhelper.ui.components.AppSlider as Slider
+import com.asmrhelper.ui.components.AppButton as Button
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -56,15 +66,12 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -140,6 +147,12 @@ import kotlinx.coroutines.launch
 fun MusicNormalScreen(
     onToggleMode: () -> Unit = {},
     onToggleMusicStyle: () -> Unit = {},
+    onNavigateToLibrary: (Int) -> Unit = {},
+    onNavigateToPlaylist: () -> Unit = {},
+    onNavigateToSlideshow: () -> Unit = {},
+    onNavigateToTriggerPad: () -> Unit = {},
+    onNavigateToSleepJournal: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
     onNavigateToBackground: () -> Unit = {},
     onSearch: (String) -> Unit = {}
 ) {
@@ -168,6 +181,8 @@ fun MusicNormalScreen(
         LyricCaptionMode.OFF -> emptyList()
     }
     val rawLyricsText by viewModel.rawLyricsText.collectAsStateWithLifecycle()
+    val studio = LocalStudio.current
+    val look = LocalAppearance.current
     val backgroundMode by viewModel.backgroundMode.collectAsStateWithLifecycle()
     val backgroundContrastMode by viewModel.backgroundContrastMode.collectAsStateWithLifecycle()
     val blurBackgroundImage by viewModel.blurBackgroundImage.collectAsStateWithLifecycle()
@@ -215,9 +230,15 @@ fun MusicNormalScreen(
     var showAmbientDialog by remember { mutableStateOf(false) }
     var showListenTogetherDialog by remember { mutableStateOf(false) }
 
+    val darkBackdrop = Soft && !look.musicBase &&
+        (backgroundMode != PlaybackBackgroundMode.SYSTEM_SOLID && (backgroundMode != PlaybackBackgroundMode.CUSTOM_IMAGE ||
+            state.backgroundImagePath != null) || isSystemInDarkTheme())
+    val playerColors = if (darkBackdrop) PearlColors.copy(
+        textPrimary = Color.White, textSecondary = Color(0xFFE4E5ED), textHint = Color(0xFFD7DBE4)
+    ) else LocalAppColors.current
     Box(
         modifier = Modifier
-            .fillMaxSize()
+            .pureGesture().fillMaxSize()
             .background(DarkSurface)
     ) {
         // 磨砂封面背景提升到页面容器层，让上滑/下滑面板（歌词页、音效页）也共享磨砂背景，
@@ -242,68 +263,70 @@ fun MusicNormalScreen(
             modifier = Modifier.fillMaxSize()
         )
         VerticalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-            when (page) {
-                0 -> FullScreenLyrics(
-                    lines = lyrics,
-                    captionLines = captionLines,
-                    progressMs = lyricProgress,
-                    fontSize = lyricsFontSize,
-                    lineSpacing = lyricsLineSpacing,
-                    alignment = lyricsAlignment,
-                    isPlaying = state.playerState.isPlaying,
-                    progress = if (durationMs > 0) progressMs.toFloat() / durationMs else 0f,
-                    durationMs = durationMs,
-                    isFavorite = currentFavorite,
-                    loopMode = state.playerState.loopMode,
-                    onPlayPause = { viewModel.togglePlayPause() },
-                    onPrevious = { viewModel.previous() },
-                    onNext = { viewModel.next() },
-                    onSeek = { viewModel.seekTo(it) },
-                    onToggleFavorite = { viewModel.toggleFavorite() },
-                    onCycleLoopMode = { viewModel.cycleLoopMode() },
-                    onMenu = { showMenuDialog = true },
-                    onQueue = { showQueueDialog = true },
-                    onBack = backToDefault
-                )
-                1 -> NormalModeContent(
-                    title = title,
-                    artist = currentAudio?.artist,
-                    coverUrl = coverUrl,
-                    coverTitle = currentAudio?.title,
-                    lines = lyrics,
-                    captionLines = captionLines,
-                    progressMs = lyricProgress,
-                    lyricsFontSize = lyricsFontSize,
-                    lyricsLineSpacing = lyricsLineSpacing,
-                    lyricsAlignment = lyricsAlignment,
-                    isPlaying = state.playerState.isPlaying,
-                    progress = if (durationMs > 0) progressMs.toFloat() / durationMs else 0f,
-                    durationMs = durationMs,
-                    isFavorite = currentFavorite,
-                    loopMode = state.playerState.loopMode,
-                    onPlayPause = { viewModel.togglePlayPause() },
-                    onPrevious = { viewModel.previous() },
-                    onNext = { viewModel.next() },
-                    onSeek = { viewModel.seekTo(it) },
-                    onToggleFavorite = { viewModel.toggleFavorite() },
-                    onCycleLoopMode = { viewModel.cycleLoopMode() },
-                    onMenu = { showMenuDialog = true },
-                    onQueue = { showQueueDialog = true }
-                )
-                2 -> EqualizerPanel(
-                    audio = currentAudio,
-                    eqCurrentPreset = eqCurrentPreset,
-                    currentV3Reverb = currentV3Reverb,
-                    playStat = currentPlayStat,
-                    savedNote = songKey?.let { songNotes[it] } ?: "",
-                    onApplyHeadphonePreset = { viewModel.applyEqPreset(it.toEqPreset()) },
-                    onResetEq = { viewModel.resetEq() },
-                    onApplyV3Reverb = { viewModel.applyV3Reverb(it) },
-                    onOpenSongNote = { showSongNoteDialog = true },
-                    onToggleMusicStyle = onToggleMusicStyle,
-                    onSearch = onSearch,
-                    onBack = backToDefault
-                )
+            CompositionLocalProvider(LocalAppColors provides (if (page == 2) LocalAppColors.current else playerColors)) {
+                when (page) {
+                    0 -> FullScreenLyrics(
+                        lines = lyrics,
+                        captionLines = captionLines,
+                        progressMs = lyricProgress,
+                        fontSize = lyricsFontSize,
+                        lineSpacing = lyricsLineSpacing,
+                        alignment = lyricsAlignment,
+                        isPlaying = state.playerState.isPlaying,
+                        progress = if (durationMs > 0) progressMs.toFloat() / durationMs else 0f,
+                        durationMs = durationMs,
+                        isFavorite = currentFavorite,
+                        loopMode = state.playerState.loopMode,
+                        onPlayPause = { viewModel.togglePlayPause() },
+                        onPrevious = { viewModel.previous() },
+                        onNext = { viewModel.next() },
+                        onSeek = { viewModel.seekTo(it) },
+                        onToggleFavorite = { viewModel.toggleFavorite() },
+                        onCycleLoopMode = { viewModel.cycleLoopMode() },
+                        onMenu = { showMenuDialog = true },
+                        onQueue = { showQueueDialog = true },
+                        onBack = backToDefault
+                    )
+                    1 -> NormalModeContent(
+                        title = title,
+                        artist = currentAudio?.artist,
+                        coverUrl = coverUrl,
+                        coverTitle = currentAudio?.title,
+                        lines = lyrics,
+                        captionLines = captionLines,
+                        progressMs = lyricProgress,
+                        lyricsFontSize = lyricsFontSize,
+                        lyricsLineSpacing = lyricsLineSpacing,
+                        lyricsAlignment = lyricsAlignment,
+                        isPlaying = state.playerState.isPlaying,
+                        progress = if (durationMs > 0) progressMs.toFloat() / durationMs else 0f,
+                        durationMs = durationMs,
+                        isFavorite = currentFavorite,
+                        loopMode = state.playerState.loopMode,
+                        onPlayPause = { viewModel.togglePlayPause() },
+                        onPrevious = { viewModel.previous() },
+                        onNext = { viewModel.next() },
+                        onSeek = { viewModel.seekTo(it) },
+                        onToggleFavorite = { viewModel.toggleFavorite() },
+                        onCycleLoopMode = { viewModel.cycleLoopMode() },
+                        onMenu = { showMenuDialog = true },
+                        onQueue = { showQueueDialog = true }
+                    )
+                    2 -> EqualizerPanel(
+                        audio = currentAudio,
+                        eqCurrentPreset = eqCurrentPreset,
+                        currentV3Reverb = currentV3Reverb,
+                        playStat = currentPlayStat,
+                        savedNote = songKey?.let { songNotes[it] } ?: "",
+                        onApplyHeadphonePreset = { viewModel.applyEqPreset(it.toEqPreset()) },
+                        onResetEq = { viewModel.resetEq() },
+                        onApplyV3Reverb = { viewModel.applyV3Reverb(it) },
+                        onOpenSongNote = { showSongNoteDialog = true },
+                        onToggleMusicStyle = onToggleMusicStyle,
+                        onSearch = onSearch,
+                        onBack = backToDefault
+                    )
+                }
             }
         }
 
@@ -318,6 +341,8 @@ fun MusicNormalScreen(
         )
 
         // 右上角「一起听」入口（仅在默认页显示）
+        if (Soft) PearlIcon(Icons.Filled.MoreHoriz, stringResource(R.string.menu_title), { showMenuDialog = true },
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 6.dp, end = 14.dp))
         if (pagerState.currentPage == 1) {
             ListenTogetherButton(
                 inRoom = listenTogetherState.inRoom,
@@ -325,7 +350,7 @@ fun MusicNormalScreen(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(top = 6.dp, end = 16.dp)
+                    .padding(top = 6.dp, end = if (Soft) 76.dp else 16.dp)
             )
         }
     }
@@ -333,6 +358,7 @@ fun MusicNormalScreen(
     // ── 更多菜单（与沉浸模式一致 + 写歌评）─────────────────
     if (showMenuDialog) {
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showMenuDialog = false },
             title = { Text(title, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
@@ -341,9 +367,19 @@ fun MusicNormalScreen(
                         .height(520.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    MenuRow(stringResource(R.string.menu_timer), "", Icons.Filled.Timer) { showMenuDialog = false; showTimerDialog = true }
+                    if (Soft || studio.musicOrder.isNotEmpty()) MusicShortcuts(
+                        timer = { showMenuDialog = false; showTimerDialog = true },
+                        quality = { showMenuDialog = false; showQualityDialog = true },
+                        effects = { showMenuDialog = false; showEffectsDialog = true },
+                        share = { showMenuDialog = false; currentAudio?.let { ShareHelper.share(context, it) } }
+                    )
+                    Entry(Panel.CLIP) { showMenuDialog = false }
+                    Entry(Panel.PURE) { showMenuDialog = false }
+                    Entry(Panel.BACKDROP) { showMenuDialog = false }
+                    Entry(Panel.LAYOUT) { studio.layoutMusic = true; showMenuDialog = false }
+                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,0)) MenuRow(stringResource(R.string.menu_timer), "", Icons.Filled.Timer) { showMenuDialog = false; showTimerDialog = true }
                     MenuRow(stringResource(R.string.menu_song_info), "", Icons.Filled.Info) { showMenuDialog = false; showSongInfoDialog = true }
-                    MenuRow(stringResource(R.string.menu_share), "", Icons.Filled.Share) {
+                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,3)) MenuRow(stringResource(R.string.menu_share), "", Icons.Filled.Share) {
                         showMenuDialog = false
                         currentAudio?.let { ShareHelper.share(context, it) }
                     }
@@ -368,15 +404,24 @@ fun MusicNormalScreen(
                     }
                     MenuRow(stringResource(R.string.menu_queue), "", Icons.Filled.QueueMusic) { showMenuDialog = false; showQueueDialog = true }
                     MenuRow(stringResource(R.string.menu_background), "", Icons.Filled.Image) { showMenuDialog = false; showBackgroundDialog = true }
-                    MenuRow(stringResource(R.string.menu_quality), "", Icons.Filled.HighQuality) { showMenuDialog = false; showQualityDialog = true }
+                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,1)) MenuRow(stringResource(R.string.menu_quality), "", Icons.Filled.HighQuality) { showMenuDialog = false; showQualityDialog = true }
                     MenuRow(stringResource(R.string.menu_lyrics_edit), "", Icons.Filled.Edit) { showMenuDialog = false; showLyricsEditDialog = true }
                     MenuRow(stringResource(R.string.menu_song_note), "", Icons.Filled.RateReview) { showMenuDialog = false; showSongNoteDialog = true }
                     if (currentAudio?.isRemoteSong() != true) {
                         MenuRow(stringResource(R.string.menu_playlist), "", Icons.Filled.PlaylistPlay) { showMenuDialog = false; showPlaylistDialog = true }
                     }
                     MenuRow(stringResource(R.string.menu_toolbox), "", Icons.Filled.Build) { showMenuDialog = false; showToolboxDialog = true }
-                    MenuRow(stringResource(R.string.menu_effects), "", Icons.Filled.GraphicEq) { showMenuDialog = false; showEffectsDialog = true }
+                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,2)) MenuRow(stringResource(R.string.menu_effects), "", Icons.Filled.GraphicEq) { showMenuDialog = false; showEffectsDialog = true }
                     MenuRow(stringResource(R.string.menu_slice), "", Icons.Filled.ContentCut) { showMenuDialog = false; showSliceDialog = true }
+                    if (Soft) {
+                        MenuRow(stringResource(R.string.library_title), "", Icons.Filled.LibraryMusic) { showMenuDialog = false; onNavigateToLibrary(0) }
+                        MenuRow(stringResource(R.string.play_menu_playlist), "", Icons.Filled.QueueMusic) { showMenuDialog = false; onNavigateToPlaylist() }
+                        MenuRow(stringResource(R.string.play_menu_images), "", Icons.Filled.Slideshow) { showMenuDialog = false; onNavigateToSlideshow() }
+                        MenuRow(stringResource(R.string.play_menu_background), "", Icons.Filled.Image) { showMenuDialog = false; onNavigateToBackground() }
+                        MenuRow(stringResource(R.string.play_menu_trigger_pad), "", Icons.Filled.GraphicEq) { showMenuDialog = false; onNavigateToTriggerPad() }
+                        MenuRow(stringResource(R.string.play_menu_sleep_journal), "", Icons.Filled.Bedtime) { showMenuDialog = false; onNavigateToSleepJournal() }
+                        MenuRow(stringResource(R.string.settings_title), "", Icons.Filled.Settings) { showMenuDialog = false; onNavigateToSettings() }
+                    }
                 }
             },
             confirmButton = {},
@@ -393,6 +438,7 @@ fun MusicNormalScreen(
         val playlist = state.playerState.playlist
         val currentIndex = state.playerState.playlistIndex
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showQueueDialog = false },
             title = { Text(stringResource(R.string.menu_queue), color = TextPrimary) },
             text = {
@@ -442,6 +488,7 @@ fun MusicNormalScreen(
     if (showTimerDialog) {
         var minutes by remember { mutableStateOf(30) }
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showTimerDialog = false },
             title = { Text(stringResource(R.string.play_sleep_timer), color = TextPrimary) },
             text = {
@@ -481,6 +528,7 @@ fun MusicNormalScreen(
             else -> stringResource(R.string.song_info_source_local)
         }
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showSongInfoDialog = false },
             title = { Text(stringResource(R.string.song_info_title), color = TextPrimary) },
             text = {
@@ -516,6 +564,7 @@ fun MusicNormalScreen(
     // ── 歌词偏移 ───────────────────────────────────────
     if (showLyricOffsetDialog) {
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showLyricOffsetDialog = false },
             title = { Text(stringResource(R.string.lyric_offset_title), color = TextPrimary) },
             text = {
@@ -549,6 +598,7 @@ fun MusicNormalScreen(
     // ── 歌词副文本 ─────────────────────────────────────
     if (showLyricCaptionDialog) {
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showLyricCaptionDialog = false },
             title = { Text(stringResource(R.string.lyric_caption_title), color = TextPrimary) },
             text = {
@@ -582,18 +632,26 @@ fun MusicNormalScreen(
     // ── 背景 ───────────────────────────────────────────
     if (showBackgroundDialog) {
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showBackgroundDialog = false },
             title = { Text(stringResource(R.string.menu_background), color = TextPrimary) },
             text = {
                 Column {
+                    if (Soft) TextButton(
+                        onClick = { look.musicDefault(true); showBackgroundDialog = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text((if (look.musicBase) "✓  " else "") + stringResource(R.string.ui_base),
+                            Modifier.fillMaxWidth(), color = if (look.musicBase) LocalAccentColor.current else TextSecondary)
+                    }
                     listOf(
                         PlaybackBackgroundMode.BLURRED_COVER to stringResource(R.string.bg_blurred_cover),
                         PlaybackBackgroundMode.FOLIA_DUOTONE to stringResource(R.string.bg_folia_duotone),
                         PlaybackBackgroundMode.SYSTEM_SOLID to stringResource(R.string.bg_system_solid)
                     ).forEach { (mode, label) ->
-                        val selected = backgroundMode == mode
+                        val selected = !(Soft && look.musicBase) && backgroundMode == mode
                         TextButton(
-                            onClick = { viewModel.setBackgroundMode(mode); showBackgroundDialog = false },
+                            onClick = { look.musicDefault(false); viewModel.setBackgroundMode(mode); showBackgroundDialog = false },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -605,9 +663,10 @@ fun MusicNormalScreen(
                         }
                     }
                     // 自定义图片：跳转背景图库上传/选用
-                    val customSelected = backgroundMode == PlaybackBackgroundMode.CUSTOM_IMAGE
+                    val customSelected = !(Soft && look.musicBase) && backgroundMode == PlaybackBackgroundMode.CUSTOM_IMAGE
                     TextButton(
                         onClick = {
+                            look.musicDefault(false)
                             viewModel.setBackgroundMode(PlaybackBackgroundMode.CUSTOM_IMAGE)
                             showBackgroundDialog = false
                             onNavigateToBackground()
@@ -635,6 +694,7 @@ fun MusicNormalScreen(
     // ── 音质 ───────────────────────────────────────────
     if (showQualityDialog) {
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showQualityDialog = false },
             title = { Text(stringResource(R.string.menu_quality), color = TextPrimary) },
             text = {
@@ -675,6 +735,7 @@ fun MusicNormalScreen(
     if (showLyricsEditDialog) {
         var lyricText by remember(showLyricsEditDialog) { mutableStateOf(rawLyricsText) }
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showLyricsEditDialog = false },
             title = { Text(stringResource(R.string.play_lyrics_title), color = TextPrimary) },
             text = {
@@ -709,6 +770,7 @@ fun MusicNormalScreen(
         val key = songKey
         var note by remember(key) { mutableStateOf(key?.let { songNotes[it] } ?: "") }
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showSongNoteDialog = false },
             title = { Text(stringResource(R.string.menu_song_note), color = TextPrimary) },
             text = {
@@ -752,6 +814,7 @@ fun MusicNormalScreen(
         val playlists by playlistViewModel.playlists.collectAsStateWithLifecycle()
         val audio = currentAudio
         FrostedAlertDialog(
+            sheet = true,
             onDismissRequest = { showPlaylistDialog = false },
             title = { Text(stringResource(R.string.play_add_to_playlist), color = TextPrimary) },
             text = {
@@ -830,6 +893,7 @@ fun MusicNormalScreen(
         var startMs by remember(duration) { mutableStateOf(0f) }
         var endMs by remember(duration) { mutableStateOf(duration.toFloat()) }
         FrostedAlertDialog(
+            sheet = true, scroll = true,
             onDismissRequest = { showSliceDialog = false },
             title = { Text(stringResource(R.string.play_slice_title), color = TextPrimary) },
             text = {
@@ -1002,33 +1066,35 @@ private fun NormalModeContent(
                 .padding(horizontal = 20.dp)
         ) {
             // 顶部留白给左上角模式按钮，避免歌名与其重叠
-            Spacer(Modifier.height(40.dp))
-
-            Text(
-                text = title,
-                color = TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            artist?.takeIf { it.isNotBlank() }?.let {
+            Spacer(Modifier.height(if (Soft) 64.dp else 40.dp))
+            val heading: @Composable () -> Unit = {
                 Text(
-                    text = it,
-                    color = TextSecondary,
-                    fontSize = 13.sp,
+                    text = title,
+                    color = TextPrimary,
+                    fontSize = if (Soft) 22.sp else 18.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
-            }
+                artist?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = it,
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                    )
+                }
 
-            // 中上：封面（下方叠一层取色晕影，渐变到页面底色，弱化封面边缘切线）
+                // 中上：封面（下方叠一层取色晕影，渐变到页面底色，弱化封面边缘切线）
+            }
+            if (!Soft) heading()
             val coverGlow = rememberCoverPalette(
                 coverUrl,
                 fallbackPrimary = accent.toArgb().toLong() and 0xFFFFFFFFL,
@@ -1038,7 +1104,7 @@ private fun NormalModeContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.46f),
+                    .weight(if (Soft) 0.54f else 0.46f),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -1046,11 +1112,20 @@ private fun NormalModeContent(
                         .size(320.dp)
                         .background(
                             Brush.radialGradient(
-                                colors = listOf(glowColor.copy(alpha = 0.35f), Color.Transparent)
+                                colors = listOf(glowColor.copy(alpha = if (Soft) 0f else 0.35f), Color.Transparent)
                             )
                         )
                 )
                 AlbumCover(coverUrl, coverTitle)
+            }
+            if (Soft) Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(48.dp))
+                Column(Modifier.weight(1f)) { heading() }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        stringResource(if (isFavorite) R.string.library_remove_favorite else R.string.library_add_favorite),
+                        tint = if (isFavorite) accent else TextSecondary)
+                }
             }
 
             // 中下上：滚动歌词（默认不可拖动，占比减小让位控制栏）
@@ -1064,7 +1139,7 @@ private fun NormalModeContent(
                 draggable = false,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.26f)
+                    .weight(if (Soft) 0.18f else 0.26f)
             )
 
             // 中下下：控制组件
@@ -1358,7 +1433,7 @@ private fun AlbumCover(coverUrl: String?, title: String?) {
     val accent = LocalAccentColor.current
     Box(
         modifier = Modifier
-            .size(210.dp)
+            .then(if (Soft) Modifier.fillMaxHeight(0.88f).aspectRatio(1f).reliefSurface(22.dp, 7.dp) else Modifier.size(210.dp))
             .clip(RoundedCornerShape(20.dp))
             .background(DarkSurfaceVariant),
         contentAlignment = Alignment.Center
@@ -1561,6 +1636,15 @@ private fun NormalControls(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (Soft) {
+                IconButton(onClick = onCycleLoopMode) { Icon(loopIcon, stringResource(R.string.ui_loop), tint = TextSecondary) }
+                PearlIcon(Icons.Filled.SkipPrevious, stringResource(R.string.play_prev_track), onPrevious)
+                PearlIcon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    stringResource(if (isPlaying) R.string.play_pause else R.string.play_play), onPlayPause, primary = true)
+                PearlIcon(Icons.Filled.SkipNext, stringResource(R.string.play_next_track), onNext)
+                IconButton(onClick = onQueue) { Icon(Icons.Filled.QueueMusic, stringResource(R.string.menu_queue), tint = TextSecondary) }
+                return@Row
+            }
             IconButton(onClick = onToggleFavorite) {
                 Icon(
                     imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,

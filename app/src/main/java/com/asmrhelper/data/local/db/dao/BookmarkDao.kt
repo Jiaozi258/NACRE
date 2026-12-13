@@ -18,4 +18,6 @@ interface BookmarkDao {
 
     @Delete
     suspend fun delete(bookmark: BookmarkEntity)
+    @Query("SELECT * FROM bookmarks")
+    suspend fun forBackup(): List<BookmarkEntity>
 }

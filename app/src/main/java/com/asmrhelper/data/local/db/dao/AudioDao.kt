@@ -41,4 +41,6 @@ interface AudioDao {
 
     @Query("SELECT * FROM audio WHERE source_id = '' AND (file_path LIKE '%' || :keyword || '%' OR title LIKE '%' || :keyword || '%')")
     suspend fun search(keyword: String): List<AudioEntity>
+    @Query("SELECT * FROM audio")
+    suspend fun forBackup(): List<AudioEntity>
 }

@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.library
 
+import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -93,6 +93,7 @@ fun DownloadDialog(
     }
 
     AlertDialog(
+        sheet = true, scroll = true,
         onDismissRequest = { if (!downloadState.isDownloading) onDismiss() },
         title = {
             Column {

@@ -1,5 +1,8 @@
 package com.asmrhelper.ui.playlist
 
+import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
+import com.asmrhelper.ui.components.AppField as OutlinedTextField
+import com.asmrhelper.ui.components.AppCard as Card
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -33,15 +36,12 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -305,6 +305,7 @@ fun PlaylistScreen(
     // ── Delete confirmation ──
     if (showDeleteDialog) {
         AlertDialog(
+            scroll = true,
             onDismissRequest = {
                 showDeleteDialog = false
                 targetPlaylistId = null
@@ -654,6 +655,7 @@ private fun RenameOrCreateDialog(
     confirmLabel: String
 ) {
     AlertDialog(
+        scroll = true,
         onDismissRequest = onDismiss,
         title = {
             Text(

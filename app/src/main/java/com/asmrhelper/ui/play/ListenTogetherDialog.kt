@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.play
 
+import com.asmrhelper.ui.components.AppField as OutlinedTextField
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -16,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -140,6 +140,7 @@ fun ListenTogetherDialog(
     }
 
     FrostedAlertDialog(
+        sheet = true, scroll = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.listen_together_title), color = TextPrimary) },
         text = {

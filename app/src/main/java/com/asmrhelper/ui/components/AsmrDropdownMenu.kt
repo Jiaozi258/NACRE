@@ -1,5 +1,17 @@
 package com.asmrhelper.ui.components
 
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.layout.*
+import com.asmrhelper.ui.theme.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -58,6 +70,50 @@ fun AsmrDropdownMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
+    if (Soft) {
+        Box(modifier.padding(end = 14.dp, top = 6.dp)) {
+            IconButton(onClick = { expanded = true }) {
+                Icon(Icons.Filled.MoreHoriz, stringResource(R.string.menu_title), tint = TextPrimary)
+            }
+            if (expanded) Popup(
+                alignment = Alignment.TopEnd,
+                offset = IntOffset(0, with(LocalDensity.current) { 46.dp.roundToPx() }),
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+                val quiet = LowMotion
+                val reveal = remember { Animatable(if (quiet) 1f else 0f) }
+                LaunchedEffect(Unit) { reveal.animateTo(1f, tween(if (quiet) 0 else 165)) }
+                Column(Modifier.graphicsLayer {
+                    transformOrigin = TransformOrigin(1f, 0f)
+                    alpha = reveal.value
+                    scaleX = .93f + reveal.value * .07f
+                    scaleY = scaleX
+                }.width(250.dp).heightIn(max = (height - 110).coerceAtLeast(100).dp)
+                    .padding(12.dp).reliefSurface().verticalScroll(rememberScrollState()).padding(10.dp)) {
+                    items.forEach { item ->
+                        val icon = when (item.id) {
+                            "library" -> Icons.Filled.LibraryMusic
+                            "playlist" -> Icons.Filled.QueueMusic
+                            "slideshow" -> Icons.Filled.Slideshow
+                            "background" -> Icons.Filled.Image
+                            "trigger_pad" -> Icons.Filled.GraphicEq
+                            "sleep_journal" -> Icons.Filled.Bedtime
+                            else -> Icons.Filled.Settings
+                        }
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .clickable { expanded = false; onItemClick(item) }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(icon, null, tint = LocalAccentColor.current, modifier = Modifier.size(21.dp))
+                            Text(item.label, Modifier.padding(start = 14.dp), color = PearlColors.textPrimary)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     Box(modifier = modifier) {
         IconButton(onClick = { expanded = true }) {
             Icon(
@@ -95,6 +151,7 @@ fun AsmrDropdownMenu(
                                 .width(200.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(FrostedSurface)
+                                .verticalScroll(rememberScrollState())
                                 .padding(4.dp)
                         ) {
                         // Header row with title

@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.components
 
+import com.asmrhelper.ui.theme.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,10 @@ fun PlayPauseButton(
     modifier: Modifier = Modifier
 ) {
     val description = if (isPlaying) stringResource(R.string.play_pause) else stringResource(R.string.play_play)
+    if (Soft) {
+        PearlIcon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, description, onClick, modifier, true)
+        return
+    }
     val onClickAction = onClick
     Box(
         modifier = modifier

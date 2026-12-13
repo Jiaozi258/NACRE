@@ -300,7 +300,6 @@
     <string name="play_balance_left">偏左</string>
     <string name="play_balance_right">偏右</string>
     <string name="play_balance_center">居中</string>
-    <string name="play_eq_hint">均衡器（更多频段可在设置中调节）</string>
     <string name="play_eq_low">低音</string>
     <string name="play_eq_mid">中音</string>
     <string name="play_eq_high">高音</string>
@@ -603,7 +602,7 @@
     <string name="settings_remember_playback">记忆播放</string>
     <string name="settings_remember_playback_desc">开启后，下次打开将保留上次歌曲并定位到播放位置；关闭则每次打开为空白</string>
     <string name="settings_ambient_fade">环境音渐入渐出</string>
-    <string name="settings_ambient_fade_desc">环境音开头 1 秒渐入、结尾 1 秒淡出，循环播放时过渡更平滑</string>
+    <string name="settings_ambient_fade_desc">开始、切换、关闭和循环时平滑过渡</string>
     <string name="settings_bluetooth_stop">断开设备停止播放</string>
     <string name="settings_bluetooth_stop_desc">蓝牙耳机/扬声器断开时自动暂停</string>
     <string name="settings_bluetooth_resume">连接设备自动续播</string>
@@ -611,9 +610,9 @@
     <string name="settings_pause_on_other">其他应用播放时暂停</string>
     <string name="settings_pause_on_other_desc">其他应用播放音频/视频时本应用自动暂停</string>
     <string name="settings_seek_seconds">快进/快退时间：%d 秒</string>
-    <string name="settings_volume_fade_off">渐变音量：关闭</string>
-    <string name="settings_volume_fade">渐变音量：%d ms</string>
-    <string name="settings_volume_fade_desc">播放时渐强、暂停时渐弱音量的过渡时长</string>
+    <string name="settings_volume_fade_off">恢复播放时渐强已关闭</string>
+    <string name="settings_volume_fade">恢复播放时渐强 %d 毫秒</string>
+    <string name="settings_volume_fade_desc">仅控制恢复播放时的音量变化</string>
 
     <!-- 均衡器 -->
     <string name="settings_eq_not_ready">均衡器未就绪，请先播放一首音频</string>
@@ -957,7 +956,7 @@
     <string name="game_gomoku_hint">点击棋盘落子，先连成五子获胜</string>
     <string name="settings_account_expired">登录已失效，请在「我的」重新登录网易云音乐。</string>
     <string name="play_pan_speed">移动速度 %1$.1f×</string>
-    <string name="game_br_guide">《恶魔轮盘》简明规则\n\n【目标】\n互射把对方血量打到 0 即获胜。\n\n【开局流程】\n1. 随机抽三张牌定本局参数：\n   ♥ 血量 —— 双方各有多少血\n   ♣ 子弹数 —— 弹膛装几颗子弹\n   ♦ 实弹数 —— 其中几颗是实弹（其余为空弹）\n2. 黑桃牌判定每颗子弹：双数为实弹、单数为空弹，洗牌装膛（数量公开、顺序未知）。\n3. 猜拳/骰子随机决定谁先手。\n\n【你的回合】\n- 可先用任意张道具牌，然后必须开一枪（射对手或射自己）。\n- 射自己 + 空弹：你继续行动一回合。\n- 射对手 + 空弹：轮到对方。\n- 实弹命中：造成 1 点伤害（散弹 ×2），然后轮到对方。\n- 弹膛打空自动重新装弹（按你设定的范围重新随机），并各抽 1~3 张道具。\n\n【道具牌 · 全局牌堆共 37 张，用完即止】\n- 放大镜 A ×5：查看第一发是实弹还是空弹\n- 烟 2 ×5：回 1 点血\n- 啤酒 3 ×5：退掉第一发子弹\n- 散弹 4 ×5：下一发伤害 ×2\n- 手铐 5 ×4：对方跳过下个回合\n- 肾上腺素 6 ×4：偷对方一张道具\n- 转换器 7 ×4：第一发空变实 / 实变空\n- 小灵通 8 ×2：查看第 N 发（N=2~8）\n- 定时炸弹 9 ×1：25％ 概率在持有者回合开始时爆炸扣 2 血，否则转交对方\n- 过期药 10 ×2：50％ 回 2 血，50％ 扣 1 血\n- 每人同种道具最多持 2 张；每回合（含重新装弹）各随机抽 1~3 张。</string>
+    <string name="game_br_guide">《恶魔轮盘》简明规则\n\n【目标】\n互射把对方血量打到 0 即获胜。\n\n【开局流程】\n1. 随机抽三张牌定本局参数：\n   ♥ 血量 —— 双方各有多少血\n   ♣ 子弹数 —— 弹膛装几颗子弹\n   ♦ 实弹数 —— 其中几颗是实弹（其余为空弹）\n2. 黑桃牌判定每颗子弹：双数为实弹、单数为空弹，洗牌装膛（数量公开、顺序未知）。\n3. 随机决定谁先手。\n\n【你的回合】\n- 可先用任意张道具牌，然后必须开一枪（射对手或射自己）。\n- 射自己 + 空弹：你继续行动一回合。\n- 射对手 + 空弹：轮到对方。\n- 实弹命中：造成 1 点伤害（散弹 ×2），然后轮到对方。\n- 弹膛打空自动重新装弹（按你设定的范围重新随机），并各抽 1~3 张道具。\n\n【道具牌 · 全局牌堆共 37 张，用完即止】\n- 放大镜 A ×5：查看第一发是实弹还是空弹\n- 烟 2 ×5：回 1 点血\n- 啤酒 3 ×5：退掉第一发子弹\n- 散弹 4 ×5：下一发伤害 ×2\n- 手铐 5 ×4：对方跳过下个回合\n- 肾上腺素 6 ×4：偷对方一张道具\n- 转换器 7 ×4：第一发空变实 / 实变空\n- 小灵通 8 ×2：查看第 N 发（N=2~8）\n- 定时炸弹 9 ×1：25％ 概率在持有者回合开始时爆炸扣 2 血，否则转交对方\n- 过期药 10 ×2：50％ 回 2 血，50％ 扣 1 血\n- 每人同种道具最多持 2 张；开局和每轮开始时各随机抽 1~3 张。</string>
     <string name="game_br_dealing">正在发牌…</string>
     <string name="game_br_boost">🔫 散弹已上膛：下一发伤害 ×2</string>
     <string name="game_br_holder">💣 定时炸弹在%1$s 处</string>
@@ -992,4 +991,26 @@
     <string name="profile_local_save">保存昵称</string>
     <string name="profile_local_clear">清除本机资料</string>
     <string name="profile_local_cleared">已清除本机资料</string>
+    <string name="ui_style">界面风格</string>
+    <string name="ui_motion">减少动态效果</string>
+    <string name="ui_pearl">新拟物派</string>
+    <string name="ui_classic">经典</string>
+    <string name="ui_base">使用主题底色</string>
+    <string name="ui_person">个性化</string>
+    <string name="ui_sound">播放与声音</string>
+    <string name="ui_content">内容与存储</string>
+    <string name="ui_loop">切换循环模式</string>
+    <string name="ui_tracks">本地音频</string>
+    <string name="ui_discover">发现</string>
+    <string name="ui_global">全局图片</string>
+    <string name="ui_background">ASMR 背景</string>
+    <string name="ui_priority">单曲绑定的图片优先显示</string>
+    <string name="ui_theme_default">默认</string>
+    <string name="ambient_sources">开放授权环境音</string>
+    <string name="ambient_source_note">点按链接打开网站。下载后可在上方导入，使用前请查看单个音频的授权。</string>
+    <string name="ambient_forest">森林实地录音 · CC0</string>
+    <string name="ambient_loops">可循环环境音 · CC0</string>
+    <string name="fade_each">渐入、渐出各 %.1f 秒</string>
+    <string name="pause_fade">暂停时音量渐弱</string>
+    <string name="fade_pause_time">渐弱时长 %.1f 秒</string>
 </resources>

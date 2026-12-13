@@ -1,5 +1,7 @@
 package com.asmrhelper.ui.components
 
+import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
+import com.asmrhelper.ui.components.AppButton as Button
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -37,6 +39,7 @@ fun BatteryOptimizationDialog(
     }
 
     AlertDialog(
+        scroll = true,
         onDismissRequest = onDismiss,
         title = {
             Text(

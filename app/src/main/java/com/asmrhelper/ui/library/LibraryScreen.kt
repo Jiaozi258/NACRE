@@ -1,5 +1,8 @@
 package com.asmrhelper.ui.library
 
+import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
+import com.asmrhelper.ui.components.AppField as OutlinedTextField
+import com.asmrhelper.ui.components.AppCard as Card
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,8 +34,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
@@ -387,6 +388,7 @@ fun LibraryScreen(
         // Delete confirmation dialog
         if (showDeleteDialog && audioToDelete != null) {
             AlertDialog(
+                scroll = true,
                 onDismissRequest = {
                     showDeleteDialog = false
                     audioToDelete = null
@@ -439,6 +441,7 @@ fun LibraryScreen(
                 }
             }
             AlertDialog(
+                scroll = true,
                 onDismissRequest = {
                     showLyricsDialog = false
                     lyricsAudio = null
@@ -451,7 +454,7 @@ fun LibraryScreen(
                     )
                 },
                 text = {
-                    androidx.compose.material3.OutlinedTextField(
+                    OutlinedTextField(
                         value = lyricsText,
                         onValueChange = { lyricsText = it },
                         placeholder = { Text(stringResource(R.string.library_lyrics_placeholder), color = TextHint) },

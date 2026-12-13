@@ -1,5 +1,10 @@
 package com.asmrhelper.ui.navigation
 
+import com.asmrhelper.ui.studio.*
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import com.asmrhelper.ui.theme.*
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -144,6 +149,9 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
 
     val playUiState by playViewModel.uiState.collectAsStateWithLifecycle()
 
+    val studio = playViewModel.studio
+    CompositionLocalProvider(LocalStudio provides studio) {
+    StudioHost(studio)
     HorizontalPager(
         state = pagerState,
         modifier = modifier.fillMaxSize()
@@ -164,12 +172,22 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
             )
 
             // ── 发现页 ──────────────────────────────────
-            1 -> DiscoverScreen(
-                modifier = Modifier.fillMaxSize(),
-                searchRequest = discoverSearchRequest,
-                onSearchConsumed = { discoverSearchRequest = null },
-                onPlayRequested = { scope.launch { pagerState.scrollToPage(0) } }
-            )
+            1 -> Column(Modifier.fillMaxSize().background(DarkBackground)) {
+                val player = playUiState.playerState
+                val openPlayer: () -> Unit = { scope.launch { pagerState.scrollToPage(0) } }
+                DiscoverScreen(
+                    modifier = Modifier.weight(1f),
+                    searchRequest = discoverSearchRequest,
+                    onSearchConsumed = { discoverSearchRequest = null },
+                    onPlayRequested = openPlayer
+                )
+                if (Soft && player.currentAudio != null) MiniPlayer(
+                    title = playUiState.displayTitle, isPlaying = player.isPlaying,
+                    progress = player.progressMs.toFloat() / player.durationMs.coerceAtLeast(1),
+                    onPlayPause = { playViewModel.togglePlayPause() }, onClick = openPlayer,
+                    modifier = Modifier.navigationBarsPadding()
+                )
+            }
 
             // ── 主页 ────────────────────────────────────
             2 -> ProfileScreen(
@@ -177,6 +195,8 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
                 onNavigateToListenStats = { openSubScreen(SubScreen.ListenStats) }
             )
         }
+    }
+
     }
 
     // ── Battery optimization whitelist guidance ────────────
@@ -220,7 +240,7 @@ private fun PlayPage(
     when (playSubScreen) {
         null -> {
             // 沉浸式播放页始终深色（暗色壁纸 + 浅色文字），不随全局浅色/深色主题切换
-            CompositionLocalProvider(LocalAppColors provides DarkAppColors) {
+            CompositionLocalProvider(LocalAppColors provides (if (Soft) PearlColors else DarkAppColors)) {
                 val navigateToPlaylist = { onOpenSubScreen(SubScreen.Playlist) }
                 val navigateToLibrary = { tabIndex: Int ->
                     onSetLibraryTab(tabIndex)
@@ -233,7 +253,7 @@ private fun PlayPage(
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     // 两套播放页淡入淡出切换，避免模式切换时突兀跳变
-                    Crossfade(targetState = mode, label = "play_mode") { currentMode ->
+                    Crossfade(targetState = mode, animationSpec = tween(if (LowMotion) 0 else if (Soft) 220 else 300), label = "play_mode") { currentMode ->
                         if (currentMode == PlaybackMode.ASMR) {
                             // ASMR 模式：经典播放页（环境音/白噪音/催眠/双耳节拍，无歌词无工具箱）
                             PlayScreen(
@@ -247,7 +267,7 @@ private fun PlayPage(
                             )
                         } else {
                             // MUSIC 模式：沉浸/正常两种风格淡入淡出切换
-                            Crossfade(targetState = musicPlayStyle, label = "music_style") { style ->
+                            Crossfade(targetState = musicPlayStyle, animationSpec = tween(if (LowMotion) 0 else if (Soft) 220 else 300), label = "music_style") { style ->
                                 if (style == 1) {
                                     // 正常模式：封面 + 滚动歌词 + 控制组件
                                     MusicNormalScreen(
@@ -257,6 +277,12 @@ private fun PlayPage(
                                         },
                                         onToggleMusicStyle = toggleMusicStyle,
                                         onNavigateToBackground = navigateToBackground,
+                                        onNavigateToLibrary = navigateToLibrary,
+                                        onNavigateToPlaylist = navigateToPlaylist,
+                                        onNavigateToSlideshow = navigateToSlideshow,
+                                        onNavigateToTriggerPad = navigateToTriggerPad,
+                                        onNavigateToSleepJournal = navigateToSleepJournal,
+                                        onNavigateToSettings = onOpenSettings,
                                         onSearch = onSearch
                                     )
                                 } else {
