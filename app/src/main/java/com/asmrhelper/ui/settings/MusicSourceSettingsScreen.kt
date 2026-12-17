@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.settings
 
+import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppCard as Card
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,6 +62,7 @@ fun MusicSourceSettingsScreen(
     val activeSourceId by viewModel.activeSourceId.collectAsStateWithLifecycle()
 
     Scaffold(
+        modifier = Modifier.pageBackground(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.music_source_settings_title)) },
@@ -70,12 +72,13 @@ fun MusicSourceSettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = DarkBackground,
+                    containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    scrolledContainerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
                     titleContentColor = TextPrimary
                 )
             )
         },
-        containerColor = DarkBackground
+        containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
     ) { padding ->
         Column(
             modifier = Modifier

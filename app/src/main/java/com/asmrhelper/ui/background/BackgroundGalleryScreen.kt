@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.background
 
+import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
 import com.asmrhelper.ui.components.AppCard as Card
 import android.net.Uri
@@ -137,7 +138,7 @@ fun BackgroundGalleryScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .pageBackground()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             /* ──── Top bar ──── */

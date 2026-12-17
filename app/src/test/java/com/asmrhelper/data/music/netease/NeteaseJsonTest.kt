@@ -5,6 +5,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NeteaseJsonTest {
+    @Test fun paginatesAndDeduplicates() = kotlinx.coroutines.runBlocking {
+        val results = loadPlaylistPages { offset ->
+            when (offset) {
+                0 -> """{"playlist":[{"id":1},{"id":2}],"more":true}"""
+                2 -> """{"playlist":[{"id":2},{"id":3}],"more":false}"""
+                else -> error("Unexpected offset")
+            }
+        }
+        assertEquals(listOf("1","2","3"), results.map { it.id })
+    }
+
+    @Test fun repeatedPageStops() = kotlinx.coroutines.runBlocking {
+        var calls = 0
+        val results = loadPlaylistPages {
+            check(++calls <= 2)
+            """{"playlist":[{"id":5}],"more":true}"""
+        }
+        assertEquals(2, calls)
+        assertEquals(1, results.size)
+    }
+
 
     // ── 搜索 ────────────────────────────────────────────
 
@@ -84,11 +105,12 @@ class NeteaseJsonTest {
 
     @Test
     fun parseChartsMapsList() {
-        val json = """{"list":[{"id":19723756,"name":"飙升榜","tracks":[{"id":1,"name":"x","ar":[{"name":"A"}],"al":{"name":"al","picUrl":"http://c/1.jpg"},"dt":269000}]}]}"""
+        val json = """{"list":[{"id":19723756,"name":"飙升榜","coverImgUrl":"http://img/chart","tracks":[{"id":1,"name":"x","ar":[{"name":"A"}],"al":{"name":"al","picUrl":"http://c/1.jpg"},"dt":269000}]}]}"""
         val charts = NeteaseJson.parseCharts(json)
         assertEquals(1, charts.size)
         assertEquals("19723756", charts[0].id)
         assertEquals("飙升榜", charts[0].name)
+        assertEquals("https://img/chart", charts[0].coverUrl)
         assertEquals(1, charts[0].songs.size)
         assertEquals("x", charts[0].songs[0].title)
     }

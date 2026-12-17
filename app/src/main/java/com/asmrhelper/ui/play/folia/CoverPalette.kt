@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import androidx.palette.graphics.Palette
@@ -28,15 +28,15 @@ fun rememberCoverPalette(
     val context = LocalContext.current
     val loader = Coil.imageLoader(context)
     val fallback = fallbackPrimary to fallbackSecondary
-    val state = produceState(initialValue = fallback, model, loader) {
+    val state = remember(model, fallback) { mutableStateOf(fallback) }
+    LaunchedEffect(model, loader, fallback) {
         if (model == null) {
-            value = fallback
-            return@produceState
+            return@LaunchedEffect
         }
-        value = withContext(Dispatchers.IO) {
+        state.value = withContext(Dispatchers.IO) {
             try {
                 val request = ImageRequest.Builder(context)
-                    .data(model)
+                    .data(model).size(240)
                     .allowHardware(false)
                     .build()
                 val bitmap = loader.execute(request).drawable?.toBitmap()
@@ -62,8 +62,9 @@ fun rememberCoverPalette(
 @Composable
 fun rememberEmbeddedArt(filePath: String?): Bitmap? {
     if (filePath.isNullOrBlank()) return null
-    val state = produceState<Bitmap?>(initialValue = null, filePath) {
-        value = withContext(Dispatchers.IO) {
+    val state = remember(filePath) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(filePath) {
+        state.value = withContext(Dispatchers.IO) {
             runCatching {
                 val mmr = MediaMetadataRetriever()
                 try {

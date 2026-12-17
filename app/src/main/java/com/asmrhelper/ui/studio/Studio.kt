@@ -48,6 +48,21 @@ internal class Studio(
     var gesture by mutableStateOf(prefs.getBoolean("doubleTap",true))
     var asmrOrder by mutableStateOf(prefs.getString("asmr","").orEmpty())
     var musicOrder by mutableStateOf(prefs.getString("music","").orEmpty())
+    var lyricsEntry by mutableStateOf(prefs.getString("lyricsEntry", "both") ?: "both")
+        private set
+    var collapseSeconds by mutableIntStateOf(prefs.getInt("collapseSeconds", 3))
+        private set
+
+    fun changeLyricsEntry(value: String) {
+        lyricsEntry = value
+        prefs.edit().putString("lyricsEntry", value).apply()
+    }
+
+    fun changeCollapse(seconds: Int) {
+        collapseSeconds = seconds
+        prefs.edit().putInt("collapseSeconds", seconds).apply()
+    }
+
     var layoutMusic by mutableStateOf(false)
     var revision by mutableIntStateOf(0)
     val mixer get() = player.mixer

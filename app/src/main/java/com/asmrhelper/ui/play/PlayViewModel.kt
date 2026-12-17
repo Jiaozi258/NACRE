@@ -213,8 +213,7 @@ class PlayViewModel @Inject constructor(
     private val _triggerAnimType = MutableStateFlow(0)
     private val _triggerParticleCount = MutableStateFlow(16)
     private val _triggerCooldownMs = MutableStateFlow(1000)
-    private val _fftMagnitudes = MutableStateFlow<FloatArray?>(null)
-    val fftMagnitudes: StateFlow<FloatArray?> = _fftMagnitudes
+    internal val meterFrames = audioVisualizerController.framesForDisplay
     val waveformBytes: StateFlow<ByteArray?> = audioVisualizerController.waveformBytes
     val triggerParticleCount: StateFlow<Int> = _triggerParticleCount
     val triggerCooldownMs: StateFlow<Int> = _triggerCooldownMs
@@ -349,7 +348,7 @@ class PlayViewModel @Inject constructor(
         // 合并播放器状态、音频列表和隐私模式
         viewModelScope.launch {
             combine(
-                playerManager.state,
+                playerManager.displayState,
                 audioRepository.getAllAudio(),
                 settingsRepository.isPrivacyMode()
             ) { playerState, audioList, isPrivacy ->
@@ -436,16 +435,9 @@ class PlayViewModel @Inject constructor(
                 if (!_volumeTriggerEnabled.value || !state.isPlaying) return@collect
                 val threshold = _volumeThreshold.value
 
-                // Use real waveform data when available, otherwise simulated
-                val waveform = audioVisualizerController.waveformBytes.value
-                val volume = if (waveform != null && waveform.isNotEmpty()) {
-                    var sum = 0.0
-                    for (b in waveform) sum += ((b.toInt() - 128) * (b.toInt() - 128))
-                    kotlin.math.sqrt(sum / waveform.size).toInt().coerceIn(0, 100)
-                } else {
-                    val progress = if (state.durationMs > 0) state.progressMs.toFloat() / state.durationMs else 0f
-                    (50 + (kotlin.math.sin(progress * 10) * 40)).toInt()
-                }
+                // 缺少采样时不产生触发事件。
+                val waveform = audioVisualizerController.waveformBytes.value ?: return@collect
+                val volume = com.asmrhelper.util.MusicVisualizerMath.energy(waveform)
 
                 val now = System.currentTimeMillis()
                 val cooldown = _triggerCooldownMs.value.toLong()
@@ -517,23 +509,13 @@ class PlayViewModel @Inject constructor(
         }
 
         // Attach audio visualizer when enabled (visualizer or trigger) and playing.
-        // MUSIC 模式的全屏背景可视化始终需要音频数据，故播放时无条件 attach。
+        // Capture only for enabled consumers, following the active playback session.
         viewModelScope.launch {
-            combine(playerManager.state, _visualizerEnabled, _volumeTriggerEnabled, playbackMode) { state, vis, trig, mode ->
-                state.isPlaying && (vis || trig || mode == PlaybackMode.MUSIC.ordinal)
-            }.collect { shouldAttach ->
-                if (shouldAttach && !audioVisualizerController.isActive) {
-                    audioVisualizerController.attach(playerManager.getAudioSessionId())
-                } else if (!shouldAttach && audioVisualizerController.isActive) {
-                    audioVisualizerController.release()
-                }
-            }
-        }
-
-        // Collect FFT data for visualizer
-        viewModelScope.launch {
-            audioVisualizerController.fftMagnitudes.collect { mags ->
-                _fftMagnitudes.value = mags
+            combine(playerManager.state, _visualizerEnabled, _volumeTriggerEnabled,
+                _uiState.map { it.hapticEnabled }.distinctUntilChanged()) { state, vis, trigger, haptic ->
+                state.isPlaying && (vis || trigger || haptic)
+            }.distinctUntilChanged().collect { active ->
+                if (active) audioVisualizerController.start() else audioVisualizerController.release()
             }
         }
 
@@ -563,15 +545,8 @@ class PlayViewModel @Inject constructor(
                 val threshold = _hapticThreshold.value
 
                 // 用真实波形估算当前音量（与可视化触发特效一致）
-                val waveform = audioVisualizerController.waveformBytes.value
-                val volume = if (waveform != null && waveform.isNotEmpty()) {
-                    var sum = 0.0
-                    for (b in waveform) sum += ((b.toInt() - 128) * (b.toInt() - 128))
-                    kotlin.math.sqrt(sum / waveform.size).toInt().coerceIn(0, 100)
-                } else {
-                    val progress = if (state.durationMs > 0) state.progressMs.toFloat() / state.durationMs else 0f
-                    (50 + (kotlin.math.sin(progress * 10) * 40)).toInt()
-                }
+                val waveform = audioVisualizerController.waveformBytes.value ?: return@collect
+                val volume = com.asmrhelper.util.MusicVisualizerMath.energy(waveform)
 
                 val now = System.currentTimeMillis()
                 if (volume >= threshold && now - lastHapticMs > 300L) {
@@ -753,7 +728,7 @@ class PlayViewModel @Inject constructor(
 
     fun togglePlayPause() {
         studio.record("touch")
-        val event = if (uiState.value.playerState.isPlaying && !playerManager.pausingMain) PlayerEvent.Pause
+        val event = if (playerManager.state.value.isPlaying && !playerManager.pausingMain) PlayerEvent.Pause
         else PlayerEvent.Resume
         playerManager.handleEvent(event)
     }

@@ -1,5 +1,10 @@
 package com.asmrhelper.ui.settings
 
+import kotlin.math.sin
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.animation.core.*
@@ -26,49 +31,98 @@ import com.asmrhelper.ui.components.AppSwitch
 @Composable
 internal fun StylePicker() {
     val look = LocalAppearance.current
-    val active = Soft
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
         Text(stringResource(R.string.ui_style), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-        Row(Modifier.padding(vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            listOf(false, true).forEach { soft ->
-                val selected = soft == active
-                val accent = if (soft) Iris else Color(0xFF9F8DFF)
-                val shape = RoundedCornerShape(20.dp)
-                Column(Modifier.weight(1f).softSurface(20.dp)
-                    .clip(shape).background(if (soft) Pearl else Color(0xFF242533))
-                    .then(if (selected) Modifier.border(2.dp, LocalAccentColor.current, shape) else Modifier)
-                    .selectable(selected, role = Role.RadioButton) { look.useSoft(soft) }.padding(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    val ink = if (soft) Color(0xFF343D4D) else Color.White
-                    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.RadioButtonChecked, null, Modifier.size(14.dp), accent)
-                        Spacer(Modifier.weight(1f))
-                        Icon(Icons.Filled.MoreHoriz, null, tint = ink)
-                    }
-                    Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.SkipPrevious, null, Modifier.size(16.dp), ink)
-                        Box(Modifier.size(38.dp).then(if (soft) Modifier.reliefSurface(19.dp, 3.dp)
-                            else Modifier.background(accent, CircleShape)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.PlayArrow, null, tint = if (soft) accent else ink)
+        Spacer(Modifier.height(10.dp))
+        ThemeStyle.entries.chunked(2).forEach { pair ->
+            Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { style ->
+                    val selected = style == look.style
+                    var replay by remember(style) { mutableIntStateOf(0) }
+                    val accent = style.accent()
+                    val palette = style.colors(true)
+                    val ink = palette.textPrimary
+                    val shape = RoundedCornerShape(style.panelRadius.coerceAtMost(18).dp)
+                    Column(Modifier.weight(1f).clip(shape).background(palette.surface)
+                        .border(if (selected) 2.dp else 1.dp, if (selected) accent else ink.copy(.18f), shape)
+                        .selectable(selected, role = Role.RadioButton) {
+                            if (!selected) look.select(style)
+                            else if (style.illustrated && !look.reduced) replay++
+                        },
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().height(97.dp).then(
+                            if (style.illustrated && style != ThemeStyle.VAPOR) Modifier.sceneBackdrop(style, preview = true)
+                            else Modifier.background(palette.background))) {
+                            if (selected && replay > 0 && !look.reduced) key(replay) { PreviewAccent(style) }
+                            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.SkipPrevious, null, Modifier.size(16.dp), ink)
+                                val button = when (style) {
+                                    ThemeStyle.PEARL -> Modifier.reliefSurface(18.dp, 3.dp)
+                                    ThemeStyle.ACID -> Modifier.background(accent)
+                                    ThemeStyle.GLASS -> Modifier.background(Color.White.copy(.22f), CircleShape).border(1.dp, Color.White, CircleShape)
+                                    else -> Modifier.border(1.dp, accent, CircleShape)
+                                }
+                                Box(Modifier.size(34.dp).then(button), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.PlayArrow, null, tint = if (style == ThemeStyle.ACID) Color.Black else accent)
+                                }
+                                Icon(Icons.Filled.SkipNext, null, Modifier.size(16.dp), ink)
+                            }
                         }
-                        Icon(Icons.Filled.SkipNext, null, Modifier.size(16.dp), ink)
-                    }
-                    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(4.dp)
-                        .then(if (soft) Modifier.reliefSurface(2.dp, 1.dp, true) else Modifier.background(ink.copy(0.2f)))) {
-                        Box(Modifier.fillMaxWidth(.58f).fillMaxHeight().background(accent, CircleShape))
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (selected) Icon(Icons.Filled.CheckCircle, null, Modifier.size(20.dp), accent)
-                        Text(stringResource(if (soft) R.string.ui_pearl else R.string.ui_classic),
-                            Modifier.padding(4.dp), color = ink, fontSize = 14.sp)
+                        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (selected) Icon(Icons.Filled.CheckCircle, null, Modifier.size(18.dp), accent)
+                            Text(stringResource(style.label), Modifier.padding(horizontal = 4.dp), color = ink, fontSize = 14.sp)
+                        }
                     }
                 }
             }
         }
+        if (look.style.illustrated) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.scene_motion), Modifier.weight(1f), color = TextPrimary)
+            AppSwitch(look.animatedScenes, look::animateScenes)
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.ui_motion), Modifier.weight(1f), color = TextPrimary)
             AppSwitch(look.reduced, look::reduce)
+        }
+    }
+}
+
+// Only an explicit second tap in the theme chooser plays this silent, one-shot accent.
+@Composable
+private fun PreviewAccent(style: ThemeStyle) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, tween(if (style == ThemeStyle.ACID) 420 else 1050, easing = LinearEasing))
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val t = progress.value
+        if (t >= 1f) return@Canvas
+        val opacity = sin(t * Math.PI).toFloat().coerceIn(0f, 1f)
+        val w = size.width
+        val h = size.height
+        when (style) {
+            ThemeStyle.GLASS -> repeat(3) { i ->
+                drawCircle(Color.White.copy(opacity * .82f), h * (t + i * .13f),
+                    Offset(w * .5f, h * .7f), style = Stroke(1.dp.toPx()))
+            }
+            ThemeStyle.FRESH -> repeat(5) { i ->
+                val p = Offset(w * (.14f + i * .18f + .09f * sin(t * 6 + i)), h * (1.25f * t - i * .09f))
+                rotate(220f * t + i * 52f, p) {
+                    drawOval(Color(0xFF729449).copy(opacity), p, Size(9.dp.toPx(), 4.dp.toPx()))
+                }
+            }
+            ThemeStyle.ACID -> repeat(9) { i ->
+                val x = ((t * 6).toInt() * 23 + i * 17) % 100 / 100f
+                drawRect((if (i % 2 == 0) style.accent() else Color(0xFFA020F0)).copy(opacity),
+                    Offset(x * w, i * h / 10), Size(w * .25f, 2.dp.toPx()))
+            }
+            ThemeStyle.VAPOR -> repeat(5) { i ->
+                val p = Offset(w * (t * 1.3f - i * .05f), h * (.06f + t * .45f - i * .016f))
+                drawCircle((if (i < 2) Color.White else style.secondary()).copy(opacity), (5 - i) * .55.dp.toPx(), p)
+            }
+            else -> Unit
         }
     }
 }

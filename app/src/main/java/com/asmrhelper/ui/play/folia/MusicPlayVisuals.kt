@@ -1,5 +1,14 @@
 package com.asmrhelper.ui.play.folia
 
+import androidx.compose.foundation.gestures.*
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FiniteAnimationSpec
 import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppSlider as Slider
 import androidx.compose.animation.AnimatedVisibility
@@ -26,6 +35,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import com.asmrhelper.ui.theme.bassMotion
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -98,46 +109,47 @@ import com.asmrhelper.ui.theme.TextPrimary
 import com.asmrhelper.ui.theme.TextSecondary
 import com.asmrhelper.util.Duotone
 import com.asmrhelper.util.LyricScrollStyle
-import com.asmrhelper.util.MusicVisualizerMath
+import com.asmrhelper.ui.play.LiveSpectrum
 import com.asmrhelper.util.WordLyricLine
 import com.asmrhelper.util.currentLineIndex
 import kotlinx.coroutines.delay
-import kotlin.math.PI
-import kotlin.math.cos
 
 /**
- * 全屏音频反应背景：双色调封面为底（真实提取主/次色），叠加随 FFT 频谱
- * 从底部向上流动的柔光柱，让整个画面跟随音频动。
+ * 全屏播放背景。音频采样仅在可视化绘制层读取。
  */
+@Composable
+internal fun rememberPlaybackColors(coverModel: Any?, contrastMode: Boolean): Pair<Color, Color> {
+    val accent = LocalAccentColor.current
+    val fallbackPrimary = accent.toArgb().toLong() and 0xFFFFFFFFL
+    // 次调做红蓝交换（而非同色加深），保证双色调永不塌成纯色
+    val fallbackSecondary = Duotone.swapRedBlue(fallbackPrimary)
+    val original = rememberCoverPalette(coverModel, fallbackPrimary, fallbackSecondary)
+    val (primaryLong, secondaryLong) = Duotone.palette(original.first, original.second, contrastMode)
+    val primary = Color(primaryLong.toInt())
+    val secondary = Color(secondaryLong.toInt())
+    return primary to secondary
+}
+
 @Composable
 fun AudioReactiveBackground(
     coverUrl: String?,
-    waveform: ByteArray?,
-    fft: FloatArray?,
+    visualSource: com.asmrhelper.ui.play.PlayViewModel,
     mode: PlaybackBackgroundMode = PlaybackBackgroundMode.BLURRED_COVER,
     modifier: Modifier = Modifier,
     visualizerEnabled: Boolean = true,
     contrastMode: Boolean = false,
     coverFilePath: String? = null,
     customImagePath: String? = null,
+    existingArt: Any? = null,
+    lyricLayer: Boolean = false,
+    normalPlayer: Boolean = false,
+    palette: Pair<Color, Color>? = null,
     blurCustomImage: Boolean = false
 ) {
-    val accent = LocalAccentColor.current
-    val fallbackPrimary = accent.toArgb().toLong() and 0xFFFFFFFFL
-    // 次调做红蓝交换（而非同色加深），保证双色调永不塌成纯色
-    val fallbackSecondary = Duotone.swapRedBlue(fallbackPrimary)
     // 封面源统一：在线 coverUrl 优先，否则本地文件的内嵌图（保证背景模糊图与真实封面一致）
     val embeddedArt = rememberEmbeddedArt(coverFilePath)
-    val coverModel: Any? = coverUrl?.takeIf { it.isNotBlank() } ?: embeddedArt
-    // 反差模式：用主题色反色（互补色）替代封面/主题混合，突出歌词
-    val (primaryLong, secondaryLong) = if (contrastMode) {
-        val inverse = Duotone.inverse(fallbackPrimary)
-        inverse to Duotone.swapRedBlue(inverse)
-    } else {
-        rememberCoverPalette(coverModel, fallbackPrimary, fallbackSecondary)
-    }
-    val primary = Color(primaryLong.toInt())
-    val secondary = Color(secondaryLong.toInt())
+    val coverModel: Any? = existingArt ?: coverUrl?.takeIf { it.isNotBlank() } ?: embeddedArt
+    val (primary, secondary) = palette ?: rememberPlaybackColors(coverModel, contrastMode)
 
     val transition = rememberInfiniteTransition(label = "coverBg")
     val scale by if (LowMotion) remember { mutableStateOf(1f) } else transition.animateFloat(
@@ -169,15 +181,9 @@ fun AudioReactiveBackground(
         label = "breathe"
     )
 
-    // 频谱柱：优先 FFT，无 FFT 数据退回波形
-    val bars = remember(fft, waveform) {
-        val b = MusicVisualizerMath.barsFromFft(fft, 28)
-        if (b.any { it > 0f }) b else MusicVisualizerMath.barsFromWaveform(waveform, 28)
-    }
-
     Box(modifier = modifier.clipToBounds()) {
-        val plain = Soft && LocalAppearance.current.musicBase
-        if (plain) Box(Modifier.fillMaxSize().background(Pearl))
+        val plain = Styled && LocalAppearance.current.musicBase
+        if (plain) Box(Modifier.fillMaxSize().sceneBackdrop(beat=bassMotion(visualSource)))
         else when (mode) {
             PlaybackBackgroundMode.BLURRED_COVER -> {
                 Box(modifier = Modifier.fillMaxSize().background(primary)) {
@@ -234,7 +240,7 @@ fun AudioReactiveBackground(
                     )
                     drawRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(accent.copy(alpha = 0.55f * (0.4f + 0.6f * breathe)), Color.Transparent),
+                            colors = listOf(primary.copy(alpha = 0.55f * (0.4f + 0.6f * breathe)), Color.Transparent),
                             center = Offset(w * (0.9f - 0.8f * drift), h * (0.85f - 0.35f * drift)),
                             radius = w * 1.15f
                         ),
@@ -269,7 +275,7 @@ fun AudioReactiveBackground(
                             .then(if (blurCustomImage) Modifier.blur(40.dp) else Modifier)
                     )
                     // 暗色遮罩保证前景歌词/文字可读
-                    Box(
+                    if (!Illustrated) Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = 0.35f))
@@ -281,40 +287,11 @@ fun AudioReactiveBackground(
             }
         }
 
-        // 反应层：横移高光带（始终流动）+ 底部向上流动的柔光柱（有音频数据时）
-        if (LowMotion) return@Box
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            // 流动高光带
-            val bandX = drift * w * 1.4f - w * 0.2f
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        accent.copy(alpha = 0.10f),
-                        Color.Transparent
-                    ),
-                    startX = bandX - w * 0.35f,
-                    endX = bandX + w * 0.35f
-                ),
-                size = Size(w, h)
-            )
-            // 底部柔光柱（仅在开启「音频可视化」时显示）
-            if (visualizerEnabled && bars.any { it > 0f }) {
-                val n = bars.size
-                val bw = w / n
-                bars.forEachIndexed { i, v ->
-                    val bh = v * h * 0.85f
-                    drawRoundRect(
-                        color = accent.copy(alpha = 0.06f + 0.20f * v),
-                        topLeft = Offset(i * bw + bw * 0.18f, h - bh),
-                        size = Size(bw * 0.64f, bh),
-                        cornerRadius = CornerRadius(bw * 0.5f)
-                    )
-                }
-            }
-        }
+        if (visualizerEnabled) LiveSpectrum(visualSource,
+            if (normalPlayer && !lyricLayer)
+                Modifier.align(androidx.compose.ui.BiasAlignment(0f, .38f)).fillMaxWidth().fillMaxHeight(.43f)
+            else Modifier.align(Alignment.Center).fillMaxWidth().fillMaxHeight(.60f),
+            artwork = primary to secondary, lyrics = lyricLayer)
     }
 }
 
@@ -347,7 +324,7 @@ fun CenteredLyrics(
                     LaunchedEffect(Unit) { popped = true }
                     val scale by animateFloatAsState(
                         targetValue = if (popped) 1f else 0.92f,
-                        animationSpec = spring(
+                        animationSpec = if (LowMotion || Illustrated) tween(Style.motion(LowMotion)) else spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMedium
                         ),
@@ -357,7 +334,7 @@ fun CenteredLyrics(
                         text = currentLine.text,
                         color = accent,
                         fontSize = fontSize.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = themeWeight(FontWeight.Bold),
                         textAlign = lyricTextAlign(alignment),
                         style = if (shadowEnabled) TextStyle(
                             shadow = Shadow(color = accent.copy(alpha = 0.6f), blurRadius = 14f)
@@ -391,69 +368,12 @@ fun ScrollLyrics(
     style: LyricScrollStyle = LyricScrollStyle.FLAT,
     caption: String? = null
 ) {
-    val accent = LocalAccentColor.current
-    val textAlign = lyricTextAlign(alignment)
-    val lineHeight = (fontSize * lineSpacing).sp
-    val contextFontSize = (fontSize - 1).coerceAtLeast(10).sp
-    val contextScale = if (style == LyricScrollStyle.FISHEYE) fisheyeScale(1) else 1f
-
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        if (lines.isEmpty()) {
-            Text(stringResource(R.string.no_lyrics), color = TextSecondary, fontSize = 15.sp)
-        } else {
-            val centerIndex = remember(lines, progressMs) { lines.currentLineIndex(progressMs) }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // 上一句：自下而上淡出
-                lines.getOrNull(centerIndex - 1)?.let { prev ->
-                    StaticLyricText(
-                        text = prev.text,
-                        brush = Brush.verticalGradient(
-                            listOf(Color.Transparent, TextSecondary.copy(alpha = 0.75f))
-                        ),
-                        fontSize = contextFontSize,
-                        lineHeight = lineHeight,
-                        textAlign = textAlign,
-                        alpha = 0.5f,
-                        scale = contextScale
-                    )
-                }
-                // 当前句：全亮强调
-                lines.getOrNull(centerIndex)?.let { cur ->
-                    StaticLyricText(
-                        text = cur.text,
-                        color = accent,
-                        fontSize = fontSize.sp,
-                        lineHeight = lineHeight,
-                        textAlign = textAlign,
-                        fontWeight = FontWeight.Bold,
-                        shadowEnabled = shadowEnabled,
-                        shadowColor = accent,
-                        alpha = 1f,
-                        scale = 1f
-                    )
-                }
-                // 副文本（翻译/谐音）：贴当前句下方，小一号、弱化颜色
-                LyricCaption(caption, fontSize = fontSize, alignment = alignment)
-                // 下一句：自上而下淡出
-                lines.getOrNull(centerIndex + 1)?.let { next ->
-                    StaticLyricText(
-                        text = next.text,
-                        brush = Brush.verticalGradient(
-                            listOf(TextSecondary.copy(alpha = 0.75f), Color.Transparent)
-                        ),
-                        fontSize = contextFontSize,
-                        lineHeight = lineHeight,
-                        textAlign = textAlign,
-                        alpha = 0.5f,
-                        scale = contextScale
-                    )
-                }
-            }
-        }
-    }
+    if(lines.isEmpty()) Box(modifier,contentAlignment=Alignment.Center) {
+        Text(androidx.compose.ui.res.stringResource(com.asmrhelper.R.string.no_lyrics),color=TextSecondary)
+    } else com.asmrhelper.ui.play.LyricWheel(lines,progressMs,modifier,fontSize,lineSpacing,alignment,style,
+        activeCaption=caption,shadow=shadowEnabled)
 }
 
-/** 歌词副文本：小一号、弱化色、与主歌词同对齐，仅在有内容时渲染。 */
 @Composable
 private fun LyricCaption(caption: String?, fontSize: Int, alignment: Int) {
     if (caption.isNullOrBlank()) return
@@ -471,56 +391,10 @@ private fun LyricCaption(caption: String?, fontSize: Int, alignment: Int) {
     )
 }
 
-/** 静态歌词单行：可选渐变笔刷（渐隐）或纯色，带缩放/透明度。 */
-@Composable
-private fun StaticLyricText(
-    text: String,
-    fontSize: androidx.compose.ui.unit.TextUnit,
-    lineHeight: androidx.compose.ui.unit.TextUnit,
-    textAlign: TextAlign,
-    color: Color = Color.Unspecified,
-    brush: Brush? = null,
-    fontWeight: FontWeight = FontWeight.Normal,
-    shadowEnabled: Boolean = false,
-    shadowColor: Color = Color.White,
-    alpha: Float = 1f,
-    scale: Float = 1f
-) {
-    Text(
-        text = text,
-        color = if (brush == null) color else Color.Unspecified,
-        style = TextStyle(
-            brush = brush,
-            fontSize = fontSize,
-            lineHeight = lineHeight,
-            fontWeight = fontWeight,
-            textAlign = textAlign,
-            shadow = if (shadowEnabled) Shadow(color = shadowColor.copy(alpha = 0.6f), blurRadius = 14f) else null
-        ),
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                this.alpha = alpha
-            }
-    )
-}
-
 private fun lyricTextAlign(alignment: Int): TextAlign = when (alignment) {
     1 -> TextAlign.Left
     2 -> TextAlign.Right
     else -> TextAlign.Center
-}
-
-/** 鱼眼式缩放衰减：离中心越远越小，越靠近中轴越接近原尺寸，模拟圆柱滚动。 */
-private fun fisheyeScale(distance: Int): Float {
-    if (distance == 0) return 1f
-    val t = (distance / 3f).coerceAtMost(1f)
-    return cos(t * (PI.toFloat() / 2f) * 0.9f).coerceAtLeast(0.35f)
 }
 
 /**
@@ -572,46 +446,79 @@ fun FoliaCommandBar(
     var interactionTick by remember { mutableStateOf(0) }
     val shownValue = dragValue ?: progress.coerceIn(0f, 1f)
 
-    LaunchedEffect(expanded, interactionTick, dragValue != null) {
-        if (expanded && dragValue == null) {
-            delay(3000)
+    val timeout = com.asmrhelper.ui.studio.LocalStudio.current.collapseSeconds
+    var touching by remember { mutableStateOf(false) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var direction by remember { mutableStateOf(1) }
+    val quiet = LowMotion
+    val density = LocalDensity.current
+    val threshold = with(density) { 30.dp.toPx() }
+    val offset by animateFloatAsState(dragY, if (quiet || dragging) androidx.compose.animation.core.snap()
+        else spring(.68f, 480f), label = "capsuleDrag")
+    LaunchedEffect(expanded, interactionTick, dragValue != null, touching, timeout) {
+        if (expanded && !touching && dragValue == null && timeout > 0) {
+            delay(timeout * 1000L)
             expanded = false
         }
     }
-
-    val springSpec = spring<IntSize>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessMediumLow
-    )
+    val springSpec = spring<IntSize>(dampingRatio = .72f, stiffness = 500f)
+    val motion = Modifier.graphicsLayer {
+        translationY = offset
+        scaleX = if (!quiet && touching) .992f else 1f
+    }.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            touching = true
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                } while (event.changes.any { it.pressed })
+            } finally {
+                touching = false
+                interactionTick++
+            }
+        }
+    }
 
     // 磨砂玻璃：半透明渐变底 + 细高光描边，透过它看到已模糊的背景 → 磨砂质感
     Surface(
-        modifier = modifier.softSurface().then(if (LowMotion) Modifier else Modifier.animateContentSize(animationSpec = springSpec)),
-        shape = RoundedCornerShape(24.dp),
+        modifier = modifier.then(motion).panel(),
+        shape = themeShape(24.dp),
         color = Color.Transparent,
         border = HairlineBorder
     ) {
         Box(
-            modifier = Modifier.background(if (Soft) Pearl else GlassSurface)
+            modifier = Modifier.background(if (Illustrated) Color.Transparent else if (Soft) Pearl else GlassSurface)
         ) {
             Column {
                 // 标题行始终显示：折叠时只有歌名，点按整条切换
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .draggable(rememberDraggableState { dy ->
+                            dragY = (dragY + dy).coerceIn(-threshold * 2, threshold * 2)
+                        }, Orientation.Vertical, onDragStarted = { dragging = true },
+                            onDragStopped = { velocity ->
+                                val projected = dragY + velocity * .08f
+                                if (kotlin.math.abs(projected) >= threshold) expanded = projected < 0
+                                dragging = false
+                                dragY = 0f
+                            })
                         .clickable { interactionTick++; expanded = !expanded }
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = title,
-                        color = TextPrimary,
-                        fontSize = if (expanded) 16.sp else 14.sp,
-                        fontWeight = if (expanded) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    AnimatedContent(title, modifier = Modifier.weight(1f), label = "capsuleTitle",
+                        transitionSpec = {
+                            val ms = if (quiet) 0 else 170
+                            (slideInHorizontally(tween(ms)) { it * direction / 4 } + fadeIn(tween(ms))) togetherWith
+                                (slideOutHorizontally(tween(ms)) { -it * direction / 4 } + fadeOut(tween(ms)))
+                        }) { name ->
+                        Text(name, color = TextPrimary, fontSize = if (expanded) 16.sp else 14.sp,
+                            fontWeight = if (expanded) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     if (timerActive) {
                         val min = timerRemainingMs / 60000
                         val sec = (timerRemainingMs % 60000) / 1000
@@ -687,7 +594,7 @@ fun FoliaCommandBar(
                             }
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            IconButton(onClick = { interactionTick++; onPrevious() }) {
+                            IconButton(onClick = { direction = -1; interactionTick++; onPrevious() }) {
                                 Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.play_prev_track), tint = TextPrimary)
                             }
                             IconButton(onClick = { interactionTick++; onPlayPause() }, modifier = Modifier.weight(1f)) {
@@ -698,7 +605,7 @@ fun FoliaCommandBar(
                                     modifier = Modifier.size(40.dp)
                                 )
                             }
-                            IconButton(onClick = { interactionTick++; onNext() }) {
+                            IconButton(onClick = { direction = 1; interactionTick++; onNext() }) {
                                 Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.play_next_track), tint = TextPrimary)
                             }
                             IconButton(onClick = { interactionTick++; onMore() }) {

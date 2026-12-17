@@ -139,6 +139,13 @@ class QqMusicSource(
         emit(QqMusicJson.parseRecommendations(post("music.recommend.RecommendAdaptor", "getRecommendation", param)))
     }
 
+    override fun getChartDetail(chart: RemoteChart): Flow<RemotePlaylist> = flow {
+        val param = JSONObject().put("topId", chart.id.toIntOrNull() ?: return@flow)
+            .put("offset", 0).put("num", 100)
+        val tracks = QqMusicJson.parseChartSongs(post("musicToplist.ToplistInfo", "GetDetail", param))
+        emit(RemotePlaylist(chart.id, chart.name, chart.coverUrl, tracks))
+    }
+
     override fun getCharts(): Flow<List<RemoteChart>> = flow {
         emit(QqMusicJson.parseCharts(post("musicToplist.ToplistInfo", "GetAll", JSONObject())))
     }

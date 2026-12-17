@@ -70,7 +70,7 @@ fun AsmrDropdownMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    if (Soft) {
+    if (Styled) {
         Box(modifier.padding(end = 14.dp, top = 6.dp)) {
             IconButton(onClick = { expanded = true }) {
                 Icon(Icons.Filled.MoreHoriz, stringResource(R.string.menu_title), tint = TextPrimary)
@@ -82,7 +82,7 @@ fun AsmrDropdownMenu(
                 properties = PopupProperties(focusable = true)
             ) {
                 val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-                val quiet = LowMotion
+                val quiet = LowMotion || Illustrated
                 val reveal = remember { Animatable(if (quiet) 1f else 0f) }
                 LaunchedEffect(Unit) { reveal.animateTo(1f, tween(if (quiet) 0 else 165)) }
                 Column(Modifier.graphicsLayer {
@@ -91,7 +91,7 @@ fun AsmrDropdownMenu(
                     scaleX = .93f + reveal.value * .07f
                     scaleY = scaleX
                 }.width(250.dp).heightIn(max = (height - 110).coerceAtLeast(100).dp)
-                    .padding(12.dp).reliefSurface().verticalScroll(rememberScrollState()).padding(10.dp)) {
+                    .padding(12.dp).themeEntrance().panel(opaque = true).verticalScroll(rememberScrollState()).padding(10.dp)) {
                     items.forEach { item ->
                         val icon = when (item.id) {
                             "library" -> Icons.Filled.LibraryMusic
@@ -105,8 +105,8 @@ fun AsmrDropdownMenu(
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .clickable { expanded = false; onItemClick(item) }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, null, tint = LocalAccentColor.current, modifier = Modifier.size(21.dp))
-                            Text(item.label, Modifier.padding(start = 14.dp), color = PearlColors.textPrimary)
+                            Icon(icon, null, tint = LocalThemeAccent.current, modifier = Modifier.size(21.dp))
+                            Text(item.label, Modifier.padding(start = 14.dp), color = LocalThemeColors.current.textPrimary)
                         }
                     }
                 }

@@ -1,5 +1,8 @@
 package com.asmrhelper.widget
 
+import androidx.compose.ui.graphics.toArgb
+import com.asmrhelper.ui.theme.colors
+import com.asmrhelper.ui.theme.ThemeStyle
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -23,6 +26,32 @@ class AsmrWidgetProvider : AppWidgetProvider() {
          * Called from AsmrMediaService when playback state changes.
          * Updates all widget instances to reflect current state.
          */
+        // Partial updates leave the current title, play state and pending intents intact.
+        fun refreshStyle(context: Context, style: ThemeStyle) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, AsmrWidgetProvider::class.java))
+            if (ids.isEmpty()) return
+            val views = RemoteViews(context.packageName, R.layout.widget_asmr)
+            views.applyStyle(style)
+            manager.partiallyUpdateAppWidget(ids, views)
+        }
+
+        private fun RemoteViews.applyStyle(style: ThemeStyle) {
+            val colors = style.colors()
+            val button = when (style) {
+                ThemeStyle.GLASS -> R.drawable.widget_glass
+                ThemeStyle.FRESH -> R.drawable.widget_fresh
+                ThemeStyle.ACID -> R.drawable.widget_acid
+                ThemeStyle.VAPOR -> R.drawable.widget_vapor
+                else -> R.drawable.widget_button_bg
+            }
+            setInt(R.id.widget_root, "setBackgroundColor",
+                if (style.illustrated) colors.background.copy(alpha = .94f).toArgb() else 0xCC1A1A2E.toInt())
+            setInt(R.id.widget_play_pause, "setBackgroundResource", button)
+            setTextColor(R.id.widget_title,
+                if (style.illustrated) colors.textPrimary.toArgb() else 0xFFE0E0E0.toInt())
+        }
+
         fun notifyStateChanged(context: Context, isPlaying: Boolean, title: String) {
             val intent = Intent(context, AsmrWidgetProvider::class.java).apply {
                 action = ACTION_UPDATE
@@ -68,6 +97,8 @@ class AsmrWidgetProvider : AppWidgetProvider() {
         val views = RemoteViews(context.packageName, R.layout.widget_asmr)
 
         // Title
+        val prefs = context.getSharedPreferences("asmr_settings", Context.MODE_PRIVATE)
+        views.applyStyle(ThemeStyle.restore(prefs.getString("ui_style", null), prefs.getBoolean("ui_soft", false)))
         views.setTextViewText(R.id.widget_title, title)
 
         // Play/Pause button icon

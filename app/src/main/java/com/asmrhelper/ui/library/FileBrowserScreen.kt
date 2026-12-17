@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.library
 
+import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppCard as Card
 import android.os.Environment
 import androidx.compose.foundation.background
@@ -83,9 +84,11 @@ fun FileBrowserScreen(
     var currentDir by remember { mutableStateOf(File(DEFAULT_START_PATH)) }
 
     // 列出当前目录内容（切换目录时在后台线程执行）
-    val entries by androidx.compose.runtime.produceState(emptyList<File>(), currentDir) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            value = currentDir.listFiles()
+    val directory = currentDir
+    var entries by remember(directory) { mutableStateOf(emptyList<File>()) }
+    androidx.compose.runtime.LaunchedEffect(directory) {
+        entries = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            directory.listFiles()
                 ?.toList()
                 ?.filter { it.isDirectory || it.extension.lowercase() in AUDIO_EXTENSIONS }
                 ?.sortedWith(
@@ -99,7 +102,7 @@ fun FileBrowserScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .pageBackground()
     ) {
         /* ──── 路径导航栏 ──── */
         PathBreadcrumb(

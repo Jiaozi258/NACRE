@@ -3,7 +3,6 @@ package com.asmrhelper.player
 import android.media.audiofx.BassBoost
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.LoudnessEnhancer
-import android.media.audiofx.PresetReverb
 import android.os.Build
 import androidx.media3.common.Player
 import androidx.annotation.StringRes
@@ -36,16 +35,17 @@ enum class SceneEffect(@StringRes val labelRes: Int) {
 
 /**
  * 场景效果控制器：基于 Android 音频特效 API 合成场景预设。
- * 使用 PresetReverb（混响）、BassBoost（低音增强）、LoudnessEnhancer（响度）。
+ * 使用主播放器 PCM 混响、BassBoost（低音增强）、LoudnessEnhancer（响度）。
  */
 @Singleton
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class SceneEffectsController @Inject constructor(
+    private val tone: ToneAudioProcessor,
     @MainPlayer private val mainPlayer: ExoPlayer
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var initJob: Job? = null
 
-    private var reverb: PresetReverb? = null
     private var bassBoost: BassBoost? = null
     private var loudness: LoudnessEnhancer? = null
     private var dynamics: DynamicsProcessing? = null
@@ -88,12 +88,6 @@ class SceneEffectsController @Inject constructor(
         // sessionId 变化时旧对象已失效，先释放再重建
         releaseEffects()
         try {
-            reverb = PresetReverb(0, sessionId).apply {
-                enabled = false
-                preset = PresetReverb.PRESET_NONE
-            }
-        } catch (_: Exception) { reverb = null }
-        try {
             bassBoost = BassBoost(0, sessionId).apply { enabled = false }
         } catch (_: Exception) { bassBoost = null }
         try {
@@ -113,59 +107,22 @@ class SceneEffectsController @Inject constructor(
 
     /** 应用场景预设（只控制混响/低音；响度由 [setLoudnessGain] 独立控制） */
     fun applyScene(scene: SceneEffect) {
+        tone.setScene(scene)
         _currentScene.value = scene
-        // 先关闭、再设参数、最后开启：避免「开启后再跳参数」在切换瞬间产生爆音/电流声。
-        reverb?.let { it.enabled = false }
-        bassBoost?.let { it.enabled = false }
-        when (scene) {
-            SceneEffect.NONE -> {
-                // 保持关闭即可
-            }
-            SceneEffect.BLANKET -> {
-                // 被窝声：低音增强 + 小房间混响（闷声包裹感）
-                bassBoost?.apply {
-                    setStrength(700.toShort())
+        val strength = when (scene) {
+            SceneEffect.BLANKET -> 700
+            SceneEffect.DISTORTED -> 500
+            SceneEffect.CONCERT -> 300
+            else -> 0
+        }
+        // A device without BassBoost can still render the software room.
+        runCatching {
+            bassBoost?.apply {
+                enabled = false
+                if (strength > 0) {
+                    setStrength(strength.toShort())
                     enabled = true
                 }
-                reverb?.apply {
-                    preset = PresetReverb.PRESET_SMALLROOM
-                    enabled = true
-                }
-            }
-            SceneEffect.DISTORTED -> {
-                // 失真声：低音增强 + 无混响（颗粒感）
-                bassBoost?.apply {
-                    setStrength(500.toShort())
-                    enabled = true
-                }
-                reverb?.let { it.enabled = false }
-            }
-            SceneEffect.CONCERT -> {
-                // 演唱会：大厅混响
-                reverb?.apply {
-                    preset = PresetReverb.PRESET_LARGEHALL
-                    enabled = true
-                }
-                bassBoost?.apply {
-                    setStrength(300.toShort())
-                    enabled = true
-                }
-            }
-            SceneEffect.BATHROOM -> {
-                // 浴室：小房间混响
-                reverb?.apply {
-                    preset = PresetReverb.PRESET_SMALLROOM
-                    enabled = true
-                }
-                bassBoost?.let { it.enabled = false }
-            }
-            SceneEffect.THEATER -> {
-                // 影院：中型厅混响
-                reverb?.apply {
-                    preset = PresetReverb.PRESET_MEDIUMHALL
-                    enabled = true
-                }
-                bassBoost?.let { it.enabled = false }
             }
         }
         applyLoudness()
@@ -236,6 +193,7 @@ class SceneEffectsController @Inject constructor(
 
     /** 将当前阈值参数通过运行时 setter 应用到 DynamicsProcessing（阈值模式下启用）。 */
     private fun applyDynamics() {
+        if (Build.VERSION.SDK_INT < 28) return
         val dp = dynamics ?: return
         try {
             if (thresholdMode == 1) {
@@ -276,11 +234,9 @@ class SceneEffectsController @Inject constructor(
     }
 
     private fun releaseEffects() {
-        try { reverb?.release() } catch (_: Exception) { }
         try { bassBoost?.release() } catch (_: Exception) { }
         try { loudness?.release() } catch (_: Exception) { }
         try { dynamics?.release() } catch (_: Exception) { }
-        reverb = null
         bassBoost = null
         loudness = null
         dynamics = null

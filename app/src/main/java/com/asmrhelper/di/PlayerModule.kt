@@ -9,7 +9,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.asmrhelper.player.BalanceRenderersFactory
 import com.asmrhelper.player.BinauralBeatEngine
-import com.asmrhelper.player.EqualizerController
+import com.asmrhelper.player.ToneAudioProcessor
 import com.asmrhelper.player.RefererHttpDataSourceFactory
 import com.asmrhelper.player.StereoBalanceAudioProcessor
 import dagger.Module
@@ -21,6 +21,7 @@ import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object PlayerModule {
 
     /** 音频属性：声明为音乐播放。
@@ -48,11 +49,12 @@ object PlayerModule {
     @MainPlayer
     fun provideMainPlayer(
         @ApplicationContext context: Context,
+        tone: ToneAudioProcessor,
         balanceProcessor: StereoBalanceAudioProcessor
     ): ExoPlayer {
         // 主播放器用自定义 RenderersFactory，把 StereoBalanceAudioProcessor 注入
         // 默认 AudioSink 的处理链，使「左右平衡」真正作用于 L/R 声道增益。
-        val renderersFactory = BalanceRenderersFactory(context, balanceProcessor)
+        val renderersFactory = BalanceRenderersFactory(context, tone, balanceProcessor)
         return ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory(context))
             .setAudioAttributes(musicAudioAttributes, /* handleAudioFocus = */ false)
@@ -72,11 +74,4 @@ object PlayerModule {
     @Singleton
     fun provideBinauralBeatEngine(): BinauralBeatEngine =
         BinauralBeatEngine()
-
-    @Provides
-    @Singleton
-    fun provideEqualizerController(
-        @MainPlayer mainPlayer: ExoPlayer,
-        @ApplicationContext context: Context
-    ): EqualizerController = EqualizerController(mainPlayer, context)
 }

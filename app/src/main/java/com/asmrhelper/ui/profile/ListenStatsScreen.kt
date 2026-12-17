@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.profile
 
+import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppCard as Card
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,6 +65,7 @@ fun ListenStatsScreen(
     val accent = LocalAccentColor.current
 
     Scaffold(
+        modifier = Modifier.pageBackground(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.stats_title), color = TextPrimary) },
@@ -73,12 +75,13 @@ fun ListenStatsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = DarkBackground,
+                    containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    scrolledContainerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
                     titleContentColor = TextPrimary
                 )
             )
         },
-        containerColor = DarkBackground
+        containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
     ) { padding ->
         Column(
             modifier = Modifier

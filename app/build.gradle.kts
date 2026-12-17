@@ -14,8 +14,8 @@ android {
         applicationId = "com.asmrhelper"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.25"
+        versionCode = 11
+        versionName = "0.28.5"
     }
 
     buildTypes {

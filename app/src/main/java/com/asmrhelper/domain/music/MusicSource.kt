@@ -72,6 +72,7 @@ interface MusicSource {
     fun getPlaylist(playlistId: String): Flow<RemotePlaylist>
     fun getRecommendations(): Flow<List<RemoteSong>>
     fun getCharts(): Flow<List<RemoteChart>>
+    fun getChartDetail(chart: RemoteChart): Flow<RemotePlaylist> = getPlaylist(chart.id)
 
     /** 当前登录用户的歌单列表（需登录）；未登录或不支持时返回空。 */
     fun getUserPlaylists(): Flow<List<RemotePlaylist>> = flowOf(emptyList())

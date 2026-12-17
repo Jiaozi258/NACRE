@@ -118,26 +118,27 @@ fun ProfileScreen(
     val context = LocalContext.current
 
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.pageBackground(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.profile_title)) },
                 actions = {
-                    if (Soft) PearlIcon(Icons.Filled.Settings, stringResource(R.string.settings_title),
+                    if (Styled) PearlIcon(Icons.Filled.Settings, stringResource(R.string.settings_title),
                         onNavigateToSettings, Modifier.padding(end = 14.dp))
                     else IconButton(onClick = onNavigateToSettings) {
                         Icon(Icons.Filled.Settings, stringResource(R.string.settings_title), tint = TextPrimary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = DarkBackground,
+                    containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    scrolledContainerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
                     titleContentColor = TextPrimary
                 )
             )
         },
-        containerColor = DarkBackground
+        containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
     ) { padding ->
-        if (Soft) Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+        if (Styled) Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(106.dp).softAction(53.dp) { showEditDialog = true }.padding(8.dp).clip(CircleShape)) {
                 if (isLoggedIn && avatarPath.isNotEmpty() && File(avatarPath).exists()) {
@@ -148,18 +149,18 @@ fun ProfileScreen(
             Row(Modifier.appleClickable { showEditDialog = true }.padding(vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(username.ifEmpty { stringResource(R.string.profile_default_user) },
-                    color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                    color = TextPrimary, fontSize = 21.sp, fontWeight = themeWeight(FontWeight.SemiBold))
                 Icon(Icons.Filled.Edit, stringResource(R.string.profile_edit_title),
                     Modifier.padding(start = 8.dp).size(16.dp), tint = TextHint)
             }
             if (!isLoggedIn) Text(stringResource(R.string.profile_login_hint),
                 color = TextSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
-            Row(Modifier.fillMaxWidth().padding(vertical = 22.dp).reliefSurface().padding(vertical = 18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 22.dp).panel().padding(vertical = 18.dp)) {
                 listOf(R.string.ui_tracks to audioCount, R.string.profile_stat_playlists to playlistCount,
                     R.string.profile_stat_backgrounds to bgImageCount).forEachIndexed { i, (label, count) ->
                     if (i > 0) Box(Modifier.align(Alignment.CenterVertically).size(1.dp, 36.dp).background(DarkSurfaceVariant))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(count.toString(), color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text(count.toString(), color = TextPrimary, fontSize = 23.sp, fontWeight = themeWeight(FontWeight.Bold))
                         Text(stringResource(label), color = TextSecondary, fontSize = 12.sp, textAlign = TextAlign.Center)
                     }
                 }
@@ -168,13 +169,13 @@ fun ProfileScreen(
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.MusicNote, null, tint = LocalAccentColor.current)
                 Text(stringResource(R.string.profile_listen_stats), Modifier.weight(1f).padding(start = 12.dp),
-                    color = TextPrimary, fontWeight = FontWeight.Medium)
+                    color = TextPrimary, fontWeight = themeWeight(FontWeight.Medium))
                 Icon(Icons.Filled.ChevronRight, null, tint = TextHint)
             }
             Text(stringResource(R.string.profile_online_music), Modifier.align(Alignment.Start)
                 .padding(start = 4.dp, top = 26.dp, bottom = 14.dp), color = TextSecondary,
                 style = MaterialTheme.typography.labelLarge)
-            Column(Modifier.fillMaxWidth().reliefSurface().padding(vertical = 6.dp)) {
+            Column(Modifier.fillMaxWidth().panel().padding(vertical = 6.dp)) {
                 musicSources.forEach { config ->
                     MusicPlatformRow(config, viewModel.musicSourceFor(config)) { loggedIn ->
                         if (loggedIn) logoutConfig = config else loginConfig = config
@@ -249,7 +250,7 @@ fun ProfileScreen(
                                 username.ifEmpty { stringResource(R.string.profile_default_user) },
                                 color = TextPrimary,
                                 fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = themeWeight(FontWeight.Bold)
                             )
                             Spacer(Modifier.width(6.dp))
                             Icon(
@@ -269,7 +270,7 @@ fun ProfileScreen(
                             stringResource(R.string.profile_default_user),
                             color = TextSecondary,
                             fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = themeWeight(FontWeight.Medium)
                         )
                         Text(
                             stringResource(R.string.profile_login_hint),
@@ -300,7 +301,7 @@ fun ProfileScreen(
                             stringResource(R.string.profile_welcome, username.ifEmpty { stringResource(R.string.profile_default_user) }),
                             color = TextPrimary,
                             fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = themeWeight(FontWeight.SemiBold)
                         )
 
                         Spacer(Modifier.height(16.dp))
@@ -339,7 +340,7 @@ fun ProfileScreen(
                             stringResource(R.string.profile_local),
                             color = TextPrimary,
                             fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = themeWeight(FontWeight.Bold)
                         )
 
                         Spacer(Modifier.height(14.dp))
@@ -394,7 +395,7 @@ fun ProfileScreen(
                 stringResource(R.string.profile_online_music),
                 color = LocalAccentColor.current,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = themeWeight(FontWeight.Bold),
                 modifier = Modifier.padding(start = 20.dp, bottom = 8.dp)
             )
 
@@ -432,7 +433,7 @@ fun ProfileScreen(
                 stringResource(R.string.profile_statistics),
                 color = LocalAccentColor.current,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = themeWeight(FontWeight.Bold),
                 modifier = Modifier.padding(start = 20.dp, bottom = 8.dp)
             )
 
@@ -507,7 +508,7 @@ fun ProfileScreen(
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text(stringResource(R.string.profile_listen_stats), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.profile_listen_stats), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.SemiBold))
                             Text(stringResource(R.string.stats_title), color = TextHint, fontSize = 12.sp)
                         }
                     }
@@ -727,7 +728,7 @@ private fun StatCard(
             }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text(count.toString(), color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(count.toString(), color = TextPrimary, fontSize = 18.sp, fontWeight = themeWeight(FontWeight.Bold))
                 Text(label, color = TextSecondary, fontSize = 12.sp)
             }
         }
@@ -760,7 +761,7 @@ private fun MusicPlatformRow(
     ) {
         Text(stringResource(config.displayNameRes), color = TextPrimary, fontSize = 14.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (Soft) Box(Modifier.padding(end = 6.dp).size(7.dp)
+            if (Styled) Box(Modifier.padding(end = 6.dp).size(7.dp)
                 .background(if (loggedIn) Color(0xFF268275) else TextHint.copy(.4f), CircleShape))
             Text(
                 stateText,
@@ -775,7 +776,21 @@ private fun MusicPlatformRow(
 
 @Composable
 private fun ShellAvatar() {
+    val style = Style
+    val ink = LocalAccentColor.current
+    val base = DarkSurface
     Canvas(Modifier.fillMaxSize()) {
+        if (style.illustrated) {
+            drawCircle(base)
+            repeat(26) { i ->
+                val a = i * .38f
+                val r = size.minDimension * (.025f + i * .012f)
+                val point = center + Offset(kotlin.math.cos(a) * r, kotlin.math.sin(a) * r)
+                drawCircle(if (i % 3 == 0) style.secondary() else ink, r * .38f, point,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            }
+            return@Canvas
+        }
         drawCircle(Brush.linearGradient(listOf(Color.White, Color(0xFFD3CEFF), Color(0xFF9A91DE))))
         val unit = size.minDimension
         fun point(t: Float): Offset {

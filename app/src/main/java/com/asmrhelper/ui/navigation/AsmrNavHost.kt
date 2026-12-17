@@ -1,5 +1,10 @@
 package com.asmrhelper.ui.navigation
 
+import com.asmrhelper.ui.discover.DiscoveryPlayer
+import com.asmrhelper.ui.discover.LocalFloatingPlayer
+import com.asmrhelper.ui.discover.rememberPlayerScroll
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.graphicsLayer
 import com.asmrhelper.ui.studio.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -151,52 +156,70 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
 
     val studio = playViewModel.studio
     CompositionLocalProvider(LocalStudio provides studio) {
-    StudioHost(studio)
-    HorizontalPager(
-        state = pagerState,
-        modifier = modifier.fillMaxSize()
-    ) { page ->
-        when (page) {
-            // ── 播放页 ──────────────────────────────────
-            0 -> PlayPage(
-                playSubScreen = playSubScreen,
-                libraryInitialTab = libraryInitialTab,
-                playViewModel = playViewModel,
-                playUiState = playUiState,
-                onOpenSubScreen = ::openSubScreen,
-                onSetLibraryTab = { libraryInitialTab = it },
-                onOpenSettings = { openSettingsFromPlay() },
-                onBackFromSettings = { backFromSettings() },
-                onBackFromListenStats = { backFromListenStats() },
-                onSearch = ::searchFromPlay
-            )
+        StudioHost(studio)
+        HorizontalPager(
+            state = pagerState,
+            modifier = modifier.fillMaxSize()
+        ) { page ->
+            val style = Style
+            val animatePage = style.illustrated && !LowMotion
+            Box(Modifier.fillMaxSize().then(if (!animatePage) Modifier else Modifier.graphicsLayer {
+                val distance = pagerState.getOffsetDistanceInPages(page).coerceIn(-1f, 1f)
+                val amount = kotlin.math.abs(distance)
+                when (style) {
+                    ThemeStyle.GLASS -> { scaleX = 1f - .04f * amount; scaleY = scaleX }
+                    ThemeStyle.FRESH -> alpha = 1f - .4f * amount
+                    ThemeStyle.ACID -> translationY = if (amount in 0.25f..0.35f) 3.dp.toPx() else 0f
+                    ThemeStyle.VAPOR -> translationY = distance * 14.dp.toPx()
+                    else -> Unit
+                }
+            })) {
+                when (page) {
+                    // ── 播放页 ──────────────────────────────────
+                    0 -> PlayPage(
+                        playSubScreen = playSubScreen,
+                        libraryInitialTab = libraryInitialTab,
+                        playViewModel = playViewModel,
+                        playUiState = playUiState,
+                        onOpenSubScreen = ::openSubScreen,
+                        onSetLibraryTab = { libraryInitialTab = it },
+                        onOpenSettings = { openSettingsFromPlay() },
+                        onBackFromSettings = { backFromSettings() },
+                        onBackFromListenStats = { backFromListenStats() },
+                        onSearch = ::searchFromPlay
+                    )
 
-            // ── 发现页 ──────────────────────────────────
-            1 -> Column(Modifier.fillMaxSize().background(DarkBackground)) {
-                val player = playUiState.playerState
-                val openPlayer: () -> Unit = { scope.launch { pagerState.scrollToPage(0) } }
-                DiscoverScreen(
-                    modifier = Modifier.weight(1f),
-                    searchRequest = discoverSearchRequest,
-                    onSearchConsumed = { discoverSearchRequest = null },
-                    onPlayRequested = openPlayer
-                )
-                if (Soft && player.currentAudio != null) MiniPlayer(
-                    title = playUiState.displayTitle, isPlaying = player.isPlaying,
-                    progress = player.progressMs.toFloat() / player.durationMs.coerceAtLeast(1),
-                    onPlayPause = { playViewModel.togglePlayPause() }, onClick = openPlayer,
-                    modifier = Modifier.navigationBarsPadding()
-                )
+                    // ── 发现页 ──────────────────────────────────
+                    1 -> Box(Modifier.fillMaxSize().background(DarkBackground)) {
+                        val player = playUiState.playerState
+                        val track = player.currentAudio
+                        val openPlayer: () -> Unit = { scope.launch { pagerState.scrollToPage(0) } }
+                        val compact = remember { mutableStateOf(false) }
+                        val scroll = rememberPlayerScroll(compact)
+                        CompositionLocalProvider(LocalFloatingPlayer provides (track != null)) {
+                            DiscoverScreen(
+                                modifier = Modifier.fillMaxSize().then(if (track != null) Modifier.nestedScroll(scroll) else Modifier),
+                                searchRequest = discoverSearchRequest,
+                                onSearchConsumed = { discoverSearchRequest = null },
+                                pageActive = pagerState.currentPage == 1,
+                                onPlayRequested = openPlayer
+                            )
+                        }
+                        if (track != null) DiscoveryPlayer(
+                            track, playUiState.displayTitle, player.isPlaying,
+                            player.progressMs.toFloat() / player.durationMs.coerceAtLeast(1),
+                            compact, { playViewModel.togglePlayPause() }, { playViewModel.next() }, openPlayer
+                        )
+                    }
+
+                    // ── 主页 ────────────────────────────────────
+                    2 -> ProfileScreen(
+                        onNavigateToSettings = { openSettingsFromProfile() },
+                        onNavigateToListenStats = { openSubScreen(SubScreen.ListenStats) }
+                    )
+                }
             }
-
-            // ── 主页 ────────────────────────────────────
-            2 -> ProfileScreen(
-                onNavigateToSettings = { openSettingsFromProfile() },
-                onNavigateToListenStats = { openSubScreen(SubScreen.ListenStats) }
-            )
         }
-    }
-
     }
 
     // ── Battery optimization whitelist guidance ────────────
@@ -240,7 +263,7 @@ private fun PlayPage(
     when (playSubScreen) {
         null -> {
             // 沉浸式播放页始终深色（暗色壁纸 + 浅色文字），不随全局浅色/深色主题切换
-            CompositionLocalProvider(LocalAppColors provides (if (Soft) PearlColors else DarkAppColors)) {
+            CompositionLocalProvider(LocalAppColors provides (if (Styled) LocalThemeColors.current else DarkAppColors)) {
                 val navigateToPlaylist = { onOpenSubScreen(SubScreen.Playlist) }
                 val navigateToLibrary = { tabIndex: Int ->
                     onSetLibraryTab(tabIndex)
@@ -253,7 +276,7 @@ private fun PlayPage(
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     // 两套播放页淡入淡出切换，避免模式切换时突兀跳变
-                    Crossfade(targetState = mode, animationSpec = tween(if (LowMotion) 0 else if (Soft) 220 else 300), label = "play_mode") { currentMode ->
+                    Crossfade(targetState = mode, animationSpec = tween(Style.motion(LowMotion)), label = "play_mode") { currentMode ->
                         if (currentMode == PlaybackMode.ASMR) {
                             // ASMR 模式：经典播放页（环境音/白噪音/催眠/双耳节拍，无歌词无工具箱）
                             PlayScreen(
@@ -267,7 +290,7 @@ private fun PlayPage(
                             )
                         } else {
                             // MUSIC 模式：沉浸/正常两种风格淡入淡出切换
-                            Crossfade(targetState = musicPlayStyle, animationSpec = tween(if (LowMotion) 0 else if (Soft) 220 else 300), label = "music_style") { style ->
+                            Crossfade(targetState = musicPlayStyle, animationSpec = tween(Style.motion(LowMotion)), label = "music_style") { style ->
                                 if (style == 1) {
                                     // 正常模式：封面 + 滚动歌词 + 控制组件
                                     MusicNormalScreen(

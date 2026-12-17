@@ -33,8 +33,10 @@ val PearlColors = AppColors(
 @Stable
 class Appearance(context: Context) {
     private val prefs = context.getSharedPreferences("asmr_settings", Context.MODE_PRIVATE)
-    var soft by mutableStateOf(prefs.getBoolean("ui_soft", false))
+    var style by mutableStateOf(ThemeStyle.restore(prefs.getString("ui_style", null), prefs.getBoolean("ui_soft", false)))
         private set
+    val motion = PlaybackOptions(prefs)
+    val soft get() = style == ThemeStyle.PEARL
     var reduced by mutableStateOf(prefs.getBoolean("reduce_motion", false))
         private set
     var musicBase by mutableStateOf(prefs.getBoolean("soft_music_base", !prefs.contains("playback_bg_mode")))
@@ -44,7 +46,23 @@ class Appearance(context: Context) {
     var tint by mutableIntStateOf(prefs.getInt("soft_accent", -1))
         private set
 
-    fun useSoft(value: Boolean) { soft = value; prefs.edit().putBoolean("ui_soft", value).apply() }
+    var animatedScenes by mutableStateOf(prefs.getBoolean("animated_scenes", true))
+        private set
+    var spectrumStyle by mutableIntStateOf(prefs.getInt("spectrum_style", 0).coerceIn(0, 6))
+        private set
+    fun animateScenes(value: Boolean) {
+        animatedScenes = value
+        prefs.edit().putBoolean("animated_scenes", value).apply()
+    }
+    fun chooseSpectrum(value: Int) {
+        spectrumStyle = value
+        prefs.edit().putInt("spectrum_style", value).apply()
+    }
+
+    fun select(value: ThemeStyle) {
+        style = value
+        prefs.edit().putString("ui_style", value.name).putBoolean("ui_soft", soft).apply()
+    }
     fun reduce(value: Boolean) { reduced = value; prefs.edit().putBoolean("reduce_motion", value).apply() }
     fun musicDefault(value: Boolean) { musicBase = value; prefs.edit().putBoolean("soft_music_base", value).apply() }
     fun asmrDefault(value: Boolean) { asmrBase = value; prefs.edit().putBoolean("soft_asmr_base", value).apply() }
@@ -134,6 +152,7 @@ fun Modifier.softAction(
     radius: Dp = 16.dp, selected: Boolean = false, enabled: Boolean = true,
     onClick: () -> Unit
 ): Modifier {
+    if (Illustrated) return themeAction(radius, enabled, selected, onClick = onClick)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val amount = animateFloatAsState(if (pressed || selected) 1f else 0f,

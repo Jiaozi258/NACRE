@@ -42,7 +42,7 @@ fun Modifier.appleClickable(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) (if (Soft) 0.985f else 0.96f) else 1f,
-        animationSpec = spring(
+        animationSpec = if (Illustrated && Style != ThemeStyle.GLASS) tween(Style.duration / 2) else spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
         ),
@@ -72,7 +72,7 @@ fun Modifier.pressScale(
     val currentOnPress by rememberUpdatedState(onPress)
     val animatedScale by animateFloatAsState(
         targetValue = if (pressed) scale else 1f,
-        animationSpec = spring(
+        animationSpec = if (Illustrated && Style != ThemeStyle.GLASS) tween(Style.duration / 2) else spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
         ),

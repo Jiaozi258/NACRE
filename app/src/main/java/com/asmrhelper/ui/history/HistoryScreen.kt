@@ -39,7 +39,7 @@ fun HistoryScreen(
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     var showClearDialog by remember { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxSize().background(DarkBackground)) {
+    Column(modifier = modifier.fillMaxSize().pageBackground()) {
         // Header
         Row(
             modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),

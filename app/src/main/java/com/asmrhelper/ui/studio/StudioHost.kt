@@ -83,8 +83,8 @@ import coil.compose.AsyncImage
     Link(panel.title()) { close(); studio.panel = panel }
 }
 @Composable internal fun Group(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).softSurface()
-        .background(DarkSurface,RoundedCornerShape(22.dp)).padding(15.dp), content = content)
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).panel()
+        .then(if (Illustrated) Modifier else Modifier.background(DarkSurface,RoundedCornerShape(22.dp))).padding(15.dp), content = content)
 }
 @Composable internal fun Hint(text: String) {
     Text(text, color = TextSecondary, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 6.dp))
@@ -121,7 +121,7 @@ import coil.compose.AsyncImage
         if (panel == Panel.PURE) {
             PureView(s)
         } else key(panel) {
-            Column(Modifier.fillMaxSize().background(DarkBackground).safeDrawingPadding().imePadding()) {
+            Column(Modifier.fillMaxSize().pageBackground().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { s.panel = null }) {
                         Icon(Icons.Filled.Close,stringResource(R.string.common_close),tint=TextPrimary)
@@ -177,12 +177,12 @@ import coil.compose.AsyncImage
                     .memoryCacheKey("pure-" + photo.lastModified()).build(), contentDescription=null,
                 contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
             mode == PlaybackMode.MUSIC.ordinal -> AudioReactiveBackground(
-                audio?.coverUrl,null,null,bg,Modifier.fillMaxSize(),false,contrast,
-                audio?.filePath?.takeUnless { it.startsWith("http") }, state.backgroundImagePath,blur)
+                audio?.coverUrl,s.vm,bg,Modifier.fillMaxSize(),s.vm.visualizerEnabled.collectAsStateWithLifecycle().value && LocalAppearance.current.motion["music_layer"] < 2,contrast,
+                audio?.filePath?.takeUnless { it.startsWith("http") }, state.backgroundImagePath,blurCustomImage = blur)
             state.hypnosisEnabled -> HypnosisBackground(HypnosisBgType.fromIndex(state.hypnosisBgType),Modifier.fillMaxSize())
             state.backgroundImagePath != null -> AsyncImage(model=state.backgroundImagePath,contentDescription=null,
                 contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize().then(if(blur) Modifier.blur(40.dp) else Modifier))
-            Soft && LocalAppearance.current.asmrBase -> Box(Modifier.fillMaxSize().background(Pearl))
+            Styled && LocalAppearance.current.asmrBase -> Box(Modifier.fillMaxSize().sceneBackdrop(water = true))
             else -> Box(Modifier.fillMaxSize().background(palette.getOrElse(state.backgroundColorIndex){palette.first()}.brush))
         }
     }

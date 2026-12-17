@@ -40,8 +40,8 @@ fun FrostedAlertDialog(
     scroll: Boolean = false,
     properties: DialogProperties = DialogProperties()
 ) {
-    if (Soft) {
-        SoftDialog(onDismissRequest, sheet, modifier, icon, title, text, dismissButton, confirmButton, scroll)
+    if (Styled) {
+        SoftDialog(onDismissRequest, sheet, modifier, icon, title, text, dismissButton, confirmButton, scroll, properties)
         return
     }
     AlertDialog(
@@ -82,8 +82,8 @@ fun AppAlertDialog(
     scroll: Boolean = false,
     properties: DialogProperties = DialogProperties()
 ) {
-    if (Soft) {
-        SoftDialog(onDismissRequest, sheet, modifier, icon, title, text, dismissButton, confirmButton, scroll)
+    if (Styled) {
+        SoftDialog(onDismissRequest, sheet, modifier, icon, title, text, dismissButton, confirmButton, scroll, properties)
     } else {
         AlertDialog(onDismissRequest, confirmButton, modifier, dismissButton, icon, title, text,
             shape, containerColor, iconContentColor, titleContentColor, textContentColor, tonalElevation, properties)

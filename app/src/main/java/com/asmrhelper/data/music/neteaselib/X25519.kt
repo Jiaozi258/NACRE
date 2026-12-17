@@ -78,7 +78,7 @@ object X25519 {
             val tz = z2; z2 = z3; z3 = tz
         }
 
-        val result = x2.multiply(z2.modPow(P.subtract(BigInteger.TWO), P)).mod(P)
+        val result = x2.multiply(z2.modPow(P.subtract(BigInteger.valueOf(2L)), P)).mod(P)
         return toLittleEndian32(result)
     }
 

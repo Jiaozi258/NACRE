@@ -34,6 +34,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerManager @Inject constructor(
     @MainPlayer private val mainPlayer: ExoPlayer,
     @BackgroundPlayer private val backgroundPlayer: ExoPlayer,
@@ -617,14 +618,18 @@ class PlayerManager @Inject constructor(
     fun getAudioSessionId(): Int = mainPlayer.audioSessionId
 
     private var volumeFadeJob: Job? = null
-    var pausingMain = false
-        private set
+    private val pausePending = MutableStateFlow(false)
+    val pausingMain get() = pausePending.value
+    // Keep the audio clock running through a fade, but acknowledge the tap immediately.
+    val displayState = kotlinx.coroutines.flow.combine(state, pausePending) { actual, pending ->
+        if (pending && actual.isPlaying) actual.copy(isPlaying = false) else actual
+    }
 
     private fun cancelMainTransition() {
         volumeFadeJob?.cancel()
         fadeJob?.cancel()
         crossfadeJob?.cancel()
-        pausingMain = false
+        pausePending.value = false
         pendingFadeOutAtEnd = false
     }
 
@@ -645,8 +650,8 @@ class PlayerManager @Inject constructor(
     }
 
     private fun completePause() {
-        pausingMain = false
         mainPlayer.pause()
+        pausePending.value = false
         output = focusGain
         if (!mixer.active.value && (!backgroundPlayer.playWhenReady || backgroundPlayer.playbackState == Player.STATE_ENDED)) {
             audioFocusManager.abandonFocus()
@@ -666,7 +671,7 @@ class PlayerManager @Inject constructor(
 
     private fun startPauseRamp(durationMs: Long) {
         cancelMainTransition()
-        pausingMain = true
+        pausePending.value = true
         val gain = (output / focusGain).coerceIn(0f, 1f)
         volumeFadeJob = scope.launch {
             ramp(gain, 0f, durationMs) { output = it * focusGain }

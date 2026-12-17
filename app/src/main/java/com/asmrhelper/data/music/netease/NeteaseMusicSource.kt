@@ -183,10 +183,11 @@ class NeteaseMusicSource(
 
     /** 用户歌单：需登录并解析出 uid；匿名/失败返回空。 */
     override fun getUserPlaylists(): Flow<List<RemotePlaylist>> = flow {
-        val response = session.personal("/weapi/user/playlist") { uid ->
-            json(mapOf("uid" to uid, "limit" to "30", "offset" to "0"))
-        }
-        emit(NeteaseJson.parseUserPlaylists(response))
+        emit(loadPlaylistPages { offset ->
+            session.personal("/weapi/user/playlist") { uid ->
+                json(mapOf("uid" to uid, "limit" to "100", "offset" to offset.toString()))
+            }
+        })
     }
 
     /** 私人 FM（电台）：需登录；匿名/失败返回空。 */
@@ -570,4 +571,18 @@ class NeteaseMusicSource(
         private const val XEAPI_ANDROID_UA =
             "NeteaseMusic/9.5.61.260802021928(9005061);Dalvik/2.1.0 (Linux; U; Android 12; HBN-AL00 Build/cd737a2.0)"
     }
+}
+
+internal suspend fun loadPlaylistPages(fetch: suspend (Int) -> String): List<RemotePlaylist> {
+    val collected = linkedMapOf<String, RemotePlaylist>()
+    var offset = 0
+    while (true) {
+        val json = fetch(offset)
+        val batch = NeteaseJson.parseUserPlaylists(json)
+        val before = collected.size
+        batch.forEach { collected[it.id] = it }
+        if (collected.size == before || !JSONObject(json).optBoolean("more", false)) break
+        offset += batch.size
+    }
+    return collected.values.toList()
 }

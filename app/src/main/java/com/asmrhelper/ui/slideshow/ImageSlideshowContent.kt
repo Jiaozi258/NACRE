@@ -76,7 +76,7 @@ fun ImageSlideshowContent(
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var albumMenuExpanded by remember { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxSize().background(DarkBackground)) {
+    Column(modifier = modifier.fillMaxSize().pageBackground()) {
 
         // ── Album selector bar ───────────────────────────
         Row(

@@ -152,12 +152,10 @@ class DiscoverViewModel @Inject constructor(
     private val _expandedPlaylistSongs = MutableStateFlow<List<RemoteSong>>(emptyList())
     val expandedPlaylistSongs: StateFlow<List<RemoteSong>> = _expandedPlaylistSongs.asStateFlow()
 
-    /** 当前展开的排行榜 id 及其已拉取的歌曲（toplist 接口不带 tracks，展开时再拉）。 */
-    private val _expandedChartId = MutableStateFlow<String?>(null)
-    val expandedChartId: StateFlow<String?> = _expandedChartId.asStateFlow()
-
-    private val _expandedChartSongs = MutableStateFlow<List<RemoteSong>>(emptyList())
-    val expandedChartSongs: StateFlow<List<RemoteSong>> = _expandedChartSongs.asStateFlow()
+    private var detailJob: Job? = null
+    private val _detailLoading = MutableStateFlow(false)
+    val detailLoading = _detailLoading.asStateFlow()
+    private var detailChart: RemoteChart? = null
 
     /** 最近播放：复用本地播放历史（这些是本地文件，播放时直接用 filePath）。 */
     val recent: StateFlow<List<PlayHistoryEntity>> = playHistoryRepository.getAll()
@@ -180,7 +178,12 @@ class DiscoverViewModel @Inject constructor(
     init {
         // 初始拉取 + 音源切换 / 登录状态变化时刷新（登录后能立刻看到歌单/电台/每日推荐）。
         viewModelScope.launch {
-            activeSource.flatMapLatest { it.isLoggedIn }.collect { refresh() }
+            activeSource.flatMapLatest { it.isLoggedIn }.collect {
+                closePlaylist()
+                _charts.value = emptyList()
+                _userPlaylists.value = emptyList()
+                refresh()
+            }
         }
     }
 
@@ -221,8 +224,7 @@ class DiscoverViewModel @Inject constructor(
             _searchTab.value = 0
             _artistDetail.value = null
             _artistDetailSongs.value = emptyList()
-            _playlistDetail.value = null
-            _playlistDetailSongs.value = emptyList()
+            closePlaylist()
             _albumDetail.value = null
             _albumDetailSongs.value = emptyList()
             _podcastDetail.value = null
@@ -266,24 +268,50 @@ class DiscoverViewModel @Inject constructor(
         _artistDetailSongs.value = emptyList()
     }
 
-    /** 点开搜索结果中的歌单：拉取歌曲并进入详情。 */
-    fun openPlaylist(playlist: RemotePlaylist) {
+    fun openChart(chart: RemoteChart) {
+        loadDetail(RemotePlaylist(chart.id, chart.name, chart.coverUrl, chart.songs), chart)
+    }
+
+    fun openPlaylist(playlist: RemotePlaylist) = loadDetail(playlist, null)
+
+    fun retryDetail() {
+        _playlistDetail.value?.let { loadDetail(it, detailChart) }
+    }
+
+    private fun loadDetail(playlist: RemotePlaylist, chart: RemoteChart?) {
+        detailJob?.cancel()
+        detailChart = chart
         _playlistDetail.value = playlist
         _playlistDetailSongs.value = playlist.songs
+        _detailLoading.value = true
         val source = activeSource.value
-        viewModelScope.launch {
-            source.getPlaylist(playlist.id).collect { detail ->
-                if (detail.songs.isNotEmpty()) _playlistDetailSongs.value = detail.songs
+        detailJob = viewModelScope.launch {
+            try {
+                val result = if (chart == null) source.getPlaylist(playlist.id)
+                    else source.getChartDetail(chart)
+                result.collect { detail ->
+                    if (detail.songs.isNotEmpty()) _playlistDetailSongs.value = detail.songs
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep any preview tracks already supplied by the source.
+            } finally {
+                if (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive == true) {
+                    _detailLoading.value = false
+                }
             }
         }
     }
 
     fun closePlaylist() {
+        detailJob?.cancel()
+        detailChart = null
+        _detailLoading.value = false
         _playlistDetail.value = null
         _playlistDetailSongs.value = emptyList()
     }
 
-    /** 点开搜索结果中的专辑：拉取歌曲并进入详情。 */
     fun openAlbum(album: RemoteAlbum) {
         _albumDetail.value = album
         _albumDetailSongs.value = album.songs
@@ -373,23 +401,6 @@ class DiscoverViewModel @Inject constructor(
         viewModelScope.launch {
             source.getPlaylist(playlist.id).collect { detail ->
                 if (detail.songs.isNotEmpty()) _expandedPlaylistSongs.value = detail.songs
-            }
-        }
-    }
-
-    /** 点击排行榜标题：展开并拉取榜单歌曲（toplist 摘要不含 tracks），再点收起。 */
-    fun toggleChart(chart: RemoteChart) {
-        if (_expandedChartId.value == chart.id) {
-            _expandedChartId.value = null
-            _expandedChartSongs.value = emptyList()
-            return
-        }
-        _expandedChartId.value = chart.id
-        _expandedChartSongs.value = chart.songs
-        val source = activeSource.value
-        viewModelScope.launch {
-            source.getPlaylist(chart.id).collect { detail ->
-                if (detail.songs.isNotEmpty()) _expandedChartSongs.value = detail.songs
             }
         }
     }

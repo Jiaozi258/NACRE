@@ -32,7 +32,7 @@ internal fun MusicShortcuts(timer: () -> Unit, quality: () -> Unit, effects: () 
         layoutOrder(LocalStudio.current.musicOrder,true).filter { it.second }.forEach { (id,_) ->
             val (icon,name,action) = actions[id]
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (Soft) PearlIcon(icon, stringResource(name), action)
+                if (Styled) PearlIcon(icon, stringResource(name), action)
                 else IconButton(onClick=action) { Icon(icon,stringResource(name),tint=TextPrimary) }
                 Text(stringResource(name), Modifier.padding(top = 9.dp), fontSize = 12.sp,
                     textAlign = TextAlign.Center, color = TextSecondary)

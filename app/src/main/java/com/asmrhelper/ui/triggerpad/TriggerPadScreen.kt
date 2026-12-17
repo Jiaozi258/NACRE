@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.triggerpad
 
+import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppCard as Card
 import com.asmrhelper.ui.components.AppSlider as Slider
 import androidx.compose.foundation.background
@@ -71,7 +72,7 @@ fun TriggerPadScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .pageBackground()
     ) {
         // Header
         Row(

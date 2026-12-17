@@ -103,12 +103,16 @@ class MainActivity : ComponentActivity() {
 
         val appearance = com.asmrhelper.ui.theme.Appearance(this)
         setContent {
+            val selectedStyle = appearance.style
+            androidx.compose.runtime.LaunchedEffect(selectedStyle) {
+                com.asmrhelper.widget.AsmrWidgetProvider.refreshStyle(this@MainActivity, selectedStyle)
+            }
             val ordinal by settingsRepository.getThemePresetOrdinal()
                 .collectAsState(initial = presetOrdinal)
             val preset = ThemePreset.fromOrdinalOrDefault(ordinal)
             val themeModeOrdinal by settingsRepository.getThemeMode()
                 .collectAsState(initial = 0)
-            val darkTheme = !appearance.soft && ThemeMode.entries.getOrElse(themeModeOrdinal) { ThemeMode.FOLLOW_SYSTEM }
+            val darkTheme = appearance.style.dark ?: ThemeMode.entries.getOrElse(themeModeOrdinal) { ThemeMode.FOLLOW_SYSTEM }
                 .resolveDark(isSystemInDarkTheme())
             // 无障碍：显示大小缩放（默认 1.0 = 100%）
             val displayScale by settingsRepository.getDisplayScale()
@@ -156,7 +160,7 @@ class MainActivity : ComponentActivity() {
                         density.density * displayScale,
                         density.fontScale * displayScale
                     ),
-                    LocalFrostedGlass provides (frostedGlass && !appearance.soft)
+                    LocalFrostedGlass provides (frostedGlass && appearance.style == com.asmrhelper.ui.theme.ThemeStyle.CLASSIC)
                 ) {
                     AsmrNavHost()
                 }

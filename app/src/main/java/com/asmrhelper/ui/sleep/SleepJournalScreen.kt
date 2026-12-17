@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.sleep
 
+import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.studio.*
 import com.asmrhelper.ui.components.AppCard as Card
 import com.asmrhelper.ui.components.AppButton as Button
@@ -69,7 +70,7 @@ fun SleepJournalScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .pageBackground()
     ) {
         // Header
         Row(
@@ -267,7 +268,7 @@ private fun QualityDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
-            modifier = Modifier
+            modifier = Modifier.themeEntrance()
                 .fillMaxWidth()
                 .padding(16.dp),
             shape = RoundedCornerShape(16.dp),

@@ -130,7 +130,10 @@ object QqMusicJson {
                         list.optJSONObject(k)?.let { songs.add(parseSong(it)) }
                     }
                 }
-                charts.add(RemoteChart(id = t.optString("topId"), name = t.optString("title"), songs = songs))
+                val cover = sequenceOf("frontPicUrl", "headPicUrl", "picUrl", "coverImgUrl")
+                    .map { t.optString(it) }.firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
+                    ?.replaceFirst("http://", "https://")
+                charts.add(RemoteChart(t.optString("topId"), t.optString("title"), songs, cover))
             }
         }
         charts
@@ -155,6 +158,15 @@ object QqMusicJson {
     fun uin(cookie: String): String {
         val m = Regex("""(?:^|;\s*)uin=([^;]+)""").find(cookie) ?: return ""
         return m.groupValues[1].trim().removePrefix("o")
+    }
+
+    fun parseChartSongs(json: String): List<RemoteSong> {
+        val list = runCatching {
+            JSONObject(json).optJSONObject("req_0")?.optJSONObject("data")?.optJSONArray("songInfoList")
+        }.getOrNull() ?: return emptyList()
+        return (0 until list.length()).mapNotNull { i ->
+            list.optJSONObject(i)?.let(::parseSong)?.takeIf { it.id.isNotBlank() }
+        }
     }
 
     private fun parseSong(s: JSONObject): RemoteSong {

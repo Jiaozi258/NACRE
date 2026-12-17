@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.studio
 
+import com.asmrhelper.ui.theme.ThemeStyle
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -47,7 +48,7 @@ import org.json.JSONObject
 
 private const val MAX_BACKUP = 8*1024*1024
 private val groups = listOf("appearance","sounds","library","profiles","sleep")
-private val styleKeys = setOf("ui_soft","reduce_motion","soft_accent","soft_music_base","soft_asmr_base")
+private val styleKeys = setOf("ui_soft","ui_style","animated_scenes","spectrum_style","reduce_motion","soft_accent","soft_music_base","soft_asmr_base") + com.asmrhelper.ui.theme.PlaybackOptions.ranges.keys
 private fun AudioEntity.token() = if(sourceId.isNotBlank()) "remote:$sourceId:$sourceSongId"
     else "file:"+filePath.substringAfterLast('/')+":"+durationMs
 private fun JSONArray.values() = (0 until length()).map { getString(it) }
@@ -59,7 +60,9 @@ private suspend fun Studio.export(groups:Set<String>): JSONObject {
     val out=JSONObject().put("nacre",1)
     if("appearance" in groups) {
         val style=JSONObject(style().all.filterKeys { it in styleKeys })
-        listOf("asmr","music","doubleTap","pure").forEach { key ->
+        // Older copies may only contain ui_soft.
+        style.put("ui_style", ThemeStyle.restore(style.optString("ui_style"), style.optBoolean("ui_soft")).name)
+        listOf("asmr","music","doubleTap","pure","lyricsEntry","collapseSeconds").forEach { key ->
             prefs.all[key]?.let { if(it!="photo") style.put(key,it) }
         }
         out.put("appearance",style)
@@ -133,6 +136,12 @@ private suspend fun Studio.merge(data:JSONObject,chosen:Set<String>,apply:Boolea
         if(prefs.contains(key)) conflicts++ else { edit.putString(key,v);added++ }
     }
     if ("appearance" in chosen) data.optJSONObject("appearance")?.let { a ->
+        if (a.has("ui_style") || a.has("ui_soft")) {
+            val style = if (a.has("ui_style")) ThemeStyle.valueOf(a.getString("ui_style"))
+                else ThemeStyle.restore(null, a.getBoolean("ui_soft"))
+            theme.putString("ui_style", style.name).putBoolean("ui_soft", style == ThemeStyle.PEARL)
+            added++
+        }
         a.keysList().forEach { k ->
             when(k) {
                 "asmr","music" -> {
@@ -145,11 +154,23 @@ private suspend fun Studio.merge(data:JSONObject,chosen:Set<String>,apply:Boolea
                     require(value=="follow" || value.toIntOrNull() in 0..12)
                     insert(k,value)
                 }
+                "lyricsEntry" -> {
+                    val value=a.getString(k)
+                    require(value in setOf("both","swipe","tap"))
+                    insert(k,value)
+                }
+                "collapseSeconds" -> {
+                    val value=a.getInt(k)
+                    require(value in listOf(0,2,3,5,10))
+                    if (!prefs.contains(k)) {edit.putInt(k,value);added++} else conflicts++
+                }
                 "doubleTap" -> if (!prefs.contains(k)) {edit.putBoolean(k,a.getBoolean(k));added++} else conflicts++
+                "ui_style", "ui_soft" -> Unit
                 in styleKeys -> {
-                    if(style().contains(k) && k!="ui_soft") conflicts++
+                    if(style().contains(k)) conflicts++
                     else {
-                        if(k=="soft_accent") theme.putInt(k,a.getInt(k)) else theme.putBoolean(k,a.getBoolean(k))
+                        if(k in com.asmrhelper.ui.theme.PlaybackOptions.ranges) theme.putInt(k,a.getInt(k).coerceIn(com.asmrhelper.ui.theme.PlaybackOptions.ranges.getValue(k)))
+                        else if(k=="soft_accent" || k=="spectrum_style") theme.putInt(k,a.getInt(k)) else theme.putBoolean(k,a.getBoolean(k))
                         added++
                     }
                 }
@@ -280,7 +301,7 @@ private fun Studio.readBackup(uri:Uri):JSONObject {
             Option(labels[i],key in chosen) { if(!busy) { preview=null;chosen=if(it) chosen+key else chosen-key } }
         }
     }
-    AppButton({exporter.launch("NACRE-0.25.json")},Modifier.fillMaxWidth(),enabled=!busy&&chosen.isNotEmpty()) {Text(tr("导出所选项目","Export selected"))}
+    AppButton({exporter.launch("NACRE-${com.asmrhelper.BuildConfig.VERSION_NAME}.json")},Modifier.fillMaxWidth(),enabled=!busy&&chosen.isNotEmpty()) {Text(tr("导出所选项目","Export selected"))}
     TextButton({preview=null;reader.launch(arrayOf("application/json","text/plain","application/octet-stream"))},enabled=!busy&&chosen.isNotEmpty()) {Text(tr("导入并预览","Preview import"))}
     if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if(status.isNotBlank()) Hint(status)

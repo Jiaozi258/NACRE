@@ -31,7 +31,7 @@ fun PlayPauseButton(
     modifier: Modifier = Modifier
 ) {
     val description = if (isPlaying) stringResource(R.string.play_pause) else stringResource(R.string.play_play)
-    if (Soft) {
+    if (Styled) {
         PearlIcon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, description, onClick, modifier, true)
         return
     }

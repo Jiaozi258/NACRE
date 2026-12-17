@@ -1,5 +1,11 @@
 package com.asmrhelper.ui.theme
 
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.style.TextGeometricTransform
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -75,3 +81,30 @@ fun appTypography(customFont: FontFamily? = null): Typography {
 
 /** 兼容旧引用：无自定义字体时的默认字型。 */
 val AppTypography: Typography = appTypography()
+
+internal fun ThemeStyle.typography(font: FontFamily?): Typography {
+    val base = appTypography(font ?: if (this == ThemeStyle.ACID) FontFamily.Monospace else null)
+    if (!illustrated) return base
+    fun TextStyle.tuned(heading: Boolean = false) = when (this@typography) {
+        ThemeStyle.FRESH -> copy(fontWeight = FontWeight.Light, letterSpacing = if (heading) 1.2.sp else .3.sp)
+        ThemeStyle.ACID -> if (!heading) this else copy(fontWeight = FontWeight.Black,
+            textGeometricTransform = TextGeometricTransform(skewX = -.12f),
+            shadow = Shadow(Color(0xFFA020F0), Offset(3f, 3f), 0f))
+        ThemeStyle.VAPOR -> if (heading) copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+            shadow = Shadow(Color(0xFFFF45C7), Offset(2f, 2f), 3f))
+            else copy(letterSpacing = .36.sp)
+        else -> this
+    }
+    return base.copy(
+        headlineLarge = base.headlineLarge.tuned(true), headlineMedium = base.headlineMedium.copy(fontSize = 26.sp, lineHeight = 34.sp).tuned(true),
+        headlineSmall = base.headlineSmall.tuned(true), displayLarge = base.displayLarge.tuned(true),
+        titleLarge = base.titleLarge.tuned(true), titleMedium = base.titleMedium.tuned(), titleSmall = base.titleSmall.tuned(),
+        bodyLarge = base.bodyLarge.tuned(), bodyMedium = base.bodyMedium.tuned(), bodySmall = base.bodySmall.tuned(),
+        labelLarge = base.labelLarge.tuned(), labelMedium = base.labelMedium.tuned(), labelSmall = base.labelSmall.tuned()
+    )
+}
+
+@Composable
+@ReadOnlyComposable
+internal fun themeWeight(weight: FontWeight): FontWeight =
+    if (Style == ThemeStyle.FRESH) FontWeight.Light else weight

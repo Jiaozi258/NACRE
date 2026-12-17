@@ -5,6 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QqMusicJsonTest {
+    @Test fun detailUsesPlayableIds() {
+        val json = """{"req_0":{"data":{"songInfoList":[{"mid":"xyz","title":"One"},{}]}}}"""
+        assertEquals(listOf("xyz"), QqMusicJson.parseChartSongs(json).map { it.id })
+        assertTrue(QqMusicJson.parseChartSongs("invalid").isEmpty())
+    }
+
 
     @Test
     fun parseSearchMapsSong() {
@@ -74,13 +80,14 @@ class QqMusicJsonTest {
     fun parseChartsMapsToplists() {
         val json = """{"code":0,"req_0":{"code":0,"data":{"group":[
             {"groupName":"巅峰榜","toplist":[
-              {"topId":26,"title":"热歌榜","songList":[
+              {"topId":26,"title":"热歌榜","frontPicUrl":"http://img/qq","songList":[
                 {"mid":"0035GveV3i9dBM","name":"小苹果","singer":[{"name":"筷子兄弟"}],
                  "album":{"mid":"000owywt4caGcV","name":"老男孩"},"interval":213}
               ]}
             ]}
         ]}}}"""
         val charts = QqMusicJson.parseCharts(json)
+        assertEquals("https://img/qq", charts[0].coverUrl)
         assertEquals(1, charts.size)
         assertEquals("26", charts[0].id)
         assertEquals("热歌榜", charts[0].name)

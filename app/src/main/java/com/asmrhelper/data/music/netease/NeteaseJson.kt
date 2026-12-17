@@ -150,6 +150,8 @@ object NeteaseJson {
                 RemoteChart(
                     id = c.optLong("id").toString(),
                     name = c.optString("name"),
+                    coverUrl = c.optString("coverImgUrl").takeIf { it.isNotBlank() && it != "null" }
+                        ?.replaceFirst("http://", "https://"),
                     songs = parseSongArray(c.optJSONArray("tracks"))
                 )
             )

@@ -24,6 +24,9 @@ object Duotone {
     }
 
     /** 反色：RGB 逐通道取反（白↔黑、红↔青/绿蓝），保留 alpha。用于反差模式。 */
+    fun palette(primary: Long, secondary: Long, contrast: Boolean): Pair<Long, Long> =
+        if (contrast) inverse(primary) to inverse(secondary) else primary to secondary
+
     fun inverse(argb: Long): Long {
         val a = (argb shr 24) and 0xFF
         val r = ((argb shr 16) and 0xFF)

@@ -127,7 +127,7 @@ fun PlayScreen(
     val studio = LocalStudio.current
     val order = layoutOrder(studio.asmrOrder,false)
     val layerActive by studio.mixer.active.collectAsStateWithLifecycle()
-    val base = Soft && LocalAppearance.current.asmrBase
+    val base = Styled && LocalAppearance.current.asmrBase
     val palette = SettingsViewModel.bgColorOptions
     val backdrop = palette.getOrElse(state.backgroundColorIndex) { palette.first() }
     val blurBackgroundImage by viewModel.blurBackgroundImage.collectAsStateWithLifecycle()
@@ -139,21 +139,47 @@ fun PlayScreen(
     var showNoiseDialog by remember { mutableStateOf(false) }
     var showAmbientDialog by remember { mutableStateOf(false) }
     var showGameDialog by remember { mutableStateOf(false) }
-    Box(
+    PlayerLens(
         modifier = modifier
             .fillMaxSize()
             .pureGesture()
-            .then(if (base) Modifier.background(Pearl) else Modifier.background(backdrop.brush))
     ) {
-        // Hypnosis background
-        if (state.hypnosisEnabled) {
-            HypnosisBackground(
-                type = HypnosisBgType.fromIndex(state.hypnosisBgType),
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+        val showUi = !state.hypnosisEnabled || state.hypnosisUiVisible
+        Box(Modifier.fillMaxSize().lensSource().then(if (base) Modifier.sceneBackdrop(water = true, beat = bassMotion(viewModel)) else Modifier.background(backdrop.brush))) {
+            // Hypnosis background
+            if (state.hypnosisEnabled) {
+                HypnosisBackground(
+                    type = HypnosisBgType.fromIndex(state.hypnosisBgType),
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
-        // Ambiance particle effects (behind all UI)
+            if (showUi) state.backgroundImagePath?.let { path ->
+                Crossfade(targetState = path, animationSpec = tween(Style.motion(LowMotion, 300)), label = "artwork") { imagePath ->
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(imagePath)
+                                .crossfade(!LowMotion)
+                                .build(),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (blurBackgroundImage) Modifier.blur(40.dp) else Modifier),
+                            contentScale = ContentScale.Crop
+                        )
+                        if (!Styled) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)))
+                    }
+                }
+            }
+
+        }
+        val visualizerOn by viewModel.visualizerEnabled.collectAsStateWithLifecycle()
+        val placement = LocalAppearance.current.motion["asmr_layer"]
+        if (visualizerOn && showUi && !state.hypnosisEnabled && placement != 2) {
+            LiveSpectrum(viewModel, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .navigationBarsPadding().fillMaxHeight(if (placement==1) .86f else .32f))
+        }
         val effectsEnabled by viewModel.ambianceEffectsEnabled.collectAsStateWithLifecycle()
         if (effectsEnabled) {
             com.asmrhelper.ui.components.AmbianceOverlay(
@@ -163,11 +189,10 @@ fun PlayScreen(
             )
         }
 
-        val showUi = !state.hypnosisEnabled || state.hypnosisUiVisible
         AnimatedVisibility(
             visible = showUi,
-            enter = fadeIn(tween(300)),
-            exit = fadeOut(tween(600))
+            enter = fadeIn(tween(Style.motion(LowMotion, 300))),
+            exit = fadeOut(tween(Style.motion(LowMotion, 600)))
         ) {
             Box(
                 modifier = Modifier
@@ -179,31 +204,20 @@ fun PlayScreen(
                     }
             ) {
         // 背景图 + 暗色遮罩
-        state.backgroundImagePath?.let { path ->
-            Crossfade(targetState = path) { imagePath ->
-                Box(modifier = Modifier.fillMaxSize()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(imagePath)
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(if (blurBackgroundImage) Modifier.blur(40.dp) else Modifier),
-                        contentScale = ContentScale.Crop
-                    )
-                    if (!Soft) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)))
-                }
-            }
+        val custom = !base || state.backgroundImagePath != null || state.hypnosisEnabled
+        val photo = state.backgroundImagePath
+        val dark = when {
+            Illustrated && photo != null -> photoIsDark(photo)
+            state.hypnosisEnabled || state.backgroundImagePath != null -> true
+            else -> backdrop.colors.map { it.luminance() }.average() < (if (Illustrated) .18 else .32)
         }
-
-        // 右上角下拉菜单
-        val brightInk = Soft && (state.hypnosisEnabled || state.backgroundImagePath != null ||
-            (!base && backdrop.colors.map { it.luminance() }.average() < .32))
-        val ink = if (brightInk) DarkAppColors.copy(textHint = Color.White, textSecondary = Color.White)
-            else LocalAppColors.current
-        CompositionLocalProvider(LocalAppColors provides ink) {
+        val ink = when {
+            Illustrated && custom -> LocalAppColors.current.forBackdrop(dark)
+            Soft && custom && dark -> DarkAppColors.copy(textHint = Color.White, textSecondary = Color.White)
+            else -> LocalAppColors.current
+        }
+        val accent = if (Illustrated && custom) Style.playbackAccent(dark) else LocalAccentColor.current
+        CompositionLocalProvider(LocalAppColors provides ink, LocalAccentColor provides accent) {
         fun tool(id: Int) {
             when(id) {
                 0 -> showAmbientDialog = true
@@ -231,7 +245,7 @@ fun PlayScreen(
                 MenuItem("backdrop", Panel.BACKDROP.title()),
                 MenuItem("layout", Panel.LAYOUT.title())
             ) + order.filterNot { it.second }.map { MenuItem("tool_" + it.first, stringResource(asmrTools[it.first])) } +
-                if (Soft) listOf(MenuItem("settings", stringResource(R.string.settings_title))) else emptyList(),
+                if (Styled) listOf(MenuItem("settings", stringResource(R.string.settings_title))) else emptyList(),
             onItemClick = { item ->
                 when (item.id) {
                     "pure" -> studio.panel = Panel.PURE
@@ -250,29 +264,7 @@ fun PlayScreen(
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding()
         )
 
-        // 音频可视化（始终显示在播放界面的最上方）
-        val visualizerOn by viewModel.visualizerEnabled.collectAsStateWithLifecycle()
-        if (visualizerOn) {
-            val waveformBytes by viewModel.waveformBytes.collectAsStateWithLifecycle()
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    // 移除黑色背景条，让波形直接叠加在背景上，为粒子特效腾出空间
-                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent)
-                    ))
-            ) {
-                SoundCloudWaveform(
-                    waveformBytes = waveformBytes,
-                    isPlaying = state.playerState.isPlaying,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 4.dp)
-                )
-            }
-        }
+
 
         // 音量触发特效动画
         val triggerEnabled by viewModel.volumeTriggerEnabled.collectAsStateWithLifecycle()
@@ -289,16 +281,17 @@ fun PlayScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .then(if (Soft) Modifier.statusBarsPadding().navigationBarsPadding()
+                .then(if (Styled) Modifier.statusBarsPadding().navigationBarsPadding()
                     .padding(top = 64.dp, bottom = 94.dp).verticalScroll(rememberScrollState()) else Modifier)
-                .padding(horizontal = if (Soft) 20.dp else 32.dp),
+                .padding(horizontal = if (Styled) 20.dp else 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+
             // 音频标题
             AnimatedVisibility(
                 visible = state.displayTitle.isNotEmpty(),
-                enter = fadeIn(),
-                exit = fadeOut()
+                enter = fadeIn(tween(Style.motion(LowMotion, 180))),
+                exit = fadeOut(tween(Style.motion(LowMotion, 150)))
             ) {
                 MarqueeText(
                     text = state.displayTitle.ifEmpty { stringResource(R.string.play_not_playing) },
@@ -385,7 +378,7 @@ fun PlayScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (Soft) PearlIcon(Icons.Filled.SkipPrevious, stringResource(R.string.play_previous), { viewModel.previous() })
+                if (Styled) PearlIcon(Icons.Filled.SkipPrevious, stringResource(R.string.play_previous), { viewModel.previous() })
                 else IconButton(onClick = { viewModel.previous() }) {
                     Icon(
                         Icons.Filled.SkipPrevious,
@@ -404,7 +397,7 @@ fun PlayScreen(
 
                 Spacer(modifier = Modifier.width(24.dp))
 
-                if (Soft) PearlIcon(Icons.Filled.SkipNext, stringResource(R.string.play_next), { viewModel.next() })
+                if (Styled) PearlIcon(Icons.Filled.SkipNext, stringResource(R.string.play_next), { viewModel.next() })
                 else IconButton(onClick = { viewModel.next() }) {
                     Icon(
                         Icons.Filled.SkipNext,
@@ -481,7 +474,7 @@ fun PlayScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .then(if (Soft) Modifier.navigationBarsPadding() else Modifier)
+                .then(if (Styled) Modifier.navigationBarsPadding() else Modifier)
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 20.dp)
         ) {
@@ -496,7 +489,7 @@ fun PlayScreen(
             var dragFraction by remember { mutableFloatStateOf(progressFraction) }
 
             // 拖拽时显示目标时间点
-            if (isDragging && !Soft) {
+            if (isDragging && !Styled) {
                 val dragMs = (dragFraction * state.playerState.durationMs).toLong()
                 Text(
                     text = stringResource(R.string.play_drag_to, formatDuration(dragMs)),
@@ -536,7 +529,7 @@ fun PlayScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = formatDuration(if (Soft && isDragging) (dragFraction * state.playerState.durationMs).toLong() else state.playerState.progressMs),
+                    text = formatDuration(if (Styled && isDragging) (dragFraction * state.playerState.durationMs).toLong() else state.playerState.progressMs),
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary
                 )
@@ -1310,7 +1303,7 @@ fun PlayScreen(
 
 @Composable
 private fun QuickTimerChip(label: String, onClick: () -> Unit) {
-    if (Soft) {
+    if (Styled) {
         TextButton(onClick = onClick) { Text(label, color = LocalAccentColor.current) }
         return
     }
@@ -1341,160 +1334,6 @@ private fun TimerOption(
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@Composable
-private fun SoundCloudWaveform(
-    waveformBytes: ByteArray?,
-    isPlaying: Boolean,
-    modifier: Modifier = Modifier
-) {
-    // Smooth interpolation state — lerp toward latest waveform data
-    val currentData = remember { mutableStateOf(FloatArray(0)) }
-    val targetData = remember { mutableStateOf(FloatArray(0)) }
-    val simulated = remember { mutableStateOf(FloatArray(0)) }
-    var animTime by remember { mutableFloatStateOf(0f) }
-    val hasRealData = remember { mutableStateOf(false) }
-
-    // Convert raw ByteArray to normalized floats when new data arrives
-    // Use content hash code as key since ByteArray.equals() is reference equality,
-    // which would cause LaunchedEffect to restart on every identical-content update.
-    val waveformKey = waveformBytes?.contentHashCode()
-    LaunchedEffect(waveformKey) {
-        val wb = waveformBytes
-        if (wb != null && wb.isNotEmpty()) {
-            val floats = FloatArray(wb.size)
-            for (i in floats.indices) {
-                floats[i] = ((wb[i].toInt() and 0xFF) - 128) / 128f
-            }
-            targetData.value = floats
-            hasRealData.value = true
-        }
-    }
-
-    // Smooth animation: lerp current → target each frame
-    LaunchedEffect(Unit) {
-        while (true) {
-            val cur = currentData.value
-            val tgt = targetData.value
-            if (cur.size != tgt.size && tgt.isNotEmpty()) {
-                currentData.value = tgt.copyOf()
-            } else if (cur.isNotEmpty() && tgt.isNotEmpty()) {
-                val smoothed = FloatArray(cur.size)
-                for (i in smoothed.indices) {
-                    if (i < tgt.size) {
-                        smoothed[i] = cur[i] + (tgt[i] - cur[i]) * 0.35f
-                    }
-                }
-                currentData.value = smoothed
-            }
-            delay(16L) // ~60fps
-        }
-    }
-
-    // Simulated waveform: animated sine-like pattern for devices without Visualizer API
-    LaunchedEffect(Unit) {
-        while (true) {
-            if (isPlaying && !hasRealData.value) {
-                animTime += 0.05f
-                val sim = FloatArray(64)
-                for (i in sim.indices) {
-                    val t = i.toFloat() / sim.size * kotlin.math.PI.toFloat() * 2f
-                    sim[i] = (kotlin.math.sin(t * 3f + animTime) * 0.55f
-                        + kotlin.math.sin(t * 7f + animTime * 1.7f) * 0.25f
-                        + kotlin.math.sin(t * 13f + animTime * 2.3f) * 0.15f
-                        + kotlin.math.sin(t * 19f + animTime * 3.1f) * 0.05f)
-                }
-                simulated.value = sim
-                currentData.value = sim
-            } else if (!isPlaying) {
-                animTime = 0f
-                if (!hasRealData.value) currentData.value = FloatArray(0)
-            }
-            delay(33L) // ~30fps for smooth animation
-        }
-    }
-
-    val data = currentData.value
-
-    Canvas(modifier = modifier) {
-        val centerY = size.height / 2f
-        val maxAmp = size.height / 2f - 2.dp.toPx()
-
-        if (data.isEmpty()) {
-            // Draw only center line when no data
-            drawLine(
-                color = Color(0xFFBB86FC).copy(alpha = 0.15f),
-                start = Offset(0f, centerY),
-                end = Offset(size.width, centerY),
-                strokeWidth = 1.dp.toPx()
-            )
-            return@Canvas
-        }
-
-        // Draw center line
-        drawLine(
-            color = Color(0xFFBB86FC).copy(alpha = 0.18f),
-            start = Offset(0f, centerY),
-            end = Offset(size.width, centerY),
-            strokeWidth = 1.dp.toPx()
-        )
-
-        // Build path: wave oscillates around centerY
-        val path = Path()
-        val step = size.width / data.size.coerceAtLeast(1)
-
-        path.moveTo(0f, centerY)
-        for (i in data.indices) {
-            val x = i * step
-            // Apply exponential scaling so quiet parts sit near center
-            val normalized = data[i].coerceIn(-1f, 1f)
-            val scaled = kotlin.math.sign(normalized) *
-                kotlin.math.abs(normalized).pow(0.7f)
-            val y = centerY + scaled * maxAmp
-            path.lineTo(x, y)
-        }
-        // Complete the symmetric shape (mirror below center line)
-        for (i in data.indices.reversed()) {
-            val x = i * step
-            val normalized = data[i].coerceIn(-1f, 1f)
-            val scaled = kotlin.math.sign(normalized) *
-                kotlin.math.abs(normalized).pow(0.7f)
-            val y = centerY - scaled * maxAmp  // mirror
-            path.lineTo(x, y)
-        }
-        path.close()
-
-        // Fill the waveform with gradient
-        drawPath(
-            path = path,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFFBB86FC).copy(alpha = 0.6f),
-                    Color(0xFFBB86FC).copy(alpha = 0.15f)
-                ),
-                startY = 0f,
-                endY = size.height
-            )
-        )
-
-        // Draw the top edge line (bright)
-        val edgePath = Path()
-        edgePath.moveTo(0f, centerY)
-        for (i in data.indices) {
-            val x = i * step
-            val normalized = data[i].coerceIn(-1f, 1f)
-            val scaled = kotlin.math.sign(normalized) *
-                kotlin.math.abs(normalized).pow(0.7f)
-            val y = centerY + scaled * maxAmp
-            edgePath.lineTo(x, y)
-        }
-        drawPath(
-            path = edgePath,
-            color = Color(0xFFBB86FC).copy(alpha = 0.9f),
-            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
 }

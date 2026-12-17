@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.library
 
+import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppCard as Card
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -42,7 +43,7 @@ fun AudioFilePickerDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
-            modifier = Modifier
+            modifier = Modifier.themeEntrance()
                 .fillMaxWidth()
                 .padding(16.dp),
             shape = RoundedCornerShape(16.dp),

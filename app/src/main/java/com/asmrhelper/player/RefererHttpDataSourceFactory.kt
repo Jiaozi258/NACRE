@@ -14,6 +14,7 @@ import androidx.media3.datasource.HttpDataSource
  *
  * @param baseFactory 已配置好 User-Agent 等全局默认头的底层工厂。
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class RefererHttpDataSourceFactory(
     private val baseFactory: DefaultHttpDataSource.Factory
 ) : HttpDataSource.Factory by baseFactory {

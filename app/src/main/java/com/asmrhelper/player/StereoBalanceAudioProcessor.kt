@@ -13,6 +13,7 @@ import javax.inject.Singleton
  * AudioSink 处理链，替换原先用 Virtualizer 强度「近似」左右平衡的伪实现。
  */
 @Singleton
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class StereoBalanceAudioProcessor @Inject constructor() : BaseAudioProcessor() {
 
     @Volatile private var target = 0f

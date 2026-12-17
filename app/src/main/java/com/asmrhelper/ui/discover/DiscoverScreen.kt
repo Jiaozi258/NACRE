@@ -1,5 +1,14 @@
 package com.asmrhelper.ui.discover
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.material3.MaterialTheme
 import com.asmrhelper.ui.components.PearlIcon
 import androidx.compose.ui.graphics.Brush
@@ -95,6 +104,7 @@ import com.asmrhelper.ui.theme.TextSecondary
 fun DiscoverScreen(
     modifier: Modifier = Modifier,
     onPlayRequested: () -> Unit = {},
+    pageActive: Boolean = true,
     searchRequest: Pair<Long, String>? = null,
     onSearchConsumed: () -> Unit = {},
     viewModel: DiscoverViewModel = hiltViewModel()
@@ -127,8 +137,8 @@ fun DiscoverScreen(
     val dailyPodcasts by viewModel.dailyPodcasts.collectAsStateWithLifecycle()
     val expandedPlaylistId by viewModel.expandedPlaylistId.collectAsStateWithLifecycle()
     val expandedPlaylistSongs by viewModel.expandedPlaylistSongs.collectAsStateWithLifecycle()
-    val expandedChartId by viewModel.expandedChartId.collectAsStateWithLifecycle()
-    val expandedChartSongs by viewModel.expandedChartSongs.collectAsStateWithLifecycle()
+    val detailLoading by viewModel.detailLoading.collectAsStateWithLifecycle()
+
     val messageRes by viewModel.messageRes.collectAsStateWithLifecycle()
     val fetchingSongId by viewModel.fetchingSongId.collectAsStateWithLifecycle()
     val hiddenModules by viewModel.hiddenModules.collectAsStateWithLifecycle()
@@ -137,7 +147,10 @@ fun DiscoverScreen(
     val context = LocalContext.current
     val isVideo = isVideoSource(activeSourceId)
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var lastSource by rememberSaveable { mutableStateOf(activeSourceId) }
+    val tabState = rememberSaveableStateHolder()
+    androidx.activity.compose.BackHandler(pageActive && playlistDetail != null) { viewModel.closePlaylist() }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showPlatformDialog by remember { mutableStateOf(false) }
 
@@ -150,6 +163,8 @@ fun DiscoverScreen(
 
     // 切换平台（音源↔视频源）后回到首个标签，避免停留在已不存在的标签
     LaunchedEffect(activeSourceId) {
+        if (lastSource == activeSourceId) return@LaunchedEffect
+        lastSource = activeSourceId
         selectedTab = 0
         viewModel.setSearchTab(0)
     }
@@ -159,6 +174,7 @@ fun DiscoverScreen(
         searchRequest?.let { (_, query) ->
             if (query.isNotBlank()) {
                 selectedTab = 0
+                viewModel.closePlaylist()
                 viewModel.onQueryChange(query)
                 onSearchConsumed()
             }
@@ -182,26 +198,27 @@ fun DiscoverScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .pageBackground()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            if (Soft) Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.ui_discover), Modifier.weight(1f), color = TextPrimary,
-                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                PearlIcon(Icons.Filled.Tune, stringResource(R.string.discover_settings_title), { showSettingsDialog = true })
+            if (playlistDetail == null) {
+                if (Styled) Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.ui_discover), Modifier.weight(1f), color = TextPrimary,
+                        style = MaterialTheme.typography.headlineMedium, fontWeight = themeWeight(FontWeight.Bold))
+                    PearlIcon(Icons.Filled.Tune, stringResource(R.string.discover_settings_title), { showSettingsDialog = true })
+                }
+                SearchBar(
+                    query = query,
+                    onQueryChange = viewModel::onQueryChange,
+                    searching = searching,
+                    onOpenSettings = { showSettingsDialog = true }
+                )
             }
-            SearchBar(
-                query = query,
-                onQueryChange = viewModel::onQueryChange,
-                searching = searching,
-                onOpenSettings = { showSettingsDialog = true }
-            )
-
             val openedArtist = artistDetail
             val openedPlaylist = playlistDetail
             val openedAlbum = albumDetail
@@ -216,6 +233,8 @@ fun DiscoverScreen(
                 openedPlaylist != null -> PlaylistDetail(
                     playlist = openedPlaylist,
                     songs = playlistDetailSongs,
+                    loading = detailLoading,
+                    onRetry = viewModel::retryDetail,
                     onBack = viewModel::closePlaylist,
                     onPlay = playSongs
                 )
@@ -288,30 +307,13 @@ fun DiscoverScreen(
                         when (selectedTab) {
                             0 -> RecommendTab(recommendations, hiddenModules, loading, loadFailed, viewModel::refresh, playSongs)
                             1 -> DailyTab(dailyRecommend, radio, hiddenModules, loading, loadFailed, viewModel::refresh, playSongs, playRadio)
-                            2 -> ChartsTab(
-                                charts = charts,
-                                expandedChartId = expandedChartId,
-                                expandedChartSongs = expandedChartSongs,
-                                hiddenModules = hiddenModules,
-                                loading = loading,
-                                loadFailed = loadFailed,
-                                onRetry = viewModel::refresh,
-                                onPlay = playSongs,
-                                onToggleChart = viewModel::toggleChart
-                            )
-                            3 -> PlaylistsTab(
-                                userPlaylists = userPlaylists,
-                                recent = recent,
-                                expandedPlaylistId = expandedPlaylistId,
-                                expandedPlaylistSongs = expandedPlaylistSongs,
-                                hiddenModules = hiddenModules,
-                                loading = loading,
-                                loadFailed = loadFailed,
-                                onRetry = viewModel::refresh,
-                                onPlay = playSongs,
-                                onPlayRecent = playRecentEntries,
-                                onTogglePlaylist = viewModel::toggleUserPlaylist
-                            )
+                            2 -> tabState.SaveableStateProvider("charts:$activeSourceId") {
+                                ChartsTab(charts, hiddenModules, loading, loadFailed, viewModel::refresh, viewModel::openChart)
+                            }
+                            3 -> tabState.SaveableStateProvider("library:$activeSourceId") {
+                                PlaylistsTab(userPlaylists, recent, hiddenModules, loading, loadFailed,
+                                    viewModel::refresh, playRecentEntries, viewModel::openPlaylist, activeSourceId)
+                            }
                             else -> ExploreTab(
                                 roam = radio,
                                 dailyPodcasts = dailyPodcasts,
@@ -332,7 +334,7 @@ fun DiscoverScreen(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 24.dp)
+                    .padding(bottom = discoveryBottom())
                     .clip(RoundedCornerShape(20.dp))
                     .background(DarkSurface)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -439,7 +441,7 @@ private fun SearchBar(
                 unfocusedTextColor = TextPrimary
             )
         )
-        if (!Soft) IconButton(onClick = onOpenSettings) {
+        if (!Styled) IconButton(onClick = onOpenSettings) {
             Icon(Icons.Filled.Settings, stringResource(R.string.discover_settings_title), tint = TextSecondary)
         }
     }
@@ -465,11 +467,11 @@ private fun DiscoverTabRow(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected && !Soft) accent.copy(alpha = 0.18f) else Color.Transparent)
+                    .background(if (selected && !Styled) accent.copy(alpha = 0.18f) else Color.Transparent)
                     .appleClickable { onSelect(i) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
-                if (Soft && selected) Box(Modifier.align(Alignment.BottomCenter).width(24.dp).height(3.dp)
+                if (Styled && selected) Box(Modifier.align(Alignment.BottomCenter).width(24.dp).height(3.dp)
                     .background(accent, RoundedCornerShape(2.dp)))
                 Text(
                     stringResource(labelRes),
@@ -549,7 +551,7 @@ private fun SearchTabRow(selectedIndex: Int, labels: List<Int>, onSelect: (Int) 
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected && !Soft) accent.copy(alpha = 0.18f) else Color.Transparent)
+                    .background(if (selected && !Styled) accent.copy(alpha = 0.18f) else Color.Transparent)
                     .appleClickable { onSelect(i) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
@@ -572,7 +574,7 @@ private fun SearchSongList(songs: List<RemoteSong>, onPlay: (List<RemoteSong>, I
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         itemsIndexed(songs, key = { _, it -> "${it.sourceId}:${it.id}" }) { index, song ->
             SongRow(song = song, onPlay = { onPlay(songs, index) })
@@ -588,7 +590,7 @@ private fun SearchArtistList(artists: List<RemoteArtist>, onOpenArtist: (RemoteA
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         itemsIndexed(artists, key = { _, it -> "artist:${it.id}" }) { _, artist ->
             ArtistRow(artist = artist, onClick = { onOpenArtist(artist) })
@@ -604,7 +606,7 @@ private fun SearchPlaylistList(playlists: List<RemotePlaylist>, onOpenPlaylist: 
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         itemsIndexed(playlists, key = { _, it -> "spl:${it.id}" }) { _, playlist ->
             SearchPlaylistRow(name = playlist.name, coverUrl = playlist.coverUrl, onClick = { onOpenPlaylist(playlist) })
@@ -620,7 +622,7 @@ private fun SearchAlbumList(albums: List<RemoteAlbum>, onOpenAlbum: (RemoteAlbum
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         itemsIndexed(albums, key = { _, it -> "album:${it.id}" }) { _, album ->
             AlbumRow(album = album, onClick = { onOpenAlbum(album) })
@@ -636,7 +638,7 @@ private fun SearchPodcastList(podcasts: List<RemotePlaylist>, onOpenPodcast: (Re
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         itemsIndexed(podcasts, key = { _, it -> "podcast:${it.id}" }) { _, podcast ->
             SearchPlaylistRow(name = podcast.name, coverUrl = podcast.coverUrl, onClick = { onOpenPodcast(podcast) })
@@ -751,38 +753,38 @@ private fun RecommendTab(
     if (isVideoSource(recommendations.first().sourceId)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
         ) {
             item { VideoShelf(recommendations, onPlay) }
         }
         return
     }
-    val featured = Soft
+    val featured = Styled
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         if (featured) item(key = "spotlight") {
             val song = recommendations.first()
             Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)
-                .reliefSurface().clip(RoundedCornerShape(24.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFFF0EDFF), Color(0xFFB4BAF6))))
+                .panel().clip(themeShape())
+                .background(Brush.linearGradient(if (Illustrated) listOf(DarkSurface,DarkSurfaceVariant) else listOf(Color(0xFFF0EDFF), Color(0xFFB4BAF6))))
                 .appleClickable { onPlay(recommendations, 0) }) {
                 if (!song.coverUrl.isNullOrBlank()) AsyncImage(model = song.coverUrl, contentDescription = null,
                     contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 Row(Modifier.fillMaxWidth().heightIn(min = 144.dp).background(Brush.horizontalGradient(
-                    listOf(Color(0xFFF1EFFF), Color(0xDDE6E4FF), Color(0x11534CBA)))).padding(20.dp),
+                    if (Illustrated) listOf(DarkSurface, DarkSurface.copy(.92f), DarkSurface.copy(.1f)) else listOf(Color(0xFFF1EFFF), Color(0xDDE6E4FF), Color(0x11534CBA)))).padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.discover_recommendations), color = Color(0xFF594BBF),
+                        Text(stringResource(R.string.discover_recommendations), color = if (Illustrated) LocalAccentColor.current else Color(0xFF594BBF),
                             style = MaterialTheme.typography.labelMedium)
                         Text(song.title, Modifier.padding(vertical = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            color = Color(0xFF2D314C), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text(song.artist, color = Color(0xFF505574), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            color = if (Illustrated) TextPrimary else Color(0xFF2D314C), fontSize = 20.sp, fontWeight = themeWeight(FontWeight.Bold))
+                        Text(song.artist, color = if (Illustrated) TextSecondary else Color(0xFF505574), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(18.dp))
                     Icon(Icons.Filled.PlayArrow, stringResource(R.string.play_play),
-                        Modifier.size(50.dp).background(Pearl, CircleShape).padding(10.dp), tint = Iris)
+                        Modifier.size(50.dp).background(if (Illustrated) DarkSurface else Pearl, themeShape(26.dp)).padding(10.dp), tint = if (Illustrated) LocalAccentColor.current else Iris)
                 }
             }
         }
@@ -814,7 +816,7 @@ private fun DailyTab(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         // 电台：长椭圆按钮，点进去自动进入电台播放（不再在下方展开歌曲）
         if (radioList.isNotEmpty()) {
@@ -847,103 +849,71 @@ private fun RadioPlayButton(onClick: () -> Unit) {
     ) {
         Icon(Icons.Filled.PlayArrow, stringResource(R.string.discover_radio), tint = accent, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
-        Text(stringResource(R.string.discover_radio), color = accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.discover_radio), color = accent, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.SemiBold))
     }
 }
 
-/** 排行榜标签：榜单可点开/收起。 */
 @Composable
 private fun ChartsTab(
-    charts: List<RemoteChart>,
-    expandedChartId: String?,
-    expandedChartSongs: List<RemoteSong>,
-    hiddenModules: Set<String>,
-    loading: Boolean,
-    loadFailed: Boolean,
-    onRetry: () -> Unit,
-    onPlay: (List<RemoteSong>, Int) -> Unit,
-    onToggleChart: (RemoteChart) -> Unit
+    charts: List<RemoteChart>, hiddenModules: Set<String>, loading: Boolean,
+    loadFailed: Boolean, onRetry: () -> Unit, onOpen: (RemoteChart) -> Unit
 ) {
-    if (DiscoverModule.CHARTS in hiddenModules) {
-        EmptyTab()
-        return
-    }
-    if (charts.isEmpty()) {
-        ModuleEmptyState(loading, loadFailed, onRetry)
-        return
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+    if (DiscoverModule.CHARTS in hiddenModules) return EmptyTab()
+    if (charts.isEmpty()) return ModuleEmptyState(loading, loadFailed, onRetry)
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = Modifier.widthIn(max = 530.dp).fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, top = 12.dp, end = 18.dp, bottom = discoveryBottom()),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        charts.forEach { chart ->
-            val expanded = expandedChartId == chart.id
-            item(key = "chart_header:${chart.id}") {
-                ChartHeader(
-                    name = chart.name,
-                    expanded = expanded,
-                    onClick = { onToggleChart(chart) }
-                )
-            }
-            if (expanded) {
-                itemsIndexed(expandedChartSongs, key = { _, it -> "chart:${chart.id}:${it.id}" }) { index, song ->
-                    SongRow(song = song, onPlay = { onPlay(expandedChartSongs, index) })
-                }
-            }
+        itemsIndexed(charts, key = { index, chart -> "$index:${chart.id}" }) { _, chart ->
+            CollectionTile(chart.name, chart.coverUrl, Modifier.fillMaxWidth()) { onOpen(chart) }
         }
     }
 }
 
-/** 歌单标签：我的歌单（可折叠）+ 最近播放。 */
 @Composable
 private fun PlaylistsTab(
-    userPlaylists: List<RemotePlaylist>,
-    recent: List<PlayHistoryEntity>,
-    expandedPlaylistId: String?,
-    expandedPlaylistSongs: List<RemoteSong>,
-    hiddenModules: Set<String>,
-    loading: Boolean,
-    loadFailed: Boolean,
-    onRetry: () -> Unit,
-    onPlay: (List<RemoteSong>, Int) -> Unit,
+    userPlaylists: List<RemotePlaylist>, recent: List<PlayHistoryEntity>, hiddenModules: Set<String>,
+    loading: Boolean, loadFailed: Boolean, onRetry: () -> Unit,
     onPlayRecent: (List<PlayHistoryEntity>, Int) -> Unit,
-    onTogglePlaylist: (RemotePlaylist) -> Unit
+    onOpen: (RemotePlaylist) -> Unit, source: String
 ) {
     val playlists = if (DiscoverModule.PLAYLISTS in hiddenModules) emptyList() else userPlaylists
-    val recentList = if (DiscoverModule.RECENT in hiddenModules) emptyList() else recent
+    val history = if (DiscoverModule.RECENT in hiddenModules) emptyList() else recent
+    if (playlists.isEmpty() && history.isEmpty()) {
+        if (DiscoverModule.PLAYLISTS in hiddenModules && DiscoverModule.RECENT in hiddenModules) EmptyTab()
+        else ModuleEmptyState(loading, loadFailed, onRetry)
+        return
+    }
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    val visible = when {
+        playlists.isEmpty() -> 2
+        history.isEmpty() && mode == 2 -> 0
+        else -> mode
+    }
+    val views = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
-        if (playlists.isEmpty() && recentList.isEmpty()) {
-            // 两个子模块都被用户隐藏 → 空态；否则是加载失败/未登录/暂无数据
-            if (DiscoverModule.PLAYLISTS in hiddenModules && DiscoverModule.RECENT in hiddenModules) EmptyTab()
-            else ModuleEmptyState(loading, loadFailed, onRetry)
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
-            ) {
-                if (playlists.isNotEmpty()) {
-                    item { SectionHeader(stringResource(R.string.discover_user_playlists)) }
-                    playlists.forEach { playlist ->
-                        val expanded = expandedPlaylistId == playlist.id
-                        item(key = "pl_header:${playlist.id}") {
-                            PlaylistRow(
-                                name = playlist.name,
-                                coverUrl = playlist.coverUrl,
-                                expanded = expanded,
-                                onClick = { onTogglePlaylist(playlist) }
-                            )
-                        }
-                        if (expanded) {
-                            itemsIndexed(expandedPlaylistSongs, key = { _, it -> "pl:${playlist.id}:${it.id}" }) { index, song ->
-                                SongRow(song = song, onPlay = { onPlay(expandedPlaylistSongs, index) })
-                            }
-                        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf(R.string.library_map, R.string.library_list, R.string.discover_recent).forEachIndexed { index, label ->
+                if ((index == 2 && history.isNotEmpty()) || (index != 2 && playlists.isNotEmpty())) {
+                    TextButton(onClick = { mode = index }) {
+                        Text(stringResource(label), color = if (visible == index) LocalAccentColor.current else TextSecondary,
+                            fontWeight = if (visible == index) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
-                if (recentList.isNotEmpty()) {
-                    item { SectionHeader(stringResource(R.string.discover_recent)) }
-                    itemsIndexed(recentList, key = { _, it -> "recent:${it.id}" }) { index, entry ->
-                        RecentRow(entry = entry, onPlay = { onPlayRecent(recentList, index) })
+            }
+            Spacer(Modifier.weight(1f))
+            if (visible != 2) Text(playlists.size.toString(), color = TextSecondary, fontSize = 13.sp)
+        }
+        views.SaveableStateProvider(visible) {
+            when (visible) {
+                0 -> PlaylistMap(playlists, source, discoveryBottom(), onOpen)
+                1 -> SearchPlaylistList(playlists, onOpen)
+                else -> LazyColumn(contentPadding = PaddingValues(bottom = discoveryBottom())) {
+                    itemsIndexed(history, key = { _, it -> "recent:${it.id}" }) { i, entry ->
+                        RecentRow(entry) { onPlayRecent(history, i) }
                     }
                 }
             }
@@ -970,7 +940,7 @@ private fun ExploreTab(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         if (roamList.isNotEmpty()) {
             item { SectionHeader(stringResource(R.string.discover_explore_roam)) }
@@ -1010,7 +980,7 @@ private fun PodcastDetail(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
             ) {
                 itemsIndexed(songs, key = { _, it -> "${it.sourceId}:${it.id}" }) { index, song ->
                     SongRow(song = song, onPlay = { onPlay(songs, index) })
@@ -1035,7 +1005,7 @@ private fun VideoHotTab(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         item(key = "video_hot_header") {
             Row(
@@ -1048,7 +1018,7 @@ private fun VideoHotTab(
                     stringResource(R.string.discover_tab_hot),
                     color = TextPrimary,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = themeWeight(FontWeight.SemiBold),
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onRefresh) {
@@ -1080,7 +1050,7 @@ private fun VideoFavoritesTab(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         userPlaylists.forEach { playlist ->
             val expanded = expandedPlaylistId == playlist.id
@@ -1116,7 +1086,7 @@ private fun VideoFeedTab(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         itemsIndexed(feed, key = { _, it -> "feed:${it.sourceId}:${it.id}" }) { index, song ->
             SongRow(song = song, onPlay = { onPlay(feed, index) })
@@ -1215,7 +1185,7 @@ private fun ArtistDetail(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
             ) {
                 itemsIndexed(songs, key = { _, it -> "${it.sourceId}:${it.id}" }) { index, song ->
                     SongRow(song = song, onPlay = { onPlay(songs, index) })
@@ -1227,23 +1197,51 @@ private fun ArtistDetail(
 
 @Composable
 private fun PlaylistDetail(
-    playlist: RemotePlaylist,
-    songs: List<RemoteSong>,
-    onBack: () -> Unit,
-    onPlay: (List<RemoteSong>, Int) -> Unit
+    playlist: RemotePlaylist, songs: List<RemoteSong>, loading: Boolean,
+    onRetry: () -> Unit, onBack: () -> Unit, onPlay: (List<RemoteSong>, Int) -> Unit
 ) {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val quiet = LowMotion
+    val compactTitle by remember(state) { androidx.compose.runtime.derivedStateOf { state.firstVisibleItemIndex > 0 } }
     Column(Modifier.fillMaxSize()) {
-        DetailHeader(title = playlist.name, coverUrl = playlist.coverUrl, onBack = onBack)
-        if (songs.isEmpty()) {
-            CenteredLoading()
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
-            ) {
-                itemsIndexed(songs, key = { _, it -> "${it.sourceId}:${it.id}" }) { index, song ->
-                    SongRow(song = song, onPlay = { onPlay(songs, index) })
+        Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onBack) {
+                Icon(Icons.Filled.ArrowBack, stringResource(R.string.common_back), tint = TextPrimary)
+            }
+            Text(if (compactTitle) playlist.name else "", Modifier.weight(1f), color = TextPrimary, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, fontWeight = themeWeight(FontWeight.Bold), fontSize = 18.sp)
+            if (songs.isNotEmpty()) TextButton({ onPlay(songs, 0) }) {
+                Text(stringResource(R.string.playlist_play_all), color = LocalAccentColor.current)
+            }
+        }
+        LazyColumn(state = state, modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = discoveryBottom())) {
+            item(key = "hero") {
+                Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(176.dp).graphicsLayer {
+                        if (!quiet && state.firstVisibleItemIndex == 0) {
+                            val progress = (state.firstVisibleItemScrollOffset / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            alpha = 1f - progress
+                            scaleX = 1f - progress * .18f
+                            scaleY = scaleX
+                        }
+                    }.clip(themeShape(20.dp))) {
+                        CollectionCover(playlist.coverUrl)
+                    }
+                    Text(playlist.name, Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp),
+                        fontWeight = themeWeight(FontWeight.Bold), color = TextPrimary, fontSize = 20.sp)
                 }
+            }
+            if (songs.isEmpty()) item {
+                Box(Modifier.fillMaxWidth().height(132.dp), contentAlignment = Alignment.Center) {
+                    if (loading) CenteredLoading() else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(stringResource(R.string.library_no_tracks), color = TextSecondary)
+                        TextButton(onRetry) { Text(stringResource(R.string.discover_retry), color = LocalAccentColor.current) }
+                    }
+                }
+            }
+            itemsIndexed(songs, key = { i, song -> "$i:${song.id}" }) { i, song ->
+                SongRow(song = song, onPlay = { onPlay(songs, i) })
             }
         }
     }
@@ -1271,7 +1269,7 @@ private fun AlbumDetail(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
             ) {
                 itemsIndexed(songs, key = { _, it -> "${it.sourceId}:${it.id}" }) { index, song ->
                     SongRow(song = song, onPlay = { onPlay(songs, index) })
@@ -1308,7 +1306,7 @@ private fun DetailHeader(title: String, coverUrl: String?, onBack: () -> Unit) {
             title,
             color = TextPrimary,
             fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = themeWeight(FontWeight.Bold),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
         )
     }
@@ -1371,7 +1369,7 @@ private fun DiscoverSettingsDialog(
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f)
                     )
-                    if (Soft && platform != null) Text(stringResource(platform), color = LocalAccentColor.current, fontSize = 13.sp)
+                    if (Styled && platform != null) Text(stringResource(platform), color = LocalAccentColor.current, fontSize = 13.sp)
                     Icon(Icons.Filled.ChevronRight, null, tint = TextHint, modifier = Modifier.size(18.dp))
                 }
                 modules.forEach { (key, labelRes) ->
@@ -1382,7 +1380,7 @@ private fun DiscoverSettingsDialog(
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (Soft) {
+                        if (Styled) {
                             val symbols = listOf(Icons.Filled.AutoAwesome, Icons.Filled.Today, Icons.Filled.Leaderboard,
                                 Icons.Filled.QueueMusic, Icons.Filled.Explore, Icons.Filled.History)
                             Icon(symbols.getOrElse(modules.indexOf(key to labelRes)) { Icons.Filled.MusicNote }, null,
@@ -1416,7 +1414,7 @@ private fun SectionHeader(title: String) {
         title,
         color = TextPrimary,
         fontSize = 16.sp,
-        fontWeight = FontWeight.Bold,
+        fontWeight = themeWeight(FontWeight.Bold),
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
     )
 }
@@ -1450,44 +1448,6 @@ private fun ModuleEmptyState(loading: Boolean, loadFailed: Boolean, onRetry: () 
                 else -> Text(stringResource(R.string.discover_empty_tab), color = TextHint, fontSize = 14.sp)
             }
         }
-    }
-}
-
-@Composable
-private fun ChartHeader(name: String, expanded: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .appleClickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (expanded) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(14.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(LocalAccentColor.current)
-            )
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            name,
-            color = if (expanded) TextPrimary else TextSecondary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f)
-        )
-        val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "chartChevron")
-        Icon(
-            Icons.Filled.ExpandMore,
-            contentDescription = null,
-            tint = if (expanded) LocalAccentColor.current else TextHint,
-            modifier = Modifier
-                .size(18.dp)
-                .rotate(rotation)
-        )
     }
 }
 
@@ -1809,3 +1769,9 @@ private fun formatPublishTime(ms: Long): String {
         c.get(java.util.Calendar.DAY_OF_MONTH)
     )
 }
+
+internal val LocalFloatingPlayer = androidx.compose.runtime.compositionLocalOf { false }
+
+@Composable
+private fun discoveryBottom() = (if (LocalFloatingPlayer.current) 96.dp else 24.dp) +
+    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

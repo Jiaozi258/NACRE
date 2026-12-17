@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.settings
 
+import androidx.compose.foundation.layout.heightIn
 import com.asmrhelper.ui.studio.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.contentDescription
@@ -198,6 +199,7 @@ private fun SettingsHub(
     onBack: () -> Unit
 ) {
     Scaffold(
+        modifier = Modifier.pageBackground(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_title)) },
@@ -207,12 +209,13 @@ private fun SettingsHub(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = DarkBackground,
+                    containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    scrolledContainerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
                     titleContentColor = TextPrimary
                 )
             )
         },
-        containerColor = DarkBackground
+        containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
     ) { padding ->
         Column(
             modifier = Modifier
@@ -221,7 +224,7 @@ private fun SettingsHub(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp)
         ) {
-            if (Soft) {
+            if (Styled) {
                 val groups = listOf(
                     R.string.ui_person to listOf(SettingsCategory.PERSONAL, SettingsCategory.APPEARANCE, SettingsCategory.ACCOUNTS),
                     R.string.ui_sound to listOf(SettingsCategory.PLAYBACK,
@@ -231,7 +234,7 @@ private fun SettingsHub(
                 groups.forEach { (title, cats) ->
                     Text(stringResource(title), Modifier.padding(start = 24.dp, top = 18.dp, bottom = 12.dp),
                         color = TextSecondary, style = MaterialTheme.typography.labelLarge)
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).reliefSurface().padding(8.dp)) {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).panel().padding(8.dp)) {
                         cats.forEach { cat ->
                             if (cat == SettingsCategory.ABOUT) {
                                 SettingsEntryRow(Icons.Filled.MusicNote, R.string.music_source_settings_title, R.string.music_source_settings_sub, onNavigateToMusicSources)
@@ -264,6 +267,7 @@ private fun SubScreenScaffold(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Scaffold(
+        modifier = Modifier.pageBackground(),
         topBar = {
             TopAppBar(
                 title = { Text(title) },
@@ -273,12 +277,13 @@ private fun SubScreenScaffold(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = DarkBackground,
+                    containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    scrolledContainerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
                     titleContentColor = TextPrimary
                 )
             )
         },
-        containerColor = DarkBackground
+        containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
     ) { padding ->
         Column(
             modifier = Modifier
@@ -322,6 +327,7 @@ private fun PersonalPreferenceScreen(
     }
 
     SubScreenScaffold(title = stringResource(R.string.category_personal), onBack = onBack) {
+        MusicInteractionSettings()
         SectionHeader(icon = Icons.Filled.Lock, title = stringResource(R.string.settings_privacy_section))
 
         Card(
@@ -340,7 +346,7 @@ private fun PersonalPreferenceScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_privacy_mode), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_privacy_mode), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(
                         stringResource(R.string.settings_privacy_mode_desc),
                         color = TextHint,
@@ -381,7 +387,7 @@ private fun PersonalPreferenceScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_notif_control), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_notif_control), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(
                         stringResource(R.string.settings_notif_control_desc),
                         color = TextHint,
@@ -438,7 +444,7 @@ private fun PersonalPreferenceScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_background_keep_alive), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_background_keep_alive), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(
                         if (isWhitelisted) stringResource(R.string.settings_battery_whitelisted)
                         else stringResource(R.string.settings_battery_not_whitelisted),
@@ -460,7 +466,7 @@ private fun PersonalPreferenceScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_lock_screen), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_lock_screen), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(
                         stringResource(R.string.settings_lock_screen_desc),
                         color = TextHint,
@@ -552,7 +558,7 @@ private fun PersonalPreferenceScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_auto_play), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_auto_play), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(stringResource(R.string.settings_auto_play_desc), color = TextHint, fontSize = 12.sp)
                 }
                 Switch(
@@ -576,7 +582,7 @@ private fun PersonalPreferenceScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_kill_on_task_removed), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_kill_on_task_removed), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(stringResource(R.string.settings_kill_on_task_removed_desc), color = TextHint, fontSize = 12.sp)
                 }
                 Switch(
@@ -605,7 +611,7 @@ private fun PersonalPreferenceScreen(
             // 显示大小缩放
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 var scaleValue by remember { mutableStateOf(displayScale) }
-                Text(stringResource(R.string.settings_display_scale), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.settings_display_scale), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                 Text(
                     stringResource(R.string.settings_display_scale_desc, (scaleValue * 100).toInt()),
                     color = TextHint,
@@ -636,7 +642,7 @@ private fun PersonalPreferenceScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_hide_status_bar), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_hide_status_bar), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(stringResource(R.string.settings_hide_status_bar_desc), color = TextHint, fontSize = 12.sp)
                 }
                 Switch(
@@ -714,7 +720,7 @@ private fun AccountCard(
                     stringResource(config.displayNameRes),
                     color = TextPrimary,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = themeWeight(FontWeight.Bold)
                 )
                 Text(
                     if (isLoggedIn) stringResource(R.string.profile_logged_in) else stringResource(R.string.profile_not_logged_in),
@@ -842,12 +848,12 @@ private fun PlaybackSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text(stringResource(R.string.settings_default_loop), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_default_loop), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(
                         stringResource(loopMode.displayNameRes()),
                         color = LocalAccentColor.current,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = themeWeight(FontWeight.SemiBold)
                     )
                 }
                 Box {
@@ -896,12 +902,12 @@ private fun PlaybackSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text(stringResource(R.string.settings_fade_out_mode), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_fade_out_mode), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(
                         if (fadeOutMode == 1) stringResource(R.string.settings_fade_end) else stringResource(R.string.settings_fade_current),
                         color = LocalAccentColor.current,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = themeWeight(FontWeight.SemiBold)
                     )
                 }
                 Box {
@@ -948,7 +954,7 @@ private fun PlaybackSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_remember_playback), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_remember_playback), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(
                         stringResource(R.string.settings_remember_playback_desc),
                         color = TextHint,
@@ -984,7 +990,7 @@ private fun PlaybackSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_ambient_fade), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_ambient_fade), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(
                         stringResource(R.string.settings_ambient_fade_desc),
                         color = TextHint,
@@ -1027,7 +1033,7 @@ private fun PlaybackSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_bluetooth_stop), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_bluetooth_stop), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(stringResource(R.string.settings_bluetooth_stop_desc), color = TextHint, fontSize = 12.sp)
                 }
                 Switch(
@@ -1054,7 +1060,7 @@ private fun PlaybackSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_bluetooth_resume), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_bluetooth_resume), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(stringResource(R.string.settings_bluetooth_resume_desc), color = TextHint, fontSize = 12.sp)
                 }
                 Switch(
@@ -1081,7 +1087,7 @@ private fun PlaybackSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_pause_on_other), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_pause_on_other), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(stringResource(R.string.settings_pause_on_other_desc), color = TextHint, fontSize = 12.sp)
                 }
                 Switch(
@@ -1101,7 +1107,7 @@ private fun PlaybackSettingsScreen(
             border = HairlineBorder
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Text(stringResource(R.string.settings_seek_seconds, seekSeconds), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.settings_seek_seconds, seekSeconds), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                 Slider(
                     value = seekSeconds.toFloat(),
                     onValueChange = { viewModel.setSeekTimeSeconds(it.toInt()) },
@@ -1125,7 +1131,7 @@ private fun PlaybackSettingsScreen(
                     if (volumeFadeMs == 0) stringResource(R.string.settings_volume_fade_off) else stringResource(R.string.settings_volume_fade, volumeFadeMs),
                     color = TextPrimary,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = themeWeight(FontWeight.Medium)
                 )
                 Slider(
                     value = volumeFadeMs.toFloat(),
@@ -1138,7 +1144,7 @@ private fun PlaybackSettingsScreen(
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.pause_fade), Modifier.weight(1f), color = TextPrimary,
-                        fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     var lastDuration by remember { mutableIntStateOf(if (pauseFadeMs > 0) pauseFadeMs else 500) }
                     Switch(checked = pauseFadeMs > 0, onCheckedChange = {
                         if (!it) lastDuration = pauseFadeMs
@@ -1191,8 +1197,11 @@ private fun AppearanceSettingsScreen(
         Box(Modifier.padding(horizontal = 16.dp)) { Entry(Panel.BACKDROP) }
         val look = LocalAppearance.current
         StylePicker()
+        com.asmrhelper.ui.play.CoverOptions()
+        com.asmrhelper.ui.play.PlayerChoice("fish_power", R.string.option_fish)
+        if (Style == ThemeStyle.FRESH) com.asmrhelper.ui.play.PlayerChoice("season", R.string.option_season)
         SectionHeader(icon = Icons.Filled.Palette, title = stringResource(R.string.settings_appearance_section))
-        if (!Soft) Card(
+        if (!Styled) Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1205,7 +1214,7 @@ private fun AppearanceSettingsScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                Text(stringResource(R.string.theme_mode), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.theme_mode), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                 Text(
                     stringResource(R.string.theme_mode_desc),
                     color = TextHint,
@@ -1254,7 +1263,7 @@ private fun AppearanceSettingsScreen(
             colors = CardDefaults.cardColors(containerColor = DarkSurface),
             border = HairlineBorder
         ) {
-            if (Soft) {
+            if (Styled) {
                 val image by viewModel.globalImage.collectAsStateWithLifecycle()
                 val options = SettingsViewModel.bgColorOptions
                 val selected = when {
@@ -1263,7 +1272,7 @@ private fun AppearanceSettingsScreen(
                     else -> bgColorIndex
                 }
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text(stringResource(R.string.ui_background), color = TextPrimary, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.ui_background), color = TextPrimary, fontWeight = themeWeight(FontWeight.Medium))
                     Text(stringResource(when (selected) {
                         -2 -> R.string.ui_global
                         -1 -> R.string.ui_base
@@ -1279,7 +1288,8 @@ private fun AppearanceSettingsScreen(
                                 viewModel.selectBackgroundColor(if (index == -1) bgColorIndex else index)
                             }.semantics { contentDescription = name }.padding(5.dp)
                                 .then(if (selected == index) Modifier.border(2.dp, LocalAccentColor.current, CircleShape) else Modifier)
-                                .padding(4.dp).reliefSurface(15.dp, 2.dp).clip(CircleShape)
+                                .padding(4.dp).softSurface(15.dp, 2.dp).clip(CircleShape)
+                                .then(if (Illustrated && option == null) Modifier.sceneBackdrop(preview = true) else Modifier)
                                 .then(if (option != null) Modifier.background(option.brush) else Modifier))
                         }
                     }
@@ -1309,15 +1319,15 @@ private fun AppearanceSettingsScreen(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text(stringResource(R.string.settings_bg_solid), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        Text(stringResource(option.labelRes), color = LocalAccentColor.current, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.settings_bg_solid), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
+                        Text(stringResource(option.labelRes), color = LocalAccentColor.current, fontSize = 13.sp, fontWeight = themeWeight(FontWeight.SemiBold))
                     }
                 }
                 Icon(Icons.Filled.ChevronRight, null, tint = TextHint)
             }
         }
 
-        Card(
+        if (!Illustrated) Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1326,18 +1336,18 @@ private fun AppearanceSettingsScreen(
             border = HairlineBorder
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Text(stringResource(R.string.settings_theme_accent), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.settings_theme_accent), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                 Spacer(Modifier.height(12.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (Soft) TextButton(onClick = { look.accent(-1) }) {
+                    if (Styled) TextButton(onClick = { look.accent(-1) }) {
                         Text(stringResource(R.string.ui_theme_default), color = Iris)
                     }
                     ThemePreset.entries.forEach { preset ->
-                        val isSelected = preset.ordinal == (if (Soft) look.tint else themePresetOrdinal)
+                        val isSelected = preset.ordinal == (if (Styled) look.tint else themePresetOrdinal)
                         Box(
                             modifier = Modifier
                                 .width(64.dp)
@@ -1387,7 +1397,7 @@ private fun AppearanceSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_bg_contrast), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_bg_contrast), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(stringResource(R.string.settings_bg_contrast_desc), color = TextHint, fontSize = 12.sp)
                 }
                 Spacer(Modifier.width(12.dp))
@@ -1418,7 +1428,7 @@ private fun AppearanceSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_blur_bg_image), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_blur_bg_image), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(stringResource(R.string.settings_blur_bg_image_desc), color = TextHint, fontSize = 12.sp)
                 }
                 Spacer(Modifier.width(12.dp))
@@ -1451,12 +1461,12 @@ private fun AppearanceSettingsScreen(
             ) {
                 val currentFont = appFontPath
                 Column {
-                    Text(stringResource(R.string.settings_font_type), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_font_type), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(
                         if (currentFont == null) stringResource(R.string.settings_font_follow_system) else File(currentFont).name,
                         color = LocalAccentColor.current,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = themeWeight(FontWeight.SemiBold)
                     )
                 }
                 Icon(Icons.Filled.ChevronRight, null, tint = TextHint)
@@ -1588,7 +1598,7 @@ private fun StorageSettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.settings_db_stats), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.settings_db_stats), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                 Row {
                     Text(stringResource(R.string.settings_stat_audio, audioCount), color = LocalAccentColor.current, fontSize = 13.sp)
                     Spacer(Modifier.width(16.dp))
@@ -1844,7 +1854,7 @@ private fun LyricsSettingsScreen(
                     stringResource(R.string.settings_lyrics_mode_immersive),
                     color = LocalAccentColor.current,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = themeWeight(FontWeight.SemiBold)
                 )
                 Text(stringResource(R.string.settings_lyrics_font_size, lyricsFontSizeImmersive), color = TextPrimary, fontSize = 14.sp)
                 Slider(
@@ -1869,7 +1879,7 @@ private fun LyricsSettingsScreen(
                     stringResource(R.string.settings_lyrics_mode_normal),
                     color = LocalAccentColor.current,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = themeWeight(FontWeight.SemiBold)
                 )
                 Text(stringResource(R.string.settings_lyrics_font_size, lyricsFontSizeNormal), color = TextPrimary, fontSize = 14.sp)
                 Slider(
@@ -1981,17 +1991,6 @@ private fun AudioEffectsSettingsScreen(
     val context = LocalContext.current
     val visualizerEnabled by viewModel.audioVisualizerEnabled.collectAsStateWithLifecycle()
 
-    // Visualizer 需要 RECORD_AUDIO（危险权限），即使读取自身音频会话也需要
-    val recordPermLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            viewModel.setAudioVisualizer(true)
-        } else {
-            Toast.makeText(context, context.getString(R.string.settings_record_permission_needed), Toast.LENGTH_SHORT).show()
-        }
-    }
-
     val triggerEnabled by viewModel.volumeTriggerEnabled.collectAsStateWithLifecycle()
     val triggerThreshold by viewModel.volumeTriggerThreshold.collectAsStateWithLifecycle()
     val hapticTriggerThreshold by viewModel.hapticTriggerThreshold.collectAsStateWithLifecycle()
@@ -2019,15 +2018,7 @@ private fun AudioEffectsSettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
-                        if (visualizerEnabled) {
-                            viewModel.setAudioVisualizer(false)
-                        } else if (ContextCompat.checkSelfPermission(
-                                context, Manifest.permission.RECORD_AUDIO)
-                            != PackageManager.PERMISSION_GRANTED) {
-                            recordPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        } else {
-                            viewModel.setAudioVisualizer(true)
-                        }
+                        viewModel.setAudioVisualizer(!visualizerEnabled)
                     }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2042,6 +2033,9 @@ private fun AudioEffectsSettingsScreen(
             }
         }
 
+        com.asmrhelper.ui.play.SpectrumPicker()
+        if (visualizerEnabled) com.asmrhelper.ui.play.SpectrumEntry(com.asmrhelper.ui.studio.LocalStudio.current.vm, Modifier.fillMaxWidth())
+        com.asmrhelper.ui.play.SpectrumOptions()
         SectionSpacer()
 
         SectionHeader(icon = Icons.Filled.AutoAwesome, title = stringResource(R.string.settings_volume_trigger_section))
@@ -2244,7 +2238,7 @@ private fun AudioEffectsSettingsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_play_effects), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.settings_play_effects), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                 Text(
                     stringResource(R.string.settings_play_effects_desc),
                     color = TextHint,
@@ -2316,7 +2310,7 @@ private fun AudioEffectsSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_enable_hypnosis), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.settings_enable_hypnosis), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(
                         stringResource(R.string.settings_hypnosis_desc),
                         color = TextHint,
@@ -2525,7 +2519,7 @@ private fun SettingsEntryRow(
         }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(titleRes), color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(titleRes), color = TextPrimary, fontSize = 16.sp, fontWeight = themeWeight(FontWeight.Medium))
             Text(stringResource(subtitleRes), color = TextHint, fontSize = 12.sp)
         }
         Icon(Icons.Filled.ChevronRight, null, tint = TextHint)
@@ -2542,7 +2536,7 @@ private fun SectionHeader(icon: ImageVector, title: String) {
     ) {
         Icon(icon, null, tint = LocalAccentColor.current, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text(title, color = LocalAccentColor.current, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = LocalAccentColor.current, fontSize = 13.sp, fontWeight = themeWeight(FontWeight.Bold))
     }
 }
 
@@ -2561,5 +2555,39 @@ private fun AboutRow(label: String, value: String) {
     ) {
         Text(label, color = TextPrimary, fontSize = 14.sp)
         Text(value, color = TextSecondary, fontSize = 13.sp, lineHeight = 20.sp)
+    }
+}
+
+@Composable
+private fun MusicInteractionSettings() {
+    val studio = com.asmrhelper.ui.studio.LocalStudio.current
+    SectionHeader(icon = Icons.Filled.MusicNote, title = stringResource(R.string.music_interaction))
+    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = CardShape,
+        colors = CardDefaults.cardColors(containerColor = DarkSurface), border = HairlineBorder) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text(stringResource(R.string.lyrics_entry), color = TextPrimary)
+            listOf("swipe" to R.string.lyrics_swipe, "tap" to R.string.lyrics_cover,
+                "both" to R.string.lyrics_both).forEach { (key, label) ->
+                val selected = studio.lyricsEntry == key
+                Row(Modifier.fillMaxWidth().selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton) {
+                    studio.changeLyricsEntry(key)
+                }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.RadioButton(selected, onClick = null)
+                    Text(stringResource(label), Modifier.padding(start = 12.dp), color = TextSecondary)
+                }
+            }
+            HorizontalDivider(color = DarkSurfaceVariant)
+            Text(stringResource(R.string.music_collapse), Modifier.padding(top = 14.dp), color = TextPrimary)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                listOf(2, 3, 5, 10, 0).forEach { seconds ->
+                    val selected = studio.collapseSeconds == seconds
+                    TextButton({ studio.changeCollapse(seconds) }) {
+                        Text((if (selected) "✓ " else "") + if (seconds == 0) stringResource(R.string.music_never)
+                            else stringResource(R.string.music_seconds, seconds),
+                            color = if (selected) LocalAccentColor.current else TextSecondary)
+                    }
+                }
+            }
+        }
     }
 }

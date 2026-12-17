@@ -1,5 +1,7 @@
 package com.asmrhelper.ui.library
 
+import androidx.compose.animation.core.tween
+import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
 import com.asmrhelper.ui.components.AppField as OutlinedTextField
 import com.asmrhelper.ui.components.AppCard as Card
@@ -190,7 +192,7 @@ fun LibraryScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .pageBackground()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             /* ──── 顶部标题栏 ──── */
@@ -218,8 +220,8 @@ fun LibraryScreen(
                 // 扫描按钮 + 加载指示器
                 AnimatedVisibility(
                     visible = isScanning,
-                    enter = fadeIn(),
-                    exit = fadeOut()
+                    enter = fadeIn(tween(Style.motion(LowMotion, 180))),
+                    exit = fadeOut(tween(Style.motion(LowMotion, 150)))
                 ) {
                     CircularProgressIndicator(
                         modifier = Modifier

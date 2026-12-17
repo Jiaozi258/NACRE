@@ -1,8 +1,13 @@
 package com.asmrhelper.ui.play
 
+import com.asmrhelper.player.room
+import androidx.compose.material3.MaterialTheme
 import com.asmrhelper.ui.studio.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import com.asmrhelper.ui.play.folia.rememberEmbeddedArt
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.*
 import com.asmrhelper.ui.components.PearlIcon
@@ -138,9 +143,9 @@ import kotlinx.coroutines.launch
  * MUSIC 正常模式播放页。
  *
  * 以 [VerticalPager] 三层纵向滑动组织：
- * - 第 0 页（上滑返回 / 下滑进入）：全屏可拖动滚动歌词；
+ * - 第 2 页（下滑返回 / 上滑进入）：全屏可拖动滚动歌词；
  * - 第 1 页（默认）：中上封面 + 中下滚动歌词（自动跟随，不可拖动）+ 控制组件；
- * - 第 2 页（上滑进入）：音效器面板（耳机适配 + 混响）+ 切回沉浸 + 歌曲信息 + 歌曲笔记。
+ * - 第 0 页（下滑进入）：音效器面板（耳机适配 + 混响）+ 切回沉浸 + 歌曲信息 + 歌曲笔记。
  * 左上角保留 ASMR↔MUSIC 模式切换（三页均可见）。
  */
 @Composable
@@ -169,6 +174,8 @@ fun MusicNormalScreen(
     val lyricOffsetMs by viewModel.lyricOffsetMs.collectAsStateWithLifecycle()
     val currentFavorite by viewModel.currentFavorite.collectAsStateWithLifecycle()
     val eqCurrentPreset by viewModel.eqCurrentPreset.collectAsStateWithLifecycle()
+    val toneReady by viewModel.eqEnabled.collectAsStateWithLifecycle()
+    val toneScene by viewModel.currentSceneEffect.collectAsStateWithLifecycle()
     val currentV3Reverb by viewModel.currentV3Reverb.collectAsStateWithLifecycle()
     val songNotes by viewModel.songNotes.collectAsStateWithLifecycle()
     val currentPlayStat by viewModel.currentPlayStat.collectAsStateWithLifecycle()
@@ -186,8 +193,6 @@ fun MusicNormalScreen(
     val backgroundMode by viewModel.backgroundMode.collectAsStateWithLifecycle()
     val backgroundContrastMode by viewModel.backgroundContrastMode.collectAsStateWithLifecycle()
     val blurBackgroundImage by viewModel.blurBackgroundImage.collectAsStateWithLifecycle()
-    val waveform by viewModel.waveformBytes.collectAsStateWithLifecycle()
-    val fft by viewModel.fftMagnitudes.collectAsStateWithLifecycle()
     val playbackQuality by viewModel.playbackQuality.collectAsStateWithLifecycle()
     val favoritePulse by viewModel.favoritePulse.collectAsStateWithLifecycle()
     val effectsEnabled by viewModel.ambianceEffectsEnabled.collectAsStateWithLifecycle()
@@ -207,10 +212,27 @@ fun MusicNormalScreen(
         it.sourceSongId?.takeIf { s -> s.isNotBlank() } ?: it.id.toString()
     }
 
-    val pagerState = rememberPagerState(initialPage = 1) { 3 }
+    val swipeLyrics = studio.lyricsEntry != "tap"
+    var coverOpened by remember { mutableStateOf(false) }
+    val pagerState = rememberPagerState(initialPage = 1) { if (swipeLyrics) 3 else 2 }
+    val quiet = LowMotion
     val scope = rememberCoroutineScope()
-    val backToDefault: () -> Unit = { scope.launch { pagerState.animateScrollToPage(1) } }
-
+    val form = look.motion["cover_form"]
+    val model = coverUrl?.takeIf { it.isNotBlank() } ?: rememberEmbeddedArt(coverFilePath)
+    val palette = com.asmrhelper.ui.play.folia.rememberPlaybackColors(model, backgroundContrastMode)
+    val reveal by animateFloatAsState(if(coverOpened) 1f else 0f,
+        androidx.compose.animation.core.tween(if(quiet)0 else 395), label="lyricsReveal")
+    val backToDefault: () -> Unit = {
+        if (coverOpened) coverOpened=false
+        else scope.launch {
+            if (quiet) pagerState.scrollToPage(1) else pagerState.animateScrollToPage(1)
+        }
+    }
+    androidx.activity.compose.BackHandler(pagerState.currentPage != 1 || coverOpened,backToDefault)
+    val lyricPage = pagerState.currentPage == 2 || coverOpened
+    val layer = look.motion["music_layer"]
+    val linked = form==2 && look.spectrumStyle in listOf(2,6) && layer==0
+    val showMeter = visualizerEnabled && layer!=3 && (layer!=2 || lyricPage)
     var showMenuDialog by remember { mutableStateOf(false) }
     var showQueueDialog by remember { mutableStateOf(false) }
     var showTimerDialog by remember { mutableStateOf(false) }
@@ -230,13 +252,18 @@ fun MusicNormalScreen(
     var showAmbientDialog by remember { mutableStateOf(false) }
     var showListenTogetherDialog by remember { mutableStateOf(false) }
 
-    val darkBackdrop = Soft && !look.musicBase &&
-        (backgroundMode != PlaybackBackgroundMode.SYSTEM_SOLID && (backgroundMode != PlaybackBackgroundMode.CUSTOM_IMAGE ||
-            state.backgroundImagePath != null) || isSystemInDarkTheme())
-    val playerColors = if (darkBackdrop) PearlColors.copy(
-        textPrimary = Color.White, textSecondary = Color(0xFFE4E5ED), textHint = Color(0xFFD7DBE4)
-    ) else LocalAppColors.current
-    Box(
+    val custom = Illustrated && !look.musicBase
+    val darkBackdrop = if (custom) musicBackdropDark(backgroundMode, state.backgroundImagePath)
+        else Soft && !look.musicBase &&
+            (backgroundMode != PlaybackBackgroundMode.SYSTEM_SOLID && (backgroundMode != PlaybackBackgroundMode.CUSTOM_IMAGE ||
+                state.backgroundImagePath != null) || isSystemInDarkTheme())
+    val playerColors = when {
+        custom -> LocalAppColors.current.forBackdrop(darkBackdrop)
+        darkBackdrop -> PearlColors.copy(textPrimary = Color.White, textSecondary = Color(0xFFE4E5ED), textHint = Color(0xFFD7DBE4))
+        else -> LocalAppColors.current
+    }
+    val playerAccent = if (custom) Style.playbackAccent(darkBackdrop) else LocalAccentColor.current
+    PlayerLens(
         modifier = Modifier
             .pureGesture().fillMaxSize()
             .background(DarkSurface)
@@ -245,15 +272,18 @@ fun MusicNormalScreen(
         // 而非露出纯色底。背景跟随「背景」菜单所选模式（含自定义图片）。
         AudioReactiveBackground(
             coverUrl = coverUrl,
-            waveform = waveform,
-            fft = fft,
+            visualSource = viewModel,
             mode = backgroundMode,
             contrastMode = backgroundContrastMode,
-            coverFilePath = coverFilePath,
+            coverFilePath = null,
+            existingArt = model,
+            palette = palette,
+            normalPlayer = true,
             customImagePath = state.backgroundImagePath,
             blurCustomImage = blurBackgroundImage,
-            visualizerEnabled = visualizerEnabled,
-            modifier = Modifier.fillMaxSize()
+            visualizerEnabled = showMeter && (lyricPage || (!linked && form!=1)),
+            lyricLayer = lyricPage,
+            modifier = Modifier.fillMaxSize().lensSource()
         )
         // 收藏歌曲时闪过的心率图心跳指示符（播放界面特效）
         HeartbeatEcgOverlay(
@@ -262,13 +292,12 @@ fun MusicNormalScreen(
             color = LocalAccentColor.current,
             modifier = Modifier.fillMaxSize()
         )
-        VerticalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-            CompositionLocalProvider(LocalAppColors provides (if (page == 2) LocalAppColors.current else playerColors)) {
-                when (page) {
-                    0 -> FullScreenLyrics(
+        val lyricContent: @Composable () -> Unit = {
+            FullScreenLyrics(
                         lines = lyrics,
                         captionLines = captionLines,
                         progressMs = lyricProgress,
+                        offsetMs = lyricOffsetMs.toLong(),
                         fontSize = lyricsFontSize,
                         lineSpacing = lyricsLineSpacing,
                         alignment = lyricsAlignment,
@@ -287,7 +316,20 @@ fun MusicNormalScreen(
                         onQueue = { showQueueDialog = true },
                         onBack = backToDefault
                     )
+        }
+        VerticalPager(state = pagerState, userScrollEnabled = !coverOpened, modifier = Modifier.fillMaxSize()
+            .graphicsLayer { alpha = 1f-reveal; scaleX=1f+.13f*reveal; scaleY=scaleX }) { page ->
+            CompositionLocalProvider(
+                LocalAppColors provides (if (page == 2 && !custom) LocalAppColors.current else playerColors),
+                LocalAccentColor provides (if (page == 2) LocalAccentColor.current else playerAccent)
+            ) {
+                when (page) {
+                    2 -> lyricContent()
                     1 -> NormalModeContent(
+                        spectrum = if (showMeter && !lyricPage && (linked || form==1)) viewModel else null,
+                        artwork = model,
+                        palette = palette,
+                        openLyrics = if (studio.lyricsEntry == "swipe") null else ({ coverOpened = true }),
                         title = title,
                         artist = currentAudio?.artist,
                         coverUrl = coverUrl,
@@ -312,10 +354,12 @@ fun MusicNormalScreen(
                         onMenu = { showMenuDialog = true },
                         onQueue = { showQueueDialog = true }
                     )
-                    2 -> EqualizerPanel(
+                    0 -> EqualizerPanel(
                         audio = currentAudio,
                         eqCurrentPreset = eqCurrentPreset,
                         currentV3Reverb = currentV3Reverb,
+                        toneReady = toneReady,
+                        sceneRoom = toneScene.room(),
                         playStat = currentPlayStat,
                         savedNote = songKey?.let { songNotes[it] } ?: "",
                         onApplyHeadphonePreset = { viewModel.applyEqPreset(it.toEqPreset()) },
@@ -330,6 +374,11 @@ fun MusicNormalScreen(
             }
         }
 
+
+
+        if(reveal>0f) CompositionLocalProvider(LocalAppColors provides playerColors,LocalAccentColor provides playerAccent) {
+            Box(Modifier.fillMaxSize().revealCover(reveal,if(form==1).24f else .32f)) { lyricContent() }
+        }
         // 左上角 ASMR↔MUSIC 模式切换（与沉浸模式同源，三页常显）
         ModeToggleButton(
             mode = PlaybackMode.MUSIC,
@@ -341,7 +390,7 @@ fun MusicNormalScreen(
         )
 
         // 右上角「一起听」入口（仅在默认页显示）
-        if (Soft) PearlIcon(Icons.Filled.MoreHoriz, stringResource(R.string.menu_title), { showMenuDialog = true },
+        if (Styled) PearlIcon(Icons.Filled.MoreHoriz, stringResource(R.string.menu_title), { showMenuDialog = true },
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 6.dp, end = 14.dp))
         if (pagerState.currentPage == 1) {
             ListenTogetherButton(
@@ -350,7 +399,7 @@ fun MusicNormalScreen(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(top = 6.dp, end = if (Soft) 76.dp else 16.dp)
+                    .padding(top = 6.dp, end = if (Styled) 76.dp else 16.dp)
             )
         }
     }
@@ -367,7 +416,7 @@ fun MusicNormalScreen(
                         .height(520.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    if (Soft || studio.musicOrder.isNotEmpty()) MusicShortcuts(
+                    if (Styled || studio.musicOrder.isNotEmpty()) MusicShortcuts(
                         timer = { showMenuDialog = false; showTimerDialog = true },
                         quality = { showMenuDialog = false; showQualityDialog = true },
                         effects = { showMenuDialog = false; showEffectsDialog = true },
@@ -377,9 +426,9 @@ fun MusicNormalScreen(
                     Entry(Panel.PURE) { showMenuDialog = false }
                     Entry(Panel.BACKDROP) { showMenuDialog = false }
                     Entry(Panel.LAYOUT) { studio.layoutMusic = true; showMenuDialog = false }
-                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,0)) MenuRow(stringResource(R.string.menu_timer), "", Icons.Filled.Timer) { showMenuDialog = false; showTimerDialog = true }
+                    if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,0)) MenuRow(stringResource(R.string.menu_timer), "", Icons.Filled.Timer) { showMenuDialog = false; showTimerDialog = true }
                     MenuRow(stringResource(R.string.menu_song_info), "", Icons.Filled.Info) { showMenuDialog = false; showSongInfoDialog = true }
-                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,3)) MenuRow(stringResource(R.string.menu_share), "", Icons.Filled.Share) {
+                    if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,3)) MenuRow(stringResource(R.string.menu_share), "", Icons.Filled.Share) {
                         showMenuDialog = false
                         currentAudio?.let { ShareHelper.share(context, it) }
                     }
@@ -404,16 +453,16 @@ fun MusicNormalScreen(
                     }
                     MenuRow(stringResource(R.string.menu_queue), "", Icons.Filled.QueueMusic) { showMenuDialog = false; showQueueDialog = true }
                     MenuRow(stringResource(R.string.menu_background), "", Icons.Filled.Image) { showMenuDialog = false; showBackgroundDialog = true }
-                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,1)) MenuRow(stringResource(R.string.menu_quality), "", Icons.Filled.HighQuality) { showMenuDialog = false; showQualityDialog = true }
+                    if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,1)) MenuRow(stringResource(R.string.menu_quality), "", Icons.Filled.HighQuality) { showMenuDialog = false; showQualityDialog = true }
                     MenuRow(stringResource(R.string.menu_lyrics_edit), "", Icons.Filled.Edit) { showMenuDialog = false; showLyricsEditDialog = true }
                     MenuRow(stringResource(R.string.menu_song_note), "", Icons.Filled.RateReview) { showMenuDialog = false; showSongNoteDialog = true }
                     if (currentAudio?.isRemoteSong() != true) {
                         MenuRow(stringResource(R.string.menu_playlist), "", Icons.Filled.PlaylistPlay) { showMenuDialog = false; showPlaylistDialog = true }
                     }
                     MenuRow(stringResource(R.string.menu_toolbox), "", Icons.Filled.Build) { showMenuDialog = false; showToolboxDialog = true }
-                    if ((!Soft && studio.musicOrder.isEmpty()) || !musicVisible(studio,2)) MenuRow(stringResource(R.string.menu_effects), "", Icons.Filled.GraphicEq) { showMenuDialog = false; showEffectsDialog = true }
+                    if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,2)) MenuRow(stringResource(R.string.menu_effects), "", Icons.Filled.GraphicEq) { showMenuDialog = false; showEffectsDialog = true }
                     MenuRow(stringResource(R.string.menu_slice), "", Icons.Filled.ContentCut) { showMenuDialog = false; showSliceDialog = true }
-                    if (Soft) {
+                    if (Styled) {
                         MenuRow(stringResource(R.string.library_title), "", Icons.Filled.LibraryMusic) { showMenuDialog = false; onNavigateToLibrary(0) }
                         MenuRow(stringResource(R.string.play_menu_playlist), "", Icons.Filled.QueueMusic) { showMenuDialog = false; onNavigateToPlaylist() }
                         MenuRow(stringResource(R.string.play_menu_images), "", Icons.Filled.Slideshow) { showMenuDialog = false; onNavigateToSlideshow() }
@@ -637,7 +686,9 @@ fun MusicNormalScreen(
             title = { Text(stringResource(R.string.menu_background), color = TextPrimary) },
             text = {
                 Column {
-                    if (Soft) TextButton(
+                    CoverOptions()
+                    if (visualizerEnabled) SpectrumEntry(viewModel, Modifier.fillMaxWidth())
+                    if (Styled) TextButton(
                         onClick = { look.musicDefault(true); showBackgroundDialog = false },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -649,7 +700,7 @@ fun MusicNormalScreen(
                         PlaybackBackgroundMode.FOLIA_DUOTONE to stringResource(R.string.bg_folia_duotone),
                         PlaybackBackgroundMode.SYSTEM_SOLID to stringResource(R.string.bg_system_solid)
                     ).forEach { (mode, label) ->
-                        val selected = !(Soft && look.musicBase) && backgroundMode == mode
+                        val selected = !(Styled && look.musicBase) && backgroundMode == mode
                         TextButton(
                             onClick = { look.musicDefault(false); viewModel.setBackgroundMode(mode); showBackgroundDialog = false },
                             modifier = Modifier.fillMaxWidth()
@@ -663,7 +714,7 @@ fun MusicNormalScreen(
                         }
                     }
                     // 自定义图片：跳转背景图库上传/选用
-                    val customSelected = !(Soft && look.musicBase) && backgroundMode == PlaybackBackgroundMode.CUSTOM_IMAGE
+                    val customSelected = !(Styled && look.musicBase) && backgroundMode == PlaybackBackgroundMode.CUSTOM_IMAGE
                     TextButton(
                         onClick = {
                             look.musicDefault(false)
@@ -938,9 +989,10 @@ fun MusicNormalScreen(
     }
 }
 
-/** 第 0 页：全屏可拖动滚动歌词 + 底部控制栏（与默认页一致），点击歌词行跳转到该句。 */
+/** 第 2 页：全屏可拖动滚动歌词 + 底部控制栏（与默认页一致），点击歌词行跳转到该句。 */
 @Composable
 private fun FullScreenLyrics(
+    offsetMs: Long,
     lines: List<WordLyricLine>,
     captionLines: List<WordLyricLine>,
     progressMs: Long,
@@ -975,31 +1027,12 @@ private fun FullScreenLyrics(
             lineSpacing = lineSpacing,
             alignment = alignment,
             draggable = true,
-            onLineClick = onSeek,
+            onLineClick = { onSeek(lyricSeekMs(it, offsetMs)) },
+            onExit = onBack,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = 170.dp)
         )
-        // 顶部居中提示 + 返回（下滑或点按）
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(DarkSurfaceVariant.copy(alpha = 0.7f))
-                    .clickable(onClick = onBack)
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.ArrowDownward, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.play_lyrics_back), color = TextSecondary, fontSize = 12.sp)
-            }
-        }
         // 底部控制栏（与默认页一致，叠加渐隐遮罩保证可读）
         Box(
             modifier = Modifier
@@ -1033,6 +1066,10 @@ private fun FullScreenLyrics(
 /** 第 1 页：默认正常模式（封面 + 自动居中滚动歌词 + 控制组件）。 */
 @Composable
 private fun NormalModeContent(
+    spectrum: PlayViewModel?,
+    palette: Pair<Color, Color>,
+    artwork: Any?,
+    openLyrics: (() -> Unit)?,
     title: String,
     artist: String?,
     coverUrl: String?,
@@ -1058,7 +1095,12 @@ private fun NormalModeContent(
     onQueue: () -> Unit
 ) {
     val accent = LocalAccentColor.current
+    val form = LocalAppearance.current.motion["cover_form"]
     Box(modifier = Modifier.fillMaxSize()) {
+        if(form==1 && artwork!=null) EdgeArtwork(artwork)
+        if(form==1 && spectrum!=null) LiveSpectrum(spectrum,Modifier.align(Alignment.Center)
+            .fillMaxWidth().fillMaxHeight(.46f), artwork=palette)
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1066,13 +1108,14 @@ private fun NormalModeContent(
                 .padding(horizontal = 20.dp)
         ) {
             // 顶部留白给左上角模式按钮，避免歌名与其重叠
-            Spacer(Modifier.height(if (Soft) 64.dp else 40.dp))
+            Spacer(Modifier.height(if (Styled) 64.dp else 40.dp))
             val heading: @Composable () -> Unit = {
                 Text(
                     text = title,
                     color = TextPrimary,
-                    fontSize = if (Soft) 22.sp else 18.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = if (Illustrated) MaterialTheme.typography.headlineMedium else androidx.compose.material3.LocalTextStyle.current,
+                    fontSize = if (Styled) 22.sp else 18.sp,
+                    fontWeight = themeWeight(FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
@@ -1094,31 +1137,23 @@ private fun NormalModeContent(
 
                 // 中上：封面（下方叠一层取色晕影，渐变到页面底色，弱化封面边缘切线）
             }
-            if (!Soft) heading()
-            val coverGlow = rememberCoverPalette(
-                coverUrl,
-                fallbackPrimary = accent.toArgb().toLong() and 0xFFFFFFFFL,
-                fallbackSecondary = accent.toArgb().toLong() and 0xFFFFFFFFL
-            ).first
-            val glowColor = Color(coverGlow.toInt())
+            if (!Styled && form!=1) heading()
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(if (Soft) 0.54f else 0.46f),
+                    .weight(if (Styled) 0.54f else 0.46f)
+                    .then(if (openLyrics == null) Modifier else Modifier.clickable(
+                        onClickLabel = stringResource(R.string.play_lyrics_title), onClick = openLyrics)),
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(320.dp)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(glowColor.copy(alpha = if (Soft) 0f else 0.35f), Color.Transparent)
-                            )
-                        )
-                )
-                AlbumCover(coverUrl, coverTitle)
+                when(form) {
+                    1 -> if(artwork==null) SquareArt(null,coverTitle)
+                    2 -> CoverDisc(artwork,coverTitle,isPlaying,spectrum,progress,durationMs,onSeek,palette)
+                    else -> SquareArt(artwork,coverTitle)
+                }
             }
-            if (Soft) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!Styled && form==1) heading()
+            if (Styled) Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(48.dp))
                 Column(Modifier.weight(1f)) { heading() }
                 IconButton(onClick = onToggleFavorite) {
@@ -1139,7 +1174,7 @@ private fun NormalModeContent(
                 draggable = false,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(if (Soft) 0.18f else 0.26f)
+                    .weight(if (Styled) 0.18f else 0.26f)
             )
 
             // 中下下：控制组件
@@ -1165,12 +1200,14 @@ private fun NormalModeContent(
     }
 }
 
-/** 第 2 页：音效器面板（均衡器：耳机适配 + 混响统一入口）+ 切回沉浸 + 歌曲信息 + 歌曲笔记（折叠）。 */
+/** 第 0 页：音效器面板（均衡器：耳机适配 + 混响统一入口）+ 切回沉浸 + 歌曲信息 + 歌曲笔记（折叠）。 */
 @Composable
 private fun EqualizerPanel(
     audio: com.asmrhelper.domain.model.Audio?,
     eqCurrentPreset: String,
     currentV3Reverb: V3ReverbPreset,
+    toneReady: Boolean,
+    sceneRoom: V3ReverbPreset,
     playStat: PlayStatEntity?,
     savedNote: String,
     onApplyHeadphonePreset: (HeadphonePreset) -> Unit,
@@ -1181,7 +1218,10 @@ private fun EqualizerPanel(
     onSearch: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    var selectedBrand by remember { mutableStateOf(HeadphonePresets.BRANDS.firstOrNull() ?: "") }
+    var selectedBrand by remember {
+        mutableStateOf(HeadphonePresets.ALL.find { it.model == eqCurrentPreset }?.brand
+            ?: HeadphonePresets.BRANDS.firstOrNull().orEmpty())
+    }
     val accent = LocalAccentColor.current
 
     LazyColumn(
@@ -1198,14 +1238,21 @@ private fun EqualizerPanel(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)
             ) {
-                Text(stringResource(R.string.play_switch_immersive), fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.play_switch_immersive), fontWeight = themeWeight(FontWeight.SemiBold))
             }
         }
 
         // ── 均衡器（耳机适配 + 混响统一入口）──
         item { SectionTitle(stringResource(R.string.category_equalizer)) }
         // 耳机适配
-        item { SubTitle(stringResource(R.string.eq_headphone_presets)) }
+        item {
+            Text(stringResource(if (toneReady) R.string.eq_pcm_ready else R.string.eq_pcm_wait),
+                color = if (toneReady) accent else TextSecondary, fontSize = 12.sp)
+        }
+        item {
+            SubTitle(stringResource(R.string.eq_headphone_presets))
+            Text(stringResource(R.string.eq_curve_note), color = TextSecondary, fontSize = 12.sp)
+        }
         item {
             Row(
                 modifier = Modifier
@@ -1255,7 +1302,9 @@ private fun EqualizerPanel(
             ) {
                 V3ReverbPreset.entries.forEach { preset ->
                     Chip(
-                        text = stringResource(preset.labelRes),
+                        text = if (preset == V3ReverbPreset.NONE && sceneRoom != V3ReverbPreset.NONE)
+                            stringResource(R.string.eq_scene_room, stringResource(sceneRoom.labelRes))
+                        else stringResource(preset.labelRes),
                         selected = preset == currentV3Reverb
                     ) { onApplyV3Reverb(preset) }
                 }
@@ -1319,7 +1368,7 @@ private fun EqualizerPanel(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Text("›", color = TextSecondary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("›", color = TextSecondary, fontSize = 18.sp, fontWeight = themeWeight(FontWeight.Bold))
             }
         }
     }
@@ -1336,7 +1385,7 @@ private fun SectionTitle(text: String) {
                 .background(accent)
         )
         Spacer(Modifier.width(8.dp))
-        Text(text, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = TextPrimary, fontSize = 16.sp, fontWeight = themeWeight(FontWeight.SemiBold))
     }
 }
 
@@ -1354,7 +1403,7 @@ private fun InfoRow(label: String, value: String?) {
 /** 分区小标题（低于 SectionTitle 一级的次级标签，如均衡器下的「耳机适配」「混响」）。 */
 @Composable
 private fun SubTitle(text: String) {
-    Text(text, color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    Text(text, color = TextSecondary, fontSize = 12.sp, fontWeight = themeWeight(FontWeight.Medium))
 }
 
 /** 歌曲信息行（歌手/专辑）：左侧小图（有图显示封面、无图用首字头像），右侧值，可点跳搜索。 */
@@ -1391,7 +1440,7 @@ private fun SongInfoAvatarRow(label: String, value: String?, imageUrl: String? =
                     text = value?.trim()?.firstOrNull()?.toString() ?: "?",
                     color = accent,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = themeWeight(FontWeight.SemiBold)
                 )
             }
         }
@@ -1408,7 +1457,7 @@ private fun SongInfoAvatarRow(label: String, value: String?, imageUrl: String? =
         )
         if (onClick != null) {
             Spacer(Modifier.width(4.dp))
-            Text("›", color = TextSecondary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("›", color = TextSecondary, fontSize = 16.sp, fontWeight = themeWeight(FontWeight.Bold))
         }
     }
 }
@@ -1423,43 +1472,11 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
     ) {
-        Text(text, color = if (selected) Color.White else TextSecondary, fontSize = 13.sp)
+        Text(text, color = if (selected) ControlWhite else TextSecondary, fontSize = 13.sp)
     }
 }
 
 /** 专辑封面：圆角方片；无封面时显示音符占位。 */
-@Composable
-private fun AlbumCover(coverUrl: String?, title: String?) {
-    val accent = LocalAccentColor.current
-    Box(
-        modifier = Modifier
-            .then(if (Soft) Modifier.fillMaxHeight(0.88f).aspectRatio(1f).reliefSurface(22.dp, 7.dp) else Modifier.size(210.dp))
-            .clip(RoundedCornerShape(20.dp))
-            .background(DarkSurfaceVariant),
-        contentAlignment = Alignment.Center
-    ) {
-        if (!coverUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = coverUrl,
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Icon(
-                imageVector = Icons.Filled.MusicNote,
-                contentDescription = null,
-                tint = accent.copy(alpha = 0.5f),
-                modifier = Modifier.size(64.dp)
-            )
-        }
-    }
-}
-
-/**
- * 滚动歌词：LazyColumn 按当前句自动居中（`animateScrollToItem`），
- * 当前句高亮、其余句弱化。`draggable` 为 false 时禁用用户手动拖动（默认正常模式）。
- */
 @Composable
 private fun ScrollingLyrics(
     lines: List<WordLyricLine>,
@@ -1470,76 +1487,16 @@ private fun ScrollingLyrics(
     lineSpacing: Float = 1.5f,
     alignment: Int = 0,
     draggable: Boolean = false,
+    onExit: (() -> Unit)? = null,
     onLineClick: ((Long) -> Unit)? = null
 ) {
-    val accent = LocalAccentColor.current
-    val textAlign = when (alignment) {
-        1 -> TextAlign.Left
-        2 -> TextAlign.Right
-        else -> TextAlign.Center
-    }
-    val currentIndex = remember(lines, progressMs) { lines.currentLineIndex(progressMs) }
-    val listState = rememberLazyListState()
-
-    if (lines.isEmpty()) {
-        Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.no_lyrics), color = TextSecondary, fontSize = 15.sp)
-        }
-        return
-    }
-
-    BoxWithConstraints(modifier = modifier) {
-        // 上下各留半屏减去单行高度，使滚动到当前句时它正好垂直居中
-        val viewportH = maxHeight
-        val lineH = (fontSize * lineSpacing).dp + 8.dp
-        val verticalPad = ((viewportH - lineH) / 2).coerceAtLeast(0.dp)
-
-        LaunchedEffect(currentIndex) {
-            if (currentIndex in lines.indices) listState.animateScrollToItem(currentIndex)
-        }
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(vertical = verticalPad),
-            userScrollEnabled = draggable,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            itemsIndexed(lines, key = { i, _ -> i }) { index, line ->
-                val isCurrent = index == currentIndex
-                val caption = if (captionLines.isEmpty()) null else captionLines.captionFor(line)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = onLineClick != null) { onLineClick?.invoke(line.startMs) }
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = line.text,
-                        color = if (isCurrent) accent else TextSecondary,
-                        fontSize = if (isCurrent) fontSize.sp else (fontSize - 2).coerceAtLeast(10).sp,
-                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                        textAlign = textAlign,
-                        lineHeight = (fontSize * lineSpacing).sp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (!caption.isNullOrBlank()) {
-                        Text(
-                            text = caption,
-                            color = if (isCurrent) TextSecondary else TextSecondary.copy(alpha = 0.6f),
-                            fontSize = (fontSize - 4).coerceAtLeast(10).sp,
-                            textAlign = textAlign,
-                            lineHeight = (fontSize * lineSpacing).sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
+    val vm = com.asmrhelper.ui.studio.LocalStudio.current.vm
+    val selected by vm.lyricsScrollStyle.collectAsStateWithLifecycle()
+    if(lines.isEmpty()) {
+        Box(modifier.then(if(onExit==null)Modifier else Modifier.clickable(onClick=onExit)),
+            contentAlignment=Alignment.Center) { Text(stringResource(R.string.no_lyrics),color=TextSecondary) }
+    } else LyricWheel(lines,progressMs,modifier,fontSize,lineSpacing,alignment,selected,captions=captionLines,
+        onSeek=if(draggable)onLineClick else null,onExit=onExit)
 }
 
 /** 正常模式底部控制组件：细进度条 + 时间，收藏 / 上一曲 / 播放暂停 / 下一曲 / 队列 / 菜单 / 循环。 */
@@ -1636,7 +1593,7 @@ private fun NormalControls(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (Soft) {
+            if (Styled) {
                 IconButton(onClick = onCycleLoopMode) { Icon(loopIcon, stringResource(R.string.ui_loop), tint = TextSecondary) }
                 PearlIcon(Icons.Filled.SkipPrevious, stringResource(R.string.play_prev_track), onPrevious)
                 PearlIcon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -1732,7 +1689,7 @@ private fun ClickableSongInfoRow(label: String, value: String, onClick: (() -> U
         Text(label, color = TextHint, fontSize = 13.sp, modifier = Modifier.width(72.dp))
         Text(value, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
         if (onClick != null) {
-            Text("›", color = TextSecondary, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
+            Text("›", color = TextSecondary, fontSize = 16.sp, fontWeight = themeWeight(FontWeight.Bold), modifier = Modifier.padding(start = 4.dp))
         }
     }
 }
@@ -1759,7 +1716,7 @@ private fun SongInfoCoverRow(coverUrl: String?, title: String?) {
             text = title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.common_unknown),
             color = TextPrimary,
             fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = themeWeight(FontWeight.SemiBold),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)

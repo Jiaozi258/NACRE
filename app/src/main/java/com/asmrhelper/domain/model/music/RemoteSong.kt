@@ -38,7 +38,8 @@ data class RemotePlaylist(
 data class RemoteChart(
     val id: String,
     val name: String,
-    val songs: List<RemoteSong> = emptyList()
+    val songs: List<RemoteSong> = emptyList(),
+    val coverUrl: String? = null
 )
 
 /** 在线歌手/艺人。 */

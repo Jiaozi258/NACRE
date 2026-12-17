@@ -1,5 +1,7 @@
 package com.asmrhelper.ui.playlist
 
+import androidx.compose.animation.core.tween
+import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
 import com.asmrhelper.ui.components.AppField as OutlinedTextField
 import com.asmrhelper.ui.components.AppCard as Card
@@ -132,7 +134,7 @@ fun PlaylistScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .pageBackground()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             /* ──── Top bar ──── */
@@ -466,7 +468,7 @@ private fun PlaylistCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(),
+            .then(if (LowMotion) Modifier else if (Illustrated) Modifier.animateContentSize(tween(Style.duration)) else Modifier.animateContentSize()),
         colors = CardDefaults.cardColors(containerColor = DarkSurface),
         shape = RoundedCornerShape(14.dp)
     ) {
@@ -526,8 +528,10 @@ private fun PlaylistCard(
             /* ── Expanded audio list ── */
             AnimatedVisibility(
                 visible = isExpanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+                enter = if (LowMotion) androidx.compose.animation.EnterTransition.None
+                    else if (Illustrated) expandVertically(tween(Style.duration)) + fadeIn(tween(Style.duration)) else expandVertically() + fadeIn(),
+                exit = if (LowMotion) androidx.compose.animation.ExitTransition.None
+                    else if (Illustrated) shrinkVertically(tween(Style.duration / 2)) + fadeOut(tween(Style.duration / 2)) else shrinkVertically() + fadeOut()
             ) {
                 Column(
                     modifier = Modifier

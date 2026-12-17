@@ -49,14 +49,14 @@ fun MiniPlayer(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (Soft) {
+    if (Styled) {
         Row(modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)
-            .reliefSurface(24.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick)
+            .panel(24.dp).clip(themeShape(24.dp)).clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 20.dp)) {
                 Text(title.ifEmpty { stringResource(R.string.play_not_playing) }, color = TextPrimary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(4.dp).reliefSurface(2.dp, 1.dp, true)) {
+                Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(4.dp).panel(2.dp, 1.dp, true)) {
                     Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(LocalAccentColor.current))
                 }
             }
