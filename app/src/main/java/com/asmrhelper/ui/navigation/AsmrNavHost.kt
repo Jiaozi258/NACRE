@@ -65,11 +65,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun AsmrNavHost(modifier: Modifier = Modifier) {
     var playSubScreen by remember { mutableStateOf<SubScreen?>(null) }
-    var libraryInitialTab by remember { mutableStateOf(0) }
+    var libraryInitialTab by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var settingsFromProfile by remember { mutableStateOf(false) }
     // 从播放页歌曲信息点歌手/专辑 → 跳到发现页搜索（nonce 保证同关键词可重复触发）
     var discoverSearchRequest by remember { mutableStateOf<Pair<Long, String>?>(null) }
-    var discoverSearchNonce by remember { mutableStateOf(0L) }
+    var discoverSearchNonce by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     val pagerState = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -177,6 +177,7 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
                 when (page) {
                     // ── 播放页 ──────────────────────────────────
                     0 -> PlayPage(
+                        visible = pagerState.currentPage == 0 && studio.panel == null,
                         playSubScreen = playSubScreen,
                         libraryInitialTab = libraryInitialTab,
                         playViewModel = playViewModel,
@@ -235,6 +236,7 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
 /** 播放页内容：无子页面时显示沉浸播放页，否则显示对应子页面。 */
 @Composable
 private fun PlayPage(
+    visible: Boolean,
     playSubScreen: SubScreen?,
     libraryInitialTab: Int,
     playViewModel: PlayViewModel,
@@ -259,6 +261,14 @@ private fun PlayPage(
     // 子页（歌单/曲库）返回与 ASMR↔MUSIC 模式切换不重播（评审 finding #1）。
     // 标志提升到 PlayPage，其组合在子页/模式切换时均存活。
     var musicControlsEntered by remember { mutableStateOf(false) }
+
+    var lyricsOpen by remember { mutableStateOf(false) }
+    val awakePage = when {
+        mode == PlaybackMode.ASMR -> AwakePage.ASMR
+        musicPlayStyle == 1 && lyricsOpen -> AwakePage.LYRICS
+        else -> AwakePage.MUSIC
+    }
+    KeepScreenOn(visible && playSubScreen == null && awakePage.enabled(LocalStudio.current.awakePages))
 
     when (playSubScreen) {
         null -> {
@@ -294,6 +304,7 @@ private fun PlayPage(
                                 if (style == 1) {
                                     // 正常模式：封面 + 滚动歌词 + 控制组件
                                     MusicNormalScreen(
+                                        onLyricsVisible = { lyricsOpen = it },
                                         onToggleMode = {
                                             val next = (PlaybackMode.MUSIC.ordinal + 1) % PlaybackMode.entries.size
                                             playViewModel.setPlaybackMode(next)
@@ -482,7 +493,7 @@ private fun PlayPage(
 
         SubScreen.History -> HistoryScreen(
             onBack = { onOpenSubScreen(SubScreen.Settings) },
-            onPlayAudio = { audio -> playViewModel.play(audio) }
+            onPlayAudio = { audio, queue -> playViewModel.playInQueue(audio, queue) }
         )
 
         SubScreen.ListenStats -> ListenStatsScreen(

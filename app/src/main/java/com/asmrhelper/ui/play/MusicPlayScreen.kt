@@ -1,8 +1,10 @@
 package com.asmrhelper.ui.play
 
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import com.asmrhelper.ui.studio.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.*
@@ -42,13 +44,11 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Notes
-import androidx.compose.material.icons.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SliderDefaults
@@ -162,6 +162,9 @@ fun MusicPlayScreen(
     var showBinauralDialog by remember { mutableStateOf(false) }
     var showNoiseDialog by remember { mutableStateOf(false) }
     var showAmbientDialog by remember { mutableStateOf(false) }
+    val listenTogetherViewModel: ListenTogetherViewModel = hiltViewModel()
+    val listenTogetherState by listenTogetherViewModel.state.collectAsStateWithLifecycle()
+    var showListenTogetherDialog by remember { mutableStateOf(false) }
     var showMoreDialog by remember { mutableStateOf(false) }
     var showSongInfoDialog by remember { mutableStateOf(false) }
     var showBackgroundDialog by remember { mutableStateOf(false) }
@@ -193,23 +196,16 @@ fun MusicPlayScreen(
     val progressMs = state.playerState.progressMs
     val durationMs = state.playerState.durationMs
 
-    val custom = Illustrated && !look.musicBase
-    val darkBackdrop = if (custom) musicBackdropDark(backgroundMode, state.backgroundImagePath)
-        else Soft && !look.musicBase &&
-            (backgroundMode != PlaybackBackgroundMode.SYSTEM_SOLID && (backgroundMode != PlaybackBackgroundMode.CUSTOM_IMAGE ||
-                state.backgroundImagePath != null) || isSystemInDarkTheme())
-    val playerColors = when {
-        custom -> LocalAppColors.current.forBackdrop(darkBackdrop)
-        darkBackdrop -> PearlColors.copy(textPrimary = Color.White, textSecondary = Color(0xFFE4E5ED), textHint = Color(0xFFD7DBE4))
-        else -> LocalAppColors.current
-    }
+    val custom = !Styled || !look.musicBase
+    val darkBackdrop = custom && musicBackdropDark(backgroundMode, state.backgroundImagePath)
+    val playerColors = if (custom) LocalAppColors.current.forBackdrop(darkBackdrop) else LocalAppColors.current
     val playerAccent = if (custom) Style.playbackAccent(darkBackdrop) else LocalAccentColor.current
     PlayerLens(
         modifier = Modifier
             .fillMaxSize()
             .pureGesture { interactionTick++ }
     ) {
-        AudioReactiveBackground(coverUrl, viewModel, backgroundMode, Modifier.fillMaxSize().lensSource(), contrastMode = backgroundContrastMode, coverFilePath = coverFilePath, customImagePath = state.backgroundImagePath, blurCustomImage = blurBackgroundImage, visualizerEnabled = visualizerEnabled && look.motion["music_layer"] != 3, lyricLayer = true)
+        AudioReactiveBackground(coverUrl, viewModel, Modifier.fillMaxSize().lensSource(), backgroundMode, contrastMode = backgroundContrastMode, coverFilePath = coverFilePath, customImagePath = state.backgroundImagePath, blurCustomImage = blurBackgroundImage, visualizerEnabled = visualizerEnabled && look.motion["music_layer"] != 3, lyricLayer = true)
 
         // 收藏歌曲时闪过的心率图心跳指示符（播放界面特效）
         HeartbeatEcgOverlay(
@@ -342,6 +338,9 @@ fun MusicPlayScreen(
     }
 
     // ── 更多菜单 ───────────────────────────────────────
+    if (showListenTogetherDialog) {
+        ListenTogetherDialog(listenTogetherViewModel) { showListenTogetherDialog = false }
+    }
     if (showMoreDialog) {
         FrostedAlertDialog(
             sheet = true,
@@ -359,6 +358,11 @@ fun MusicPlayScreen(
                         effects = { showMoreDialog = false; showEffectsDialog = true },
                         share = { showMoreDialog = false; currentAudio?.let { ShareHelper.share(context, it) } }
                     )
+                    MoreRow(stringResource(R.string.listen_together_title),
+                        if (listenTogetherState.inRoom) stringResource(R.string.room_active) else "", Icons.Filled.Group) {
+                        showMoreDialog = false
+                        showListenTogetherDialog = true
+                    }
                     Entry(Panel.CLIP) { showMoreDialog = false }
                     Entry(Panel.PURE) { showMoreDialog = false }
                     Entry(Panel.BACKDROP) { showMoreDialog = false }
@@ -386,25 +390,25 @@ fun MusicPlayScreen(
                     MoreRow(
                         stringResource(R.string.lyric_mode),
                         stringResource(if (lyricsMode == LyricMode.SCROLL) R.string.lyric_mode_scroll else R.string.lyric_mode_jump),
-                        Icons.Filled.Notes
+                        Icons.AutoMirrored.Filled.Notes
                     ) {
                         viewModel.setLyricsMode(if (lyricsMode == LyricMode.SCROLL) LyricMode.JUMP else LyricMode.SCROLL)
                     }
-                    MoreRow(stringResource(R.string.menu_queue), "", Icons.Filled.QueueMusic) { showMoreDialog = false; showQueueDialog = true }
+                    MoreRow(stringResource(R.string.menu_queue), "", Icons.AutoMirrored.Filled.QueueMusic) { showMoreDialog = false; showQueueDialog = true }
                     MoreRow(stringResource(R.string.menu_background), "", Icons.Filled.Image) { showMoreDialog = false; showBackgroundDialog = true }
                     if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,1)) MoreRow(stringResource(R.string.menu_quality), "", Icons.Filled.HighQuality) { showMoreDialog = false; showQualityDialog = true }
                     MoreRow(stringResource(R.string.menu_lyrics_edit), "", Icons.Filled.Edit) { showMoreDialog = false; showLyricsDialog = true }
                     // 本地播放列表按 Audio.id 索引，在线歌曲（QQ 非数字 mid / 网易云远程 id）
                     // 无法加入本地歌单——隐藏入口，避免写入悬空的 audioId。
                     if (state.playerState.currentAudio?.isRemoteSong() != true) {
-                        MoreRow(stringResource(R.string.menu_playlist), "", Icons.Filled.PlaylistPlay) { showMoreDialog = false; showPlaylistDialog = true }
+                        MoreRow(stringResource(R.string.menu_playlist), "", Icons.AutoMirrored.Filled.PlaylistPlay) { showMoreDialog = false; showPlaylistDialog = true }
                     }
                     MoreRow(stringResource(R.string.menu_toolbox), "", Icons.Filled.Build) { showMoreDialog = false; showToolboxDialog = true }
                     if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,2)) MoreRow(stringResource(R.string.menu_effects), "", Icons.Filled.GraphicEq) { showMoreDialog = false; showEffectsDialog = true }
                     MoreRow(stringResource(R.string.menu_slice), "", Icons.Filled.ContentCut) { showMoreDialog = false; showSliceDialog = true }
                     if (Styled) {
                         MoreRow(stringResource(R.string.library_title), "", Icons.Filled.LibraryMusic) { showMoreDialog = false; onNavigateToLibrary(0) }
-                        MoreRow(stringResource(R.string.play_menu_playlist), "", Icons.Filled.QueueMusic) { showMoreDialog = false; onNavigateToPlaylist() }
+                        MoreRow(stringResource(R.string.play_menu_playlist), "", Icons.AutoMirrored.Filled.QueueMusic) { showMoreDialog = false; onNavigateToPlaylist() }
                         MoreRow(stringResource(R.string.play_menu_images), "", Icons.Filled.Slideshow) { showMoreDialog = false; onNavigateToSlideshow() }
                         MoreRow(stringResource(R.string.play_menu_background), "", Icons.Filled.Image) { showMoreDialog = false; onNavigateToBackground() }
                         MoreRow(stringResource(R.string.play_menu_trigger_pad), "", Icons.Filled.GraphicEq) { showMoreDialog = false; onNavigateToTriggerPad() }
@@ -466,6 +470,7 @@ fun MusicPlayScreen(
         val sourceText = when (audio?.sourceId) {
             "netease" -> stringResource(R.string.source_netease)
             "qq" -> stringResource(R.string.source_qq)
+            "kugou" -> stringResource(R.string.source_kugou)
             else -> stringResource(R.string.song_info_source_local)
         }
         FrostedAlertDialog(
@@ -637,15 +642,15 @@ fun MusicPlayScreen(
             onDismissRequest = { showQueueDialog = false },
             title = { Text(stringResource(R.string.menu_queue), color = TextPrimary) },
             text = {
-                Column(
-                    modifier = Modifier
-                        .height(360.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    if (playlist.isEmpty()) {
+                val list = androidx.compose.foundation.lazy.rememberLazyListState(
+                    initialFirstVisibleItemIndex = (currentIndex - 2).coerceAtLeast(0)
+                )
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.height(360.dp), state = list) {
+                    if (playlist.isEmpty()) item {
                         Text(stringResource(R.string.queue_empty), color = TextHint, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
                     }
-                    playlist.forEachIndexed { index, audio ->
+                    items(playlist.size) { index ->
+                        val audio = playlist[index]
                         val isCurrent = index == currentIndex
                         Row(
                             modifier = Modifier
@@ -715,14 +720,14 @@ fun MusicPlayScreen(
 
     // ── 定时对话框 ─────────────────────────────────────
     if (showTimerDialog) {
-        var minutes by remember { mutableStateOf(30) }
+        var minutes by remember { androidx.compose.runtime.mutableIntStateOf(30) }
         FrostedAlertDialog(
             sheet = true, scroll = true,
             onDismissRequest = { showTimerDialog = false },
             title = { Text(stringResource(R.string.play_sleep_timer), color = TextPrimary) },
             text = {
                 Column {
-                    Text(stringResource(R.string.play_timer_stop_after, minutes), color = TextSecondary, fontSize = 14.sp)
+                    Text(androidx.compose.ui.res.pluralStringResource(R.plurals.play_timer_stop_after, minutes, minutes), color = TextSecondary, fontSize = 14.sp)
                     Slider(
                         value = minutes.toFloat(),
                         onValueChange = { minutes = it.toInt() },
@@ -885,8 +890,8 @@ fun MusicPlayScreen(
 
     if (showSliceDialog) {
         val duration = state.playerState.durationMs
-        var startMs by remember(duration) { mutableStateOf(0f) }
-        var endMs by remember(duration) { mutableStateOf(duration.toFloat()) }
+        var startMs by remember(duration) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        var endMs by remember(duration) { androidx.compose.runtime.mutableFloatStateOf(duration.toFloat()) }
         FrostedAlertDialog(
             sheet = true, scroll = true,
             onDismissRequest = { showSliceDialog = false },

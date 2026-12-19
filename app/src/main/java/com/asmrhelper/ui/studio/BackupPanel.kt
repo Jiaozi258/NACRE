@@ -62,7 +62,7 @@ private suspend fun Studio.export(groups:Set<String>): JSONObject {
         val style=JSONObject(style().all.filterKeys { it in styleKeys })
         // Older copies may only contain ui_soft.
         style.put("ui_style", ThemeStyle.restore(style.optString("ui_style"), style.optBoolean("ui_soft")).name)
-        listOf("asmr","music","doubleTap","pure","lyricsEntry","collapseSeconds").forEach { key ->
+        listOf("asmr","music","doubleTap","pure","lyricsEntry","collapseSeconds","awakePages").forEach { key ->
             prefs.all[key]?.let { if(it!="photo") style.put(key,it) }
         }
         out.put("appearance",style)
@@ -158,6 +158,11 @@ private suspend fun Studio.merge(data:JSONObject,chosen:Set<String>,apply:Boolea
                     val value=a.getString(k)
                     require(value in setOf("both","swipe","tap"))
                     insert(k,value)
+                }
+                "awakePages" -> {
+                    val value = a.getInt(k)
+                    require(value in 0..15)
+                    if (!prefs.contains(k)) {edit.putInt(k,value);added++} else conflicts++
                 }
                 "collapseSeconds" -> {
                     val value=a.getInt(k)

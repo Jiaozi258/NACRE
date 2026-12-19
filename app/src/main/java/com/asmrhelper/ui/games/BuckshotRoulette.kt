@@ -553,7 +553,7 @@ private fun ColumnScope.PlayingContent(
         Text(stringResource(R.string.game_br_holder, holder), color = ErrorRed, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
     }
     Text(
-        text = "${stringResource(R.string.game_br_deck_left, state.itemDeck.size)} · ${stringResource(R.string.game_ai)} ${stringResource(R.string.game_br_items, state.aiItems.size)}",
+        text = "${androidx.compose.ui.res.pluralStringResource(R.plurals.game_br_deck_left, state.itemDeck.size, state.itemDeck.size)} · ${stringResource(R.string.game_ai)} ${stringResource(R.string.game_br_items, state.aiItems.size)}",
         color = TextHint,
         fontSize = 12.sp,
         modifier = Modifier.padding(top = 4.dp)

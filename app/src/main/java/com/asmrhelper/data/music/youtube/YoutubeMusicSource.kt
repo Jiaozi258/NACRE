@@ -32,6 +32,17 @@ class YoutubeMusicSource(
     override val isLoggedIn: StateFlow<Boolean> = MutableStateFlow(false)
     override val requiresLogin: Boolean = false
 
+    override suspend fun songPage(keyword: String, cursor: String?): com.asmrhelper.domain.music.SongPage {
+        val body = YoutubeInnerTube.searchBody(keyword)
+        if (cursor!=null) {
+            body.remove("query")
+            body.remove("params")
+            body.put("continuation", cursor)
+        }
+        val response=post("search",body)
+        return com.asmrhelper.domain.music.SongPage(YoutubeJson.parseSearch(response),YoutubeJson.continuation(response))
+    }
+
     override fun search(keyword: String, page: Int): Flow<List<RemoteSong>> = flow {
         emit(YoutubeJson.parseSearch(post("search", YoutubeInnerTube.searchBody(keyword))))
     }

@@ -172,12 +172,7 @@ class AsmrMediaService : Service() {
     private fun stopAndDestroy() {
         playerManager.stop()
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-            } else {
-                @Suppress("DEPRECATION")
-                stopForeground(true)
-            }
+            stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (_: Exception) { }
         stopSelf()
     }
@@ -229,7 +224,7 @@ class AsmrMediaService : Service() {
         val builder = NotificationCompat.Builder(this, Constants.NOTIFICATION_CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(subtitle)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(com.asmrhelper.R.drawable.ic_notification)
             .setLargeIcon(coverBitmap)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(android.app.Notification.CATEGORY_TRANSPORT)

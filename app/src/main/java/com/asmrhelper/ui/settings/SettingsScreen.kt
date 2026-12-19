@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.settings
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.layout.heightIn
 import com.asmrhelper.ui.studio.*
 import androidx.compose.foundation.selection.selectable
@@ -10,6 +11,7 @@ import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
 import com.asmrhelper.ui.components.AppMenu as DropdownMenu
 import com.asmrhelper.ui.components.AppField as OutlinedTextField
 import com.asmrhelper.ui.components.AppCard as Card
+import com.asmrhelper.ui.studio.AwakePage
 import com.asmrhelper.ui.components.AppSwitch as Switch
 import com.asmrhelper.ui.components.AppSlider as Slider
 import com.asmrhelper.ui.components.AppButton as Button
@@ -51,10 +53,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
@@ -162,9 +164,9 @@ private enum class SettingsCategory(
 
 @Composable
 fun SettingsScreen(
+    modifier: Modifier = Modifier,
     onNavigateToHistory: () -> Unit = {},
     onNavigateToMusicSources: () -> Unit = {},
-    modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
     onBack: () -> Unit = {}
 ) {
@@ -205,7 +207,7 @@ private fun SettingsHub(
                 title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, stringResource(R.string.common_back), tint = TextPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), tint = TextPrimary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -273,7 +275,7 @@ private fun SubScreenScaffold(
                 title = { Text(title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, stringResource(R.string.common_back), tint = TextPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), tint = TextPrimary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -328,6 +330,7 @@ private fun PersonalPreferenceScreen(
 
     SubScreenScaffold(title = stringResource(R.string.category_personal), onBack = onBack) {
         MusicInteractionSettings()
+        ScreenAwakeSettings()
         SectionHeader(icon = Icons.Filled.Lock, title = stringResource(R.string.settings_privacy_section))
 
         Card(
@@ -610,7 +613,7 @@ private fun PersonalPreferenceScreen(
         ) {
             // 显示大小缩放
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                var scaleValue by remember { mutableStateOf(displayScale) }
+                var scaleValue by remember { androidx.compose.runtime.mutableFloatStateOf(displayScale) }
                 Text(stringResource(R.string.settings_display_scale), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                 Text(
                     stringResource(R.string.settings_display_scale_desc, (scaleValue * 100).toInt()),
@@ -1107,7 +1110,7 @@ private fun PlaybackSettingsScreen(
             border = HairlineBorder
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Text(stringResource(R.string.settings_seek_seconds, seekSeconds), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
+                Text(androidx.compose.ui.res.pluralStringResource(R.plurals.settings_seek_seconds, seekSeconds, seekSeconds), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                 Slider(
                     value = seekSeconds.toFloat(),
                     onValueChange = { viewModel.setSeekTimeSeconds(it.toInt()) },
@@ -1201,7 +1204,7 @@ private fun AppearanceSettingsScreen(
         com.asmrhelper.ui.play.PlayerChoice("fish_power", R.string.option_fish)
         if (Style == ThemeStyle.FRESH) com.asmrhelper.ui.play.PlayerChoice("season", R.string.option_season)
         SectionHeader(icon = Icons.Filled.Palette, title = stringResource(R.string.settings_appearance_section))
-        if (!Styled) Card(
+        if (!Styled || Soft) Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1230,7 +1233,7 @@ private fun AppearanceSettingsScreen(
                         stringResource(R.string.theme_light),
                         stringResource(R.string.theme_dark)
                     ).forEachIndexed { index, label ->
-                        val selected = index == themeMode
+                        val selected = index == (if (Soft) look.motion["pearl_mode"] else themeMode)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -1239,7 +1242,7 @@ private fun AppearanceSettingsScreen(
                                     if (selected) LocalAccentColor.current.copy(alpha = 0.15f)
                                     else DarkSurfaceVariant
                                 )
-                                .clickable { viewModel.setThemeMode(index) }
+                                .clickable { if (look.soft) look.motion["pearl_mode"] = index else viewModel.setThemeMode(index) }
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1989,6 +1992,7 @@ private fun AudioEffectsSettingsScreen(
     viewModel: SettingsViewModel
 ) {
     val context = LocalContext.current
+    var spectrumExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val visualizerEnabled by viewModel.audioVisualizerEnabled.collectAsStateWithLifecycle()
 
     val triggerEnabled by viewModel.volumeTriggerEnabled.collectAsStateWithLifecycle()
@@ -2033,9 +2037,16 @@ private fun AudioEffectsSettingsScreen(
             }
         }
 
-        com.asmrhelper.ui.play.SpectrumPicker()
+        Row(Modifier.fillMaxWidth().clickable { spectrumExpanded = !spectrumExpanded }
+            .padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.spectrum_settings), Modifier.weight(1f), color = TextPrimary, fontSize = 15.sp)
+            Icon(Icons.Filled.ChevronRight, null, Modifier.rotate(if (spectrumExpanded) 90f else 0f), tint = TextSecondary)
+        }
+        if (spectrumExpanded) {
+            com.asmrhelper.ui.play.SpectrumPicker()
+            com.asmrhelper.ui.play.SpectrumOptions()
+        }
         if (visualizerEnabled) com.asmrhelper.ui.play.SpectrumEntry(com.asmrhelper.ui.studio.LocalStudio.current.vm, Modifier.fillMaxWidth())
-        com.asmrhelper.ui.play.SpectrumOptions()
         SectionSpacer()
 
         SectionHeader(icon = Icons.Filled.AutoAwesome, title = stringResource(R.string.settings_volume_trigger_section))
@@ -2588,6 +2599,26 @@ private fun MusicInteractionSettings() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ScreenAwakeSettings() {
+    val studio = com.asmrhelper.ui.studio.LocalStudio.current
+    SectionHeader(icon = Icons.Filled.MusicNote, title = stringResource(R.string.awake_title))
+    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = CardShape,
+        colors = CardDefaults.cardColors(containerColor = DarkSurface), border = HairlineBorder) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            listOf(AwakePage.MUSIC to R.string.awake_music, AwakePage.LYRICS to R.string.awake_lyrics,
+                AwakePage.PURE to R.string.awake_pure, AwakePage.ASMR to R.string.awake_asmr
+            ).forEach { (page, label) ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(label), Modifier.weight(1f), color = TextPrimary)
+                    Switch(checked = page.enabled(studio.awakePages), onCheckedChange = { studio.changeAwake(page, it) })
+                }
+            }
+            Text(stringResource(R.string.awake_hint), color = TextHint, fontSize = 12.sp)
         }
     }
 }

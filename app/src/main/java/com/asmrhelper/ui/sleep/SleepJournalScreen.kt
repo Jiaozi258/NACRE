@@ -62,8 +62,8 @@ import java.util.Locale
 @Composable
 fun SleepJournalScreen(
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: SleepJournalViewModel = hiltViewModel(),
-    modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 

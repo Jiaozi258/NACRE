@@ -182,6 +182,23 @@ object NeteaseJson {
     }
 
     /** 歌单详情（`/weapi/v6/playlist/detail` → playlist）。 */
+    // The detail response may contain a preview in tracks but the complete order in trackIds.
+    internal fun playlistIds(json: String): List<String> {
+        val ids = JSONObject(json).optJSONObject("playlist")?.optJSONArray("trackIds") ?: return emptyList()
+        return (0 until ids.length()).mapNotNull { i ->
+            ids.optJSONObject(i)?.optLong("id")?.takeIf { it > 0 }?.toString()
+        }
+    }
+
+    internal fun songBatch(json: String) = parseSongArray(JSONObject(json).optJSONArray("songs"))
+
+    internal fun playlistOrder(ids: List<String>, songs: List<RemoteSong>): List<RemoteSong> {
+        if (ids.isEmpty()) return songs
+        val byId = songs.associateBy { it.id }
+        val ordered = ids.mapNotNull(byId::get)
+        return if (ordered.size >= songs.size) ordered else songs
+    }
+
     fun parsePlaylistDetail(json: String): RemotePlaylist? = try {
         val p = JSONObject(json).optJSONObject("playlist") ?: return null
         RemotePlaylist(

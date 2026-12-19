@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.slideshow
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
 import com.asmrhelper.ui.components.AppMenu as DropdownMenu
 import com.asmrhelper.ui.components.AppSlider as Slider
@@ -39,8 +40,8 @@ import java.util.Locale
 
 @Composable
 fun ImageSlideshowContent(
-    viewModel: ImageSlideshowViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
+    viewModel: ImageSlideshowViewModel = hiltViewModel(),
     onBack: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -85,7 +86,7 @@ fun ImageSlideshowContent(
         ) {
             // Back to play page
             IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.ArrowBack, stringResource(R.string.common_back), tint = TextPrimary, modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), tint = TextPrimary, modifier = Modifier.size(20.dp))
             }
 
             // Album dropdown
@@ -193,7 +194,7 @@ fun ImageSlideshowContent(
                 SlideshowMode.Auto -> {
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.slideshow_interval, state.autoIntervalSec), color = TextSecondary, fontSize = 13.sp)
+                        Text(androidx.compose.ui.res.pluralStringResource(R.plurals.slideshow_interval, state.autoIntervalSec, state.autoIntervalSec), color = TextSecondary, fontSize = 13.sp)
                         Slider(value = state.autoIntervalSec.toFloat(),
                             onValueChange = { viewModel.setAutoInterval(it.toInt()) },
                             valueRange = 1f..60f, steps = 58,

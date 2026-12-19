@@ -46,37 +46,6 @@ import com.asmrhelper.ui.theme.TextHint
 import com.asmrhelper.ui.theme.TextPrimary
 import com.asmrhelper.ui.theme.TextSecondary
 
-/** MUSIC 正常模式默认页右上角的「一起听」入口（进入房间后高亮）。 */
-@Composable
-fun ListenTogetherButton(
-    inRoom: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = LocalAccentColor.current
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (inRoom) accent.copy(alpha = 0.22f) else DarkSurfaceVariant.copy(alpha = 0.7f))
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Group,
-            contentDescription = stringResource(R.string.listen_together_title),
-            tint = if (inRoom) accent else TextSecondary,
-            modifier = Modifier.size(16.dp)
-        )
-        Spacer(Modifier.size(5.dp))
-        Text(
-            text = stringResource(R.string.listen_together_title),
-            color = if (inRoom) accent else TextSecondary,
-            fontSize = 12.sp
-        )
-    }
-}
-
 /** 「一起听」房间会话对话框：创建 / 加入 / 复制邀请 / 分享 / 离开。 */
 @Composable
 fun ListenTogetherDialog(

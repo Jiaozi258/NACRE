@@ -95,12 +95,7 @@ class HapticFeedbackController @Inject constructor(
         try {
             val duration = (20 + strength * 80).toLong()
             val amplitude = (strength * 255).toInt().coerceIn(1, 255)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                v.vibrate(VibrationEffect.createOneShot(duration, amplitude))
-            } else {
-                @Suppress("DEPRECATION")
-                v.vibrate(duration)
-            }
+            v.vibrate(VibrationEffect.createOneShot(duration, amplitude))
         } catch (_: Exception) { }
     }
 

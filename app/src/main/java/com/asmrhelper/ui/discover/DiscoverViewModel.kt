@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.asmrhelper.R
 import com.asmrhelper.data.local.db.entity.PlayHistoryEntity
+import com.asmrhelper.data.local.db.entity.historyAudio
 import com.asmrhelper.data.music.MusicSourceManager
 import com.asmrhelper.data.repository.PlayHistoryRepositoryImpl
 import com.asmrhelper.domain.model.Audio
@@ -36,6 +37,7 @@ import javax.inject.Inject
  * 发现页状态机：搜索 / 推荐 / 排行榜 / 最近播放，以及在线流播放。
  * 活动音源由原生平台实现，恒可用。
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class DiscoverViewModel @Inject constructor(
     private val musicSourceManager: MusicSourceManager,
@@ -60,6 +62,14 @@ class DiscoverViewModel @Inject constructor(
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
+    private var searchJob: Job? = null
+    private var nextJob: Job? = null
+    private var artistJob: Job? = null
+    private var favoriteJob: Job? = null
+    private val _nextCursor = MutableStateFlow<String?>(null)
+    val nextCursor = _nextCursor.asStateFlow()
+    private val _appending = MutableStateFlow(false)
+    val appending = _appending.asStateFlow()
     private val _searching = MutableStateFlow(false)
     val searching: StateFlow<Boolean> = _searching.asStateFlow()
 
@@ -179,6 +189,13 @@ class DiscoverViewModel @Inject constructor(
         // 初始拉取 + 音源切换 / 登录状态变化时刷新（登录后能立刻看到歌单/电台/每日推荐）。
         viewModelScope.launch {
             activeSource.flatMapLatest { it.isLoggedIn }.collect {
+                favoriteJob?.cancel()
+                selectionJob?.cancel()
+                _fetchingSongId.value = null
+                _expandedPlaylistId.value = null
+                _expandedPlaylistSongs.value = emptyList()
+                closeArtist()
+                if (_query.value.isNotBlank()) onQueryChange(_query.value)
                 closePlaylist()
                 _charts.value = emptyList()
                 _userPlaylists.value = emptyList()
@@ -213,6 +230,10 @@ class DiscoverViewModel @Inject constructor(
     }
 
     fun onQueryChange(value: String) {
+        searchJob?.cancel()
+        nextJob?.cancel()
+        _nextCursor.value = null
+        _appending.value = false
         _query.value = value
         if (value.isBlank()) {
             _searchResults.value = emptyList()
@@ -234,18 +255,62 @@ class DiscoverViewModel @Inject constructor(
         search(value)
     }
 
-    fun search(query: String) {
+    private fun search(query: String) {
         val source = activeSource.value
         _searching.value = true
-        viewModelScope.launch {
-            coroutineScope {
-                launch { source.search(query, 1).collect { list -> _searchResults.value = list } }
-                launch { source.searchArtists(query).collect { list -> _artistResults.value = list } }
-                launch { source.searchPlaylists(query).collect { list -> _playlistResults.value = list } }
-                launch { source.searchAlbums(query).collect { list -> _albumResults.value = list } }
-                launch { source.searchPodcasts(query).collect { list -> _podcastResults.value = list } }
+        _searchResults.value = emptyList()
+        _artistResults.value = emptyList()
+        _playlistResults.value = emptyList()
+        _albumResults.value = emptyList()
+        _podcastResults.value = emptyList()
+        searchJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(240)
+            try {
+                coroutineScope {
+                    launch {
+                        val page=source.songPage(query,null)
+                        if (query==_query.value && source===activeSource.value) {
+                            _searchResults.value = page.rows.distinctBy { it.sourceId to it.id }
+                            _nextCursor.value = page.next
+                        }
+                    }
+                    launch { source.searchArtists(query).collect { _artistResults.value = it } }
+                    launch { source.searchPlaylists(query).collect { _playlistResults.value = it } }
+                    launch { source.searchAlbums(query).collect { _albumResults.value = it } }
+                    launch { source.searchPodcasts(query).collect { _podcastResults.value = it } }
+                }
+            } catch (e:kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_:Exception) {
+                _messageRes.value = R.string.discovery_retry
+            } finally {
+                if (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive==true) _searching.value=false
             }
-            _searching.value = false
+        }
+    }
+
+    fun moreSongs() {
+        val cursor = _nextCursor.value ?: return
+        if (_appending.value || _searching.value) return
+        val source = activeSource.value
+        val query = _query.value
+        _appending.value=true
+        nextJob=viewModelScope.launch {
+            try {
+                val result = source.songPage(query,cursor)
+                if (source!==activeSource.value || query!=_query.value ||
+                    kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive!=true) return@launch
+                val old = _searchResults.value
+                val merged = (old+result.rows).distinctBy { it.sourceId to it.id }
+                _nextCursor.value = result.next?.takeIf { it!=cursor && merged.size>old.size }
+                _searchResults.value = merged
+            } catch (e:kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_:Exception) {
+                _messageRes.value=R.string.discovery_retry
+            } finally {
+                if (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive==true) _appending.value=false
+            }
         }
     }
 
@@ -255,15 +320,17 @@ class DiscoverViewModel @Inject constructor(
 
     /** 点开搜索结果中的歌手：拉取其歌曲并进入详情。 */
     fun openArtist(artist: RemoteArtist) {
+        artistJob?.cancel()
         _artistDetail.value = artist
         _artistDetailSongs.value = emptyList()
         val source = activeSource.value
-        viewModelScope.launch {
+        artistJob = viewModelScope.launch {
             source.getArtistSongs(artist.id).collect { songs -> _artistDetailSongs.value = songs }
         }
     }
 
     fun closeArtist() {
+        artistJob?.cancel()
         _artistDetail.value = null
         _artistDetailSongs.value = emptyList()
     }
@@ -390,6 +457,7 @@ class DiscoverViewModel @Inject constructor(
 
     /** 点击用户歌单：展开并拉取其歌曲，再点收起。 */
     fun toggleUserPlaylist(playlist: RemotePlaylist) {
+        favoriteJob?.cancel()
         if (_expandedPlaylistId.value == playlist.id) {
             _expandedPlaylistId.value = null
             _expandedPlaylistSongs.value = emptyList()
@@ -398,7 +466,7 @@ class DiscoverViewModel @Inject constructor(
         _expandedPlaylistId.value = playlist.id
         _expandedPlaylistSongs.value = playlist.songs
         val source = activeSource.value
-        viewModelScope.launch {
+        favoriteJob = viewModelScope.launch {
             source.getPlaylist(playlist.id).collect { detail ->
                 if (detail.songs.isNotEmpty()) _expandedPlaylistSongs.value = detail.songs
             }
@@ -412,33 +480,31 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
-    /** 播放在线歌曲：当前可见列表整段成为播放队列（上限 50 首），点的那首立即播。
-     *  所有流地址并发解析，失败/空串的曲目从队列剔除；点的那首失败则提示。
-     *  （Review Focus #3：不把空串塞给 ExoPlayer） */
+    private var selectionJob: Job? = null
+
+    /** Keep every row, including duplicates. Only the requested track needs a URL now. */
     fun playSongs(songs: List<RemoteSong>, index: Int) {
-        if (index !in songs.indices) return
+        val song = songs.getOrNull(index) ?: return
         val source = activeSource.value
-        _fetchingSongId.value = songs[index].id
-        viewModelScope.launch {
+        selectionJob?.cancel()
+        _fetchingSongId.value = song.id
+        selectionJob = viewModelScope.launch {
             try {
                 val quality = settingsRepository.getPlaybackQuality().first()
-                // 上限 50 首，且保证点的那首一定在队列里
-                val head = if (index < 50) songs.take(50) else listOf(songs[index])
-                val resolved = head.map { song ->
-                    async {
-                        val url = runCatching { source.getSongUrl(song.id, quality).first() }.getOrDefault("")
-                        if (url.isBlank()) null else song.toAudio(url)
-                    }
-                }.awaitAll()
-                val tappedIndex = if (index < 50) index else 0
-                val tapped = resolved[tappedIndex]
-                if (tapped == null) {
-                    _messageRes.value = R.string.discover_play_failed
+                val url = source.getSongUrl(song.id, quality).first()
+                if (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive != true) return@launch
+                if (url.isBlank()) {
+                    _messageRes.value = if (source.id == "kugou") R.string.kugou_unavailable else R.string.discover_play_failed
                 } else {
-                    playerManager.handleEvent(PlayerEvent.Play(tapped, resolved.filterNotNull()))
+                    val queue = remoteQueue(songs, source.id)
+                    playerManager.handleEvent(PlayerEvent.Play(queue[index].copy(filePath = url), queue, index))
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _messageRes.value = R.string.discover_play_failed
             } finally {
-                _fetchingSongId.value = null
+                if (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive == true) _fetchingSongId.value = null
             }
         }
     }
@@ -447,8 +513,9 @@ class DiscoverViewModel @Inject constructor(
     fun playRadio(songs: List<RemoteSong>) {
         if (songs.isEmpty()) return
         val source = activeSource.value
+        selectionJob?.cancel()
         _fetchingSongId.value = songs.first().id
-        viewModelScope.launch {
+        selectionJob = viewModelScope.launch {
             try {
                 val quality = settingsRepository.getPlaybackQuality().first()
                 val resolved = songs.map { song ->
@@ -472,15 +539,17 @@ class DiscoverViewModel @Inject constructor(
                 }
                 playerManager.handleEvent(PlayerEvent.PlayRadio(resolved.first(), resolved))
             } finally {
-                _fetchingSongId.value = null
+                if (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive == true) _fetchingSongId.value = null
             }
         }
     }
 
-    /** 播放最近播放里的本地文件：整段最近列表成为队列。 */
+    /** 播放最近记录中的本地和在线歌曲：整段最近列表成为队列。 */
     fun playRecent(entries: List<PlayHistoryEntity>, index: Int) {
         if (index !in entries.indices) return
-        val audios = entries.map { it.toAudio() }
+        selectionJob?.cancel()
+        _fetchingSongId.value = null
+        val audios = entries.map { it.historyAudio() }
         playerManager.handleEvent(PlayerEvent.Play(audios[index], audios))
     }
 
@@ -500,14 +569,6 @@ object DiscoverModule {
     val ALL = listOf(RECOMMEND, DAILY, RADIO, CHARTS, PLAYLISTS, RECENT)
 }
 
-private fun PlayHistoryEntity.toAudio(): Audio = Audio(
-    id = id,
-    title = audioTitle,
-    artist = audioArtist,
-    filePath = filePath,
-    durationMs = durationMs
-)
-
 /** 在线歌曲 → 本地播放模型；流 URL 作为 filePath 交给 ExoPlayer 的 MediaItem.fromUri。 */
 fun RemoteSong.toAudio(streamUrl: String): Audio = Audio(
     id = id.toLongOrNull() ?: 0L,
@@ -521,3 +582,6 @@ fun RemoteSong.toAudio(streamUrl: String): Audio = Audio(
     album = album,
     publishTime = publishTime
 )
+
+internal fun remoteQueue(songs: List<RemoteSong>, source: String): List<Audio> =
+    songs.map { song -> song.toAudio("").let { if (it.sourceId.isBlank()) it.copy(sourceId = source) else it } }

@@ -15,6 +15,20 @@ object YoutubeJson {
     /** 搜索 → 视频列表。 */
     fun parseSearch(json: JSONObject): List<RemoteSong> = parseVideos(json)
 
+    internal fun continuation(node:Any?, depth:Int=0): String? {
+        if (depth>32) return null
+        when(node) {
+            is JSONObject -> {
+                node.optJSONObject("continuationItemRenderer")?.optJSONObject("continuationEndpoint")
+                    ?.optJSONObject("continuationCommand")?.optString("token")?.takeIf { it.isNotBlank() }
+                    ?.let { return it }
+                for (key in node.keys()) continuation(node.opt(key),depth+1)?.let { return it }
+            }
+            is JSONArray -> for (i in 0 until node.length()) continuation(node.opt(i),depth+1)?.let { return it }
+        }
+        return null
+    }
+
     /** 趋势/首页 → 视频列表。 */
     fun parseTrending(json: JSONObject): List<RemoteSong> = parseVideos(json)
 

@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.profile
 
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import com.asmrhelper.ui.studio.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.geometry.Offset
@@ -41,7 +42,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -452,7 +452,7 @@ fun ProfileScreen(
                 )
                 StatCard(
                     modifier = Modifier.weight(1f),
-                    icon = Icons.Filled.QueueMusic,
+                    icon = Icons.AutoMirrored.Filled.QueueMusic,
                     label = stringResource(R.string.profile_stat_playlists),
                     count = playlistCount,
                     color = LocalAccentColor.current
@@ -745,16 +745,25 @@ private fun MusicPlatformRow(
 ) {
     val loggedIn by source.isLoggedIn.collectAsStateWithLifecycle()
     // 无任何登录能力（如 YouTube 匿名源）→ 显示「匿名」，点击不进入登录/退出。
+    val context = LocalContext.current
+    val concept = if (source.id == "kugou")
+        context.packageManager.getLaunchIntentForPackage("com.kugou.android.lite") else null
     val canLogin = source.webLogin != null || source.supportsAccountLogin
     val stateText = when {
         loggedIn -> stringResource(R.string.profile_logged_in)
+        concept != null -> stringResource(R.string.kugou_open)
+        source.id == "kugou" -> stringResource(R.string.kugou_guest)
         !canLogin -> stringResource(R.string.profile_anonymous)
         else -> stringResource(R.string.profile_not_logged_in)
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .appleClickable(enabled = canLogin) { onAction(loggedIn) }
+            .appleClickable(enabled = canLogin || concept != null) {
+                if (concept != null) runCatching { context.startActivity(concept) }.onFailure {
+                    Toast.makeText(context, R.string.kugou_open_failed, Toast.LENGTH_SHORT).show()
+                } else onAction(loggedIn)
+            }
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically

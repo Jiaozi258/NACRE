@@ -1,6 +1,8 @@
 package com.asmrhelper.data.music.qq
 
 import android.content.Context
+import com.asmrhelper.data.music.loadTracks
+import com.asmrhelper.data.music.TrackPage
 import com.asmrhelper.R
 import com.asmrhelper.domain.model.music.RemoteAlbum
 import com.asmrhelper.domain.model.music.RemoteChart
@@ -35,15 +37,13 @@ class QqMusicSource(
     override val id: String = "qq"
     override val displayNameRes: Int = R.string.source_qq
 
-    private var cookie: String = persistedCookie
+    @Volatile private var cookie: String = persistedCookie
     private var nickname: String = persistedNickname
 
     private val _isLoggedIn = MutableStateFlow(hasLoginCookie(persistedCookie))
     override val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
 
-    /** 判定 cookie 是否已登录：提取非零 uin（`uin=o<号码>`；匿名 `uin=0` 视为未登录）。 */
-    private fun hasLoginCookie(c: String): Boolean =
-        QqMusicJson.uin(c).toLongOrNull()?.let { it > 0L } == true
+    private fun hasLoginCookie(c: String) = QqMusicJson.loggedIn(c)
 
     // QQ 音乐登录必须用桌面 UA：移动 UA 下 y.qq.com 会跳到 App 下载页/报错；
     // 桌面 UA 才会渲染顶部「登录」按钮，扫码后 Cookie（uin/qm_keyst/qqmusic_key）落在 y.qq.com。
@@ -51,7 +51,8 @@ class QqMusicSource(
         WebLoginConfig(
             "https://y.qq.com/",
             "https://y.qq.com",
-            setOf("qm_keyst", "qqmusic_key", "uin"),
+            setOf("qm_keyst", "qqmusic_key"),
+            companionKeys = setOf("uin", "wxuin", "login_type", "psrf_qqunionid", "euin"),
             userAgent = USER_AGENT,
             hintRes = R.string.login_qq_hint
         )
@@ -95,7 +96,7 @@ class QqMusicSource(
         }.distinct()
         val result = prefixes.firstNotNullOfOrNull { prefix ->
             val param = JSONObject()
-                .put("uin", "0")
+                .put("uin", QqMusicJson.uin(cookie).ifBlank { "0" })
                 .put("guid", "10000")
                 .put("songmid", JSONArray().put(songId))
                 .put("filename", JSONArray().put("$prefix$songId$songId" + if (prefix == "F000") ".flac" else ".mp3"))
@@ -126,12 +127,66 @@ class QqMusicSource(
         emit(QqMusicJson.parseLyric(post("music.musichallSong.PlayLyricInfo", "GetPlayLyricInfo", param)))
     }
 
+    private suspend fun songDetail(mid: String) = QqMusicJson.songDetail(
+        post("music.pf_song_detail_svr", "get_song_detail_yqq", JSONObject().put("song_mid", mid))
+    )
+
     override fun getCoverUrl(songId: String): Flow<String> = flow {
-        // QQ 封面走公开图床，songId 即 songmid：300×300 专辑封面。
-        emit("https://y.gtimg.cn/music/photo_new/T002R300x300M000$songId.jpg")
+        emit(songDetail(songId)?.coverUrl.orEmpty())
     }
-    override fun getSongDetail(songId: String): Flow<RemoteSong> = flow {}
-    override fun getPlaylist(playlistId: String): Flow<RemotePlaylist> = flow { emit(RemotePlaylist("", "")) }
+
+    override fun getSongDetail(songId: String): Flow<RemoteSong> = flow {
+        songDetail(songId)?.let { emit(it) }
+    }
+
+    override fun searchPlaylists(keyword: String): Flow<List<RemotePlaylist>> = flow {
+        val param = JSONObject().put("query", keyword).put("search_type", 3)
+            .put("page_num", 30).put("page_id", 1).put("highlight", 0)
+        val body = QqMusicJson.data(post("music.adaptor.SearchAdaptor", "do_search_v2", param))
+            ?.optJSONObject("body")
+        emit(QqMusicJson.playlists(body?.let {
+            QqMusicJson.searchItems(it, "item_songlist") ?: QqMusicJson.searchItems(it, "item_playlist")
+        }))
+    }
+
+    private suspend fun myPlaylists() = QqMusicJson.data(post(
+        "music.musicasset.PlaylistBaseRead", "GetPlaylistByUin", JSONObject().put("uin", QqMusicJson.uin(cookie))
+    ))?.optJSONArray("v_playlist")
+
+    override suspend fun checkConnection() = isLoggedIn.value && myPlaylists() != null
+
+    override fun getUserPlaylists(): Flow<List<RemotePlaylist>> = flow {
+        val owner = cookie
+        if (!hasLoginCookie(owner)) {
+            emit(emptyList())
+            return@flow
+        }
+        val lists = QqMusicJson.playlists(myPlaylists()).toMutableList()
+        val seen = lists.mapTo(mutableSetOf()) { it.id }
+        val euin = com.asmrhelper.util.Cookies.select(owner, setOf("euin")).substringAfter('=', "")
+        var offset = 0
+        while (euin.isNotBlank() && owner == cookie) {
+            val param = JSONObject().put("uin", euin).put("offset", offset).put("size", 50)
+            val data = QqMusicJson.data(post("music.musicasset.PlaylistFavRead", "CgiGetPlaylistFavInfo", param)) ?: break
+            val rows = data.optJSONArray("v_list") ?: break
+            val next = QqMusicJson.playlists(rows).filter { seen.add(it.id) }
+            if (next.isEmpty()) break
+            lists.addAll(next)
+            offset += rows.length()
+            if (offset >= data.optInt("total", Int.MAX_VALUE) || data.optInt("hasmore", 1) == 0) break
+        }
+        emit(if (owner == cookie) lists else emptyList())
+    }
+
+    override fun getPlaylist(playlistId: String): Flow<RemotePlaylist> = flow {
+        val id = playlistId.toLongOrNull() ?: return@flow
+        qqPlaylist(playlistId) { offset, limit ->
+            val param = JSONObject().put("disstid", id).put("dirid", 0).put("tag", true)
+                .put("song_begin", offset).put("song_num", limit).put("userinfo", true)
+                .put("orderlist", true).put("onlysonglist", false)
+            post("music.srfDissInfo.DissInfo", "CgiGetDiss", param)
+        }?.let { emit(it) }
+    }
 
     /** 排行榜/推荐需登录；未登录时匿名返回 500003，解析器返回空，不崩溃。 */
     override fun getRecommendations(): Flow<List<RemoteSong>> = flow {
@@ -140,9 +195,12 @@ class QqMusicSource(
     }
 
     override fun getChartDetail(chart: RemoteChart): Flow<RemotePlaylist> = flow {
-        val param = JSONObject().put("topId", chart.id.toIntOrNull() ?: return@flow)
-            .put("offset", 0).put("num", 100)
-        val tracks = QqMusicJson.parseChartSongs(post("musicToplist.ToplistInfo", "GetDetail", param))
+        val chartId = chart.id.toIntOrNull() ?: return@flow
+        val tracks = loadTracks { page ->
+            val param = JSONObject().put("topId", chartId).put("offset", (page-1)*100).put("num",100)
+            val rows = QqMusicJson.parseChartSongs(post("musicToplist.ToplistInfo","GetDetail",param))
+            TrackPage(rows,rows.size>=100)
+        }
         emit(RemotePlaylist(chart.id, chart.name, chart.coverUrl, tracks))
     }
 
@@ -157,6 +215,7 @@ class QqMusicSource(
     }
 
     override fun importLogin(cookie: String, nickname: String) {
+        if (!hasLoginCookie(cookie)) return
         this.cookie = cookie
         this.nickname = nickname
         _isLoggedIn.value = hasLoginCookie(cookie)

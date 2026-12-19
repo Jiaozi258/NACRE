@@ -1,9 +1,11 @@
 package com.asmrhelper.ui.play
 
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import com.asmrhelper.player.room
 import androidx.compose.material3.MaterialTheme
 import com.asmrhelper.ui.studio.*
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
@@ -55,11 +57,8 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -150,6 +149,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun MusicNormalScreen(
+    onLyricsVisible: (Boolean) -> Unit,
     onToggleMode: () -> Unit = {},
     onToggleMusicStyle: () -> Unit = {},
     onNavigateToLibrary: (Int) -> Unit = {},
@@ -230,6 +230,10 @@ fun MusicNormalScreen(
     }
     androidx.activity.compose.BackHandler(pagerState.currentPage != 1 || coverOpened,backToDefault)
     val lyricPage = pagerState.currentPage == 2 || coverOpened
+    androidx.compose.runtime.DisposableEffect(lyricPage) {
+        onLyricsVisible(lyricPage)
+        onDispose { onLyricsVisible(false) }
+    }
     val layer = look.motion["music_layer"]
     val linked = form==2 && look.spectrumStyle in listOf(2,6) && layer==0
     val showMeter = visualizerEnabled && layer!=3 && (layer!=2 || lyricPage)
@@ -252,16 +256,9 @@ fun MusicNormalScreen(
     var showAmbientDialog by remember { mutableStateOf(false) }
     var showListenTogetherDialog by remember { mutableStateOf(false) }
 
-    val custom = Illustrated && !look.musicBase
-    val darkBackdrop = if (custom) musicBackdropDark(backgroundMode, state.backgroundImagePath)
-        else Soft && !look.musicBase &&
-            (backgroundMode != PlaybackBackgroundMode.SYSTEM_SOLID && (backgroundMode != PlaybackBackgroundMode.CUSTOM_IMAGE ||
-                state.backgroundImagePath != null) || isSystemInDarkTheme())
-    val playerColors = when {
-        custom -> LocalAppColors.current.forBackdrop(darkBackdrop)
-        darkBackdrop -> PearlColors.copy(textPrimary = Color.White, textSecondary = Color(0xFFE4E5ED), textHint = Color(0xFFD7DBE4))
-        else -> LocalAppColors.current
-    }
+    val custom = !Styled || !look.musicBase
+    val darkBackdrop = custom && musicBackdropDark(backgroundMode, state.backgroundImagePath)
+    val playerColors = if (custom) LocalAppColors.current.forBackdrop(darkBackdrop) else LocalAppColors.current
     val playerAccent = if (custom) Style.playbackAccent(darkBackdrop) else LocalAccentColor.current
     PlayerLens(
         modifier = Modifier
@@ -320,8 +317,8 @@ fun MusicNormalScreen(
         VerticalPager(state = pagerState, userScrollEnabled = !coverOpened, modifier = Modifier.fillMaxSize()
             .graphicsLayer { alpha = 1f-reveal; scaleX=1f+.13f*reveal; scaleY=scaleX }) { page ->
             CompositionLocalProvider(
-                LocalAppColors provides (if (page == 2 && !custom) LocalAppColors.current else playerColors),
-                LocalAccentColor provides (if (page == 2) LocalAccentColor.current else playerAccent)
+                LocalAppColors provides playerColors,
+                LocalAccentColor provides playerAccent
             ) {
                 when (page) {
                     2 -> lyricContent()
@@ -389,19 +386,10 @@ fun MusicNormalScreen(
                 .padding(top = 6.dp, start = 16.dp)
         )
 
-        // 右上角「一起听」入口（仅在默认页显示）
+        // 一起听与其他播放功能共用更多菜单。
         if (Styled) PearlIcon(Icons.Filled.MoreHoriz, stringResource(R.string.menu_title), { showMenuDialog = true },
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 6.dp, end = 14.dp))
-        if (pagerState.currentPage == 1) {
-            ListenTogetherButton(
-                inRoom = listenTogetherState.inRoom,
-                onClick = { showListenTogetherDialog = true },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 6.dp, end = if (Styled) 76.dp else 16.dp)
-            )
-        }
+
     }
 
     // ── 更多菜单（与沉浸模式一致 + 写歌评）─────────────────
@@ -422,6 +410,11 @@ fun MusicNormalScreen(
                         effects = { showMenuDialog = false; showEffectsDialog = true },
                         share = { showMenuDialog = false; currentAudio?.let { ShareHelper.share(context, it) } }
                     )
+                    MenuRow(stringResource(R.string.listen_together_title),
+                        if (listenTogetherState.inRoom) stringResource(R.string.room_active) else "", Icons.Filled.Group) {
+                        showMenuDialog = false
+                        showListenTogetherDialog = true
+                    }
                     Entry(Panel.CLIP) { showMenuDialog = false }
                     Entry(Panel.PURE) { showMenuDialog = false }
                     Entry(Panel.BACKDROP) { showMenuDialog = false }
@@ -447,24 +440,24 @@ fun MusicNormalScreen(
                     MenuRow(
                         stringResource(R.string.lyric_mode),
                         stringResource(if (lyricsMode == LyricMode.SCROLL) R.string.lyric_mode_scroll else R.string.lyric_mode_jump),
-                        Icons.Filled.Notes
+                        Icons.AutoMirrored.Filled.Notes
                     ) {
                         viewModel.setLyricsMode(if (lyricsMode == LyricMode.SCROLL) LyricMode.JUMP else LyricMode.SCROLL)
                     }
-                    MenuRow(stringResource(R.string.menu_queue), "", Icons.Filled.QueueMusic) { showMenuDialog = false; showQueueDialog = true }
+                    MenuRow(stringResource(R.string.menu_queue), "", Icons.AutoMirrored.Filled.QueueMusic) { showMenuDialog = false; showQueueDialog = true }
                     MenuRow(stringResource(R.string.menu_background), "", Icons.Filled.Image) { showMenuDialog = false; showBackgroundDialog = true }
                     if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,1)) MenuRow(stringResource(R.string.menu_quality), "", Icons.Filled.HighQuality) { showMenuDialog = false; showQualityDialog = true }
                     MenuRow(stringResource(R.string.menu_lyrics_edit), "", Icons.Filled.Edit) { showMenuDialog = false; showLyricsEditDialog = true }
                     MenuRow(stringResource(R.string.menu_song_note), "", Icons.Filled.RateReview) { showMenuDialog = false; showSongNoteDialog = true }
                     if (currentAudio?.isRemoteSong() != true) {
-                        MenuRow(stringResource(R.string.menu_playlist), "", Icons.Filled.PlaylistPlay) { showMenuDialog = false; showPlaylistDialog = true }
+                        MenuRow(stringResource(R.string.menu_playlist), "", Icons.AutoMirrored.Filled.PlaylistPlay) { showMenuDialog = false; showPlaylistDialog = true }
                     }
                     MenuRow(stringResource(R.string.menu_toolbox), "", Icons.Filled.Build) { showMenuDialog = false; showToolboxDialog = true }
                     if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,2)) MenuRow(stringResource(R.string.menu_effects), "", Icons.Filled.GraphicEq) { showMenuDialog = false; showEffectsDialog = true }
                     MenuRow(stringResource(R.string.menu_slice), "", Icons.Filled.ContentCut) { showMenuDialog = false; showSliceDialog = true }
                     if (Styled) {
                         MenuRow(stringResource(R.string.library_title), "", Icons.Filled.LibraryMusic) { showMenuDialog = false; onNavigateToLibrary(0) }
-                        MenuRow(stringResource(R.string.play_menu_playlist), "", Icons.Filled.QueueMusic) { showMenuDialog = false; onNavigateToPlaylist() }
+                        MenuRow(stringResource(R.string.play_menu_playlist), "", Icons.AutoMirrored.Filled.QueueMusic) { showMenuDialog = false; onNavigateToPlaylist() }
                         MenuRow(stringResource(R.string.play_menu_images), "", Icons.Filled.Slideshow) { showMenuDialog = false; onNavigateToSlideshow() }
                         MenuRow(stringResource(R.string.play_menu_background), "", Icons.Filled.Image) { showMenuDialog = false; onNavigateToBackground() }
                         MenuRow(stringResource(R.string.play_menu_trigger_pad), "", Icons.Filled.GraphicEq) { showMenuDialog = false; onNavigateToTriggerPad() }
@@ -491,15 +484,15 @@ fun MusicNormalScreen(
             onDismissRequest = { showQueueDialog = false },
             title = { Text(stringResource(R.string.menu_queue), color = TextPrimary) },
             text = {
-                Column(
-                    modifier = Modifier
-                        .height(360.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    if (playlist.isEmpty()) {
+                val list = androidx.compose.foundation.lazy.rememberLazyListState(
+                    initialFirstVisibleItemIndex = (currentIndex - 2).coerceAtLeast(0)
+                )
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.height(360.dp), state = list) {
+                    if (playlist.isEmpty()) item {
                         Text(stringResource(R.string.queue_empty), color = TextHint, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
                     }
-                    playlist.forEachIndexed { index, audio ->
+                    items(playlist.size) { index ->
+                        val audio = playlist[index]
                         val isCurrent = index == currentIndex
                         Row(
                             modifier = Modifier
@@ -535,14 +528,14 @@ fun MusicNormalScreen(
 
     // ── 定时 ───────────────────────────────────────────
     if (showTimerDialog) {
-        var minutes by remember { mutableStateOf(30) }
+        var minutes by remember { androidx.compose.runtime.mutableIntStateOf(30) }
         FrostedAlertDialog(
             sheet = true, scroll = true,
             onDismissRequest = { showTimerDialog = false },
             title = { Text(stringResource(R.string.play_sleep_timer), color = TextPrimary) },
             text = {
                 Column {
-                    Text(stringResource(R.string.play_timer_stop_after, minutes), color = TextSecondary, fontSize = 14.sp)
+                    Text(androidx.compose.ui.res.pluralStringResource(R.plurals.play_timer_stop_after, minutes, minutes), color = TextSecondary, fontSize = 14.sp)
                     Slider(
                         value = minutes.toFloat(),
                         onValueChange = { minutes = it.toInt() },
@@ -574,6 +567,7 @@ fun MusicNormalScreen(
         val sourceText = when (audio?.sourceId) {
             "netease" -> stringResource(R.string.source_netease)
             "qq" -> stringResource(R.string.source_qq)
+            "kugou" -> stringResource(R.string.source_kugou)
             else -> stringResource(R.string.song_info_source_local)
         }
         FrostedAlertDialog(
@@ -941,8 +935,8 @@ fun MusicNormalScreen(
     // ── 切片 ───────────────────────────────────────────
     if (showSliceDialog) {
         val duration = state.playerState.durationMs
-        var startMs by remember(duration) { mutableStateOf(0f) }
-        var endMs by remember(duration) { mutableStateOf(duration.toFloat()) }
+        var startMs by remember(duration) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        var endMs by remember(duration) { androidx.compose.runtime.mutableFloatStateOf(duration.toFloat()) }
         FrostedAlertDialog(
             sheet = true, scroll = true,
             onDismissRequest = { showSliceDialog = false },
@@ -1318,6 +1312,7 @@ private fun EqualizerPanel(
                 audio == null -> stringResource(R.string.song_info_source_local)
                 audio.sourceId == "netease" -> stringResource(R.string.source_netease)
                 audio.sourceId == "qq" -> stringResource(R.string.source_qq)
+                audio.sourceId == "kugou" -> stringResource(R.string.source_kugou)
                 audio.sourceId.isNotBlank() -> audio.sourceId
                 else -> stringResource(R.string.song_info_source_local)
             }
@@ -1480,9 +1475,9 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ScrollingLyrics(
     lines: List<WordLyricLine>,
+    modifier: Modifier = Modifier,
     captionLines: List<WordLyricLine> = emptyList(),
     progressMs: Long,
-    modifier: Modifier = Modifier,
     fontSize: Int = 16,
     lineSpacing: Float = 1.5f,
     alignment: Int = 0,
@@ -1599,7 +1594,7 @@ private fun NormalControls(
                 PearlIcon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     stringResource(if (isPlaying) R.string.play_pause else R.string.play_play), onPlayPause, primary = true)
                 PearlIcon(Icons.Filled.SkipNext, stringResource(R.string.play_next_track), onNext)
-                IconButton(onClick = onQueue) { Icon(Icons.Filled.QueueMusic, stringResource(R.string.menu_queue), tint = TextSecondary) }
+                IconButton(onClick = onQueue) { Icon(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.menu_queue), tint = TextSecondary) }
                 return@Row
             }
             IconButton(onClick = onToggleFavorite) {
@@ -1624,7 +1619,7 @@ private fun NormalControls(
                 Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.play_next_track), tint = TextPrimary)
             }
             IconButton(onClick = onQueue) {
-                Icon(Icons.Filled.QueueMusic, contentDescription = stringResource(R.string.menu_queue), tint = TextSecondary)
+                Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = stringResource(R.string.menu_queue), tint = TextSecondary)
             }
             IconButton(onClick = onMenu) {
                 Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.menu_title), tint = TextSecondary)

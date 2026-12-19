@@ -1,6 +1,16 @@
 package com.asmrhelper.ui.theme
 
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.interaction.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.invalidateDraw
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
@@ -11,6 +21,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.font.FontFamily
 
+// Keep visible hardware-keyboard focus without drawing a touch target on pointer down.
+private object FocusOnly : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): androidx.compose.ui.node.DelegatableNode = object : Modifier.Node(), DrawModifierNode {
+        private var focused = false
+        override fun onAttach() {
+            coroutineScope.launch {
+                interactionSource.interactions.collect {
+                    if (it is FocusInteraction) {
+                        focused = it is FocusInteraction.Focus
+                        invalidateDraw()
+                    }
+                }
+            }
+        }
+        override fun ContentDrawScope.draw() {
+            drawContent()
+            if (focused) drawRect(Color(0xFF659DFF), style = Stroke(2.dp.toPx()))
+        }
+    }
+    override fun equals(other: Any?) = this === other
+    override fun hashCode() = 914
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ASMRHelperTheme(
     preset: ThemePreset = ThemePreset.APPLE_BLUE,
@@ -21,7 +55,8 @@ fun ASMRHelperTheme(
 ) {
     val style = appearance.style
     val soft = appearance.soft
-    val accent = if (style.illustrated) style.accent() else if (soft) ThemePreset.entries.getOrNull(appearance.tint)?.accent ?: Iris else preset.accent
+    val baseAccent = if (style.illustrated) style.accent() else if (soft) ThemePreset.entries.getOrNull(appearance.tint)?.accent ?: Iris else preset.accent
+    val accent = if (soft && darkTheme) androidx.compose.ui.graphics.lerp(baseAccent, Color.White, .5f) else baseAccent
     val appColors = style.colors(darkTheme)
 
     val colorScheme = if (darkTheme) {
@@ -81,7 +116,13 @@ fun ASMRHelperTheme(
             colorScheme = scheme,
             shapes = shapes,
             typography = style.typography(customFontFamily),
-            content = content
+            content = {
+                CompositionLocalProvider(
+                    LocalIndication provides FocusOnly,
+                    androidx.compose.material3.LocalRippleConfiguration provides null,
+                    content = content
+                )
+            }
         )
     }
 }

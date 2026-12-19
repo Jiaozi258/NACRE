@@ -19,7 +19,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun Modifier.sceneBackdrop(style: ThemeStyle=Style, subdued:Boolean=false, preview:Boolean=false,
                                     water:Boolean=false, beat:State<Float>?=null):Modifier {
-    if(!style.illustrated)return background(if(style==ThemeStyle.PEARL) Pearl else DarkBackground)
+    if(!style.illustrated)return background(if(style==ThemeStyle.PEARL) LocalThemeColors.current.background else DarkBackground)
     val look=LocalAppearance.current
     val clock=if(!preview&&!LowMotion&&look.animatedScenes)sceneTime() else null
     val image=when(style) {
@@ -55,7 +55,7 @@ internal fun Modifier.sceneBackdrop(style: ThemeStyle=Style, subdued:Boolean=fal
         }
         val waterMesh=if(jelly && water && clock!=null) FloatArray(2*25*33) else null
         val fish=Path().apply {
-            moveTo(-1f,0f);quadraticBezierTo(.12f,-.86f,1f,0f);quadraticBezierTo(.12f,.78f,-1f,0f)
+            moveTo(-1f,0f);quadraticTo(.12f,-.86f,1f,0f);quadraticTo(.12f,.78f,-1f,0f)
             lineTo(-1.48f,-.38f);lineTo(-1.48f,.37f);close()
         }
         onDrawBehind {

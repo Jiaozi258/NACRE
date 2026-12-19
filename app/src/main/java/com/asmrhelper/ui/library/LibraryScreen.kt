@@ -101,10 +101,10 @@ import com.asmrhelper.util.ShareReceiver
 @Composable
 fun LibraryScreen(
     onPlayAudio: (Audio) -> Unit,
+    modifier: Modifier = Modifier,
     currentPlayingAudioId: Long? = null,
     onBack: () -> Unit = {},
     initialTabIndex: Int = 0,
-    modifier: Modifier = Modifier,
     onSetBackground: (Audio) -> Unit = {},
     viewModel: FavoritesViewModel = hiltViewModel()
 ) {

@@ -73,6 +73,7 @@ class MusicSourceManager @Inject constructor(
                 }
             }
             when (config.id) {
+                "kugou" -> com.asmrhelper.data.music.kugou.KugouMusicSource(okHttpClient)
                 "qq" -> QqMusicSource(
                     client = okHttpClient,
                     context = context,

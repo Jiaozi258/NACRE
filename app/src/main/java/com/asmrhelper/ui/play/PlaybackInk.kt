@@ -36,14 +36,19 @@ internal fun photoIsDark(path: String): Boolean {
     return state.value
 }
 
-internal fun AppColors.forBackdrop(dark: Boolean) = if (dark)
-    copy(textPrimary = Color.White, textSecondary = Color(0xFFF0F5FA), textHint = Color(0xFFE5E9F3))
-else copy(textPrimary = Color(0xFF101A23), textSecondary = Color(0xFF17232D), textHint = Color(0xFF26363C))
+internal fun AppColors.forBackdrop(dark: Boolean): AppColors {
+    val surfaces = if (useLightInk(surface.luminance()) == dark) this
+        else if (dark) DarkAppColors else LightAppColors
+    return if (dark) surfaces.copy(textPrimary = Color.White, textSecondary = Color(0xFFF0F5FA), textHint = Color(0xFFE5E9F3))
+    else surfaces.copy(textPrimary = Color(0xFF101A23), textSecondary = Color(0xFF17232D), textHint = Color(0xFF26363C))
+}
 
 internal fun ThemeStyle.playbackAccent(dark: Boolean) = when {
     !dark -> Color(0xFF123653)
     this == ThemeStyle.GLASS -> Color(0xFF91F9E7)
-    this == ThemeStyle.FRESH -> Color(0xFF9FDAFF)
+    this == ThemeStyle.FRESH -> Color(0xFFB9E6FF)
+    this == ThemeStyle.VAPOR -> Color(0xFFFFC9F0)
+    this == ThemeStyle.CLASSIC || this == ThemeStyle.PEARL -> Color(0xFFD1E3FF)
     else -> accent()
 }
 
@@ -52,4 +57,32 @@ internal fun musicBackdropDark(mode: PlaybackBackgroundMode, path: String?): Boo
     mode == PlaybackBackgroundMode.CUSTOM_IMAGE && path != null -> photoIsDark(path)
     mode == PlaybackBackgroundMode.SYSTEM_SOLID || mode == PlaybackBackgroundMode.CUSTOM_IMAGE -> isSystemInDarkTheme()
     else -> true
+}
+
+/** Preserve cover hues when distinct. A monochrome cover needs a second hue.
+ *  Bound brightness before compositing, so moving the colors never flashes behind lyrics. */
+internal fun flowColors(first: Color, second: Color): Pair<Color, Color> {
+    fun hue(c: Color): Float? {
+        val hi = maxOf(c.red,c.green,c.blue)
+        val span = hi - minOf(c.red,c.green,c.blue)
+        if (span < .065f) return null
+        val part = when (hi) {
+            c.red -> (c.green - c.blue) / span
+            c.green -> (c.blue - c.red) / span + 2
+            else -> (c.red - c.green) / span + 4
+        }
+        return (part * 60f + 360f) % 360f
+    }
+    fun tone(angle: Float, value: Float): Color {
+        var color = Color.hsv(angle, .74f, value)
+        while (color.luminance() > .105f) {
+            color = Color(color.red * .94f, color.green * .94f, color.blue * .94f)
+        }
+        return color
+    }
+    val h1 = hue(first) ?: hue(second)?.let { (it + 270f) % 360f }
+        ?: if (first.luminance() > .5f) 195f else 249f
+    val h2 = hue(second)?.takeIf { kotlin.math.abs(it - h1) in 46f..314f }
+        ?: (h1 + 98f) % 360f
+    return tone(h1, .58f) to tone(h2, .87f)
 }

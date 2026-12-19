@@ -168,7 +168,7 @@ fun PlayScreen(
                                 .then(if (blurBackgroundImage) Modifier.blur(40.dp) else Modifier),
                             contentScale = ContentScale.Crop
                         )
-                        if (!Styled) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)))
+
                     }
                 }
             }
@@ -207,16 +207,15 @@ fun PlayScreen(
         val custom = !base || state.backgroundImagePath != null || state.hypnosisEnabled
         val photo = state.backgroundImagePath
         val dark = when {
-            Illustrated && photo != null -> photoIsDark(photo)
+            photo != null && !state.hypnosisEnabled -> photoIsDark(photo)
             state.hypnosisEnabled || state.backgroundImagePath != null -> true
-            else -> backdrop.colors.map { it.luminance() }.average() < (if (Illustrated) .18 else .32)
+            else -> backdrop.colors.map { it.luminance() }.average() < .18
         }
         val ink = when {
-            Illustrated && custom -> LocalAppColors.current.forBackdrop(dark)
-            Soft && custom && dark -> DarkAppColors.copy(textHint = Color.White, textSecondary = Color.White)
+            custom -> LocalAppColors.current.forBackdrop(dark)
             else -> LocalAppColors.current
         }
-        val accent = if (Illustrated && custom) Style.playbackAccent(dark) else LocalAccentColor.current
+        val accent = if (custom) Style.playbackAccent(dark) else LocalAccentColor.current
         CompositionLocalProvider(LocalAppColors provides ink, LocalAccentColor provides accent) {
         fun tool(id: Int) {
             when(id) {
@@ -1227,7 +1226,7 @@ fun PlayScreen(
         )
     }
 
-    // 小游戏选择对话框（2048 / 扫雷）
+    // 小游戏选择对话框
     if (showGameDialog) {
         FrostedAlertDialog(
             sheet = true, scroll = true,
@@ -1235,6 +1234,15 @@ fun PlayScreen(
             title = { Text(stringResource(R.string.mini_game_title), color = TextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.pigeon_game),
+                        color = LocalAccentColor.current, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                viewModel.setActiveGame(MiniGame.PIGEON)
+                                showGameDialog = false
+                            }.padding(vertical = 12.dp)
+                    )
                     Text(
                         text = stringResource(R.string.mini_game_2048),
                         color = LocalAccentColor.current,
@@ -1404,11 +1412,11 @@ private fun BreathingOverlay() {
 @Composable
 private fun TriggerEffectOverlay(
     triggerFlow: SharedFlow<TriggerEffectConfig>,
+    modifier: Modifier = Modifier,
     particleCount: Int = 16,
-    modifier: Modifier = Modifier
 ) {
     var particles by remember { mutableStateOf(listOf<TriggerParticle>()) }
-    var frameTick by remember { mutableStateOf(0L) }
+    var frameTick by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
 
     // Keep particleCount reactive inside long-lived LaunchedEffect
     val currentParticleCount by rememberUpdatedState(particleCount)

@@ -79,9 +79,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -134,8 +134,8 @@ internal fun rememberPlaybackColors(coverModel: Any?, contrastMode: Boolean): Pa
 fun AudioReactiveBackground(
     coverUrl: String?,
     visualSource: com.asmrhelper.ui.play.PlayViewModel,
-    mode: PlaybackBackgroundMode = PlaybackBackgroundMode.BLURRED_COVER,
     modifier: Modifier = Modifier,
+    mode: PlaybackBackgroundMode = PlaybackBackgroundMode.BLURRED_COVER,
     visualizerEnabled: Boolean = true,
     contrastMode: Boolean = false,
     coverFilePath: String? = null,
@@ -152,7 +152,7 @@ fun AudioReactiveBackground(
     val (primary, secondary) = palette ?: rememberPlaybackColors(coverModel, contrastMode)
 
     val transition = rememberInfiniteTransition(label = "coverBg")
-    val scale by if (LowMotion) remember { mutableStateOf(1f) } else transition.animateFloat(
+    val scale by if (LowMotion) remember { androidx.compose.runtime.mutableFloatStateOf(1f) } else transition.animateFloat(
         initialValue = 1f,
         targetValue = 1.18f,
         animationSpec = infiniteRepeatable(
@@ -161,17 +161,17 @@ fun AudioReactiveBackground(
         ),
         label = "coverScale"
     )
-    // 空闲也流动：一条横移的高光带 + 次色呼吸，无 FFT 数据时背景依旧有动感
-    val drift by if (LowMotion) remember { mutableStateOf(0.5f) } else transition.animateFloat(
+    // Use a continuous cycle for the two color fields.
+    val drift by if (LowMotion) remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) } else transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(durationMillis = 11500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
         label = "flowDrift"
     )
-    val breathe by if (LowMotion) remember { mutableStateOf(1f) } else transition.animateFloat(
+    val breathe by if (LowMotion) remember { androidx.compose.runtime.mutableFloatStateOf(1f) } else transition.animateFloat(
         initialValue = 0.8f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -213,49 +213,31 @@ fun AudioReactiveBackground(
                                 )
                             )
                     )
+                    // Confine the dimming to generated cover blur. User photos keep their exposure.
+                    val shade = remember(primary, secondary) {
+                        val peak = maxOf(primary.luminance(), secondary.luminance())
+                        .18f + .44f * kotlin.math.sqrt(peak)
+                    }
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = shade)))
                 }
             }
-            // 双色流动：无封面，主/次色色场 + 游走柔光斑 + 斜向高光带，流动更明显
             PlaybackBackgroundMode.FOLIA_DUOTONE -> {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    // 主/次色随 drift 左右推移的三段渐变，色场本身也在动
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(primary, secondary, primary),
-                            start = Offset(w * drift * 0.7f, 0f),
-                            end = Offset(w * (0.6f + 0.7f * drift), h)
-                        ),
-                        size = Size(w, h)
-                    )
-                    // 两团游走柔光：更大、更亮、沿对角移动
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(secondary.copy(alpha = 0.9f), Color.Transparent),
-                            center = Offset(w * (0.1f + 0.8f * drift), h * (0.15f + 0.35f * drift)),
-                            radius = w * 1.1f
-                        ),
-                        size = Size(w, h)
-                    )
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(primary.copy(alpha = 0.55f * (0.4f + 0.6f * breathe)), Color.Transparent),
-                            center = Offset(w * (0.9f - 0.8f * drift), h * (0.85f - 0.35f * drift)),
-                            radius = w * 1.15f
-                        ),
-                        size = Size(w, h)
-                    )
-                    // 斜向高光带扫过画面，强化"流动感"
-                    val sweep = drift * w * 1.8f - w * 0.4f
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.16f), Color.Transparent),
-                            start = Offset(sweep, 0f),
-                            end = Offset(sweep + w * 0.7f, h)
-                        ),
-                        size = Size(w, h)
-                    )
+                val (a, b) = remember(primary, secondary) {
+                    com.asmrhelper.ui.play.flowColors(primary, secondary)
+                }
+                Canvas(Modifier.fillMaxSize()) {
+                    if (size.minDimension <= 0f) return@Canvas
+                    val angle = drift * 2f * kotlin.math.PI.toFloat()
+                    val x = kotlin.math.cos(angle)
+                    val y = kotlin.math.sin(angle)
+                    val reach = size.maxDimension * .73f
+                    val axis = Offset(size.width * .38f * x, size.height * .34f * y)
+                    drawRect(Brush.linearGradient(listOf(a,b), center - axis, center + axis))
+                    val curl = Offset(size.width * .38f * y, -size.height * .36f * x)
+                    drawRect(Brush.radialGradient(listOf(b, b.copy(alpha=.55f), b.copy(alpha=0f)),
+                        center + curl, reach * breathe))
+                    drawRect(Brush.radialGradient(listOf(a, a.copy(alpha=.65f), a.copy(alpha=0f)),
+                        center - curl, reach * (1.8f - breathe)))
                 }
             }
             PlaybackBackgroundMode.SYSTEM_SOLID -> {
@@ -273,12 +255,6 @@ fun AudioReactiveBackground(
                             .fillMaxSize()
                             .graphicsLayer { scaleX = scale; scaleY = scale }
                             .then(if (blurCustomImage) Modifier.blur(40.dp) else Modifier)
-                    )
-                    // 暗色遮罩保证前景歌词/文字可读
-                    if (!Illustrated) Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.35f))
                     )
                 } else {
                     val solid = if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
@@ -418,13 +394,13 @@ fun FoliaCommandBar(
     onSeek: (Long) -> Unit,
     onToggleFavorite: () -> Unit,
     onCycleLoopMode: () -> Unit,
+    modifier: Modifier = Modifier,
     onBluetoothDevices: () -> Unit = {},
     onMore: () -> Unit,
     onAddToPlaylist: (() -> Unit)? = null,
     onToggleMusicStyle: (() -> Unit)? = null,
     timerActive: Boolean = false,
     timerRemainingMs: Long = 0L,
-    modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
     val loopIcon = when (loopMode) {
@@ -443,14 +419,14 @@ fun FoliaCommandBar(
     )
     var expanded by remember { mutableStateOf(false) }
     var dragValue by remember { mutableStateOf<Float?>(null) }
-    var interactionTick by remember { mutableStateOf(0) }
+    var interactionTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val shownValue = dragValue ?: progress.coerceIn(0f, 1f)
 
     val timeout = com.asmrhelper.ui.studio.LocalStudio.current.collapseSeconds
     var touching by remember { mutableStateOf(false) }
     var dragY by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
-    var direction by remember { mutableStateOf(1) }
+    var direction by remember { androidx.compose.runtime.mutableIntStateOf(1) }
     val quiet = LowMotion
     val density = LocalDensity.current
     val threshold = with(density) { 30.dp.toPx() }
@@ -489,7 +465,7 @@ fun FoliaCommandBar(
         border = HairlineBorder
     ) {
         Box(
-            modifier = Modifier.background(if (Illustrated) Color.Transparent else if (Soft) Pearl else GlassSurface)
+            modifier = Modifier.background(if (Illustrated) Color.Transparent else if (Soft) LocalThemeColors.current.surface else GlassSurface)
         ) {
             Column {
                 // 标题行始终显示：折叠时只有歌名，点按整条切换

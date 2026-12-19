@@ -1,5 +1,7 @@
 package com.asmrhelper.ui.discover
 
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -43,7 +45,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
@@ -111,6 +112,8 @@ fun DiscoverScreen(
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val searching by viewModel.searching.collectAsStateWithLifecycle()
+    val nextCursor by viewModel.nextCursor.collectAsStateWithLifecycle()
+    val appending by viewModel.appending.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val artistResults by viewModel.artistResults.collectAsStateWithLifecycle()
     val playlistResults by viewModel.playlistResults.collectAsStateWithLifecycle()
@@ -252,6 +255,8 @@ fun DiscoverScreen(
                 )
                 query.isNotBlank() -> SearchResults(
                     searching = searching,
+                    more = if (nextCursor==null) null else viewModel::moreSongs,
+                    appending = appending,
                     searchTab = searchTab,
                     labels = if (isVideo) videoSearchTabLabels else searchTabLabels,
                     onTabChange = viewModel::setSearchTab,
@@ -312,7 +317,7 @@ fun DiscoverScreen(
                             }
                             3 -> tabState.SaveableStateProvider("library:$activeSourceId") {
                                 PlaylistsTab(userPlaylists, recent, hiddenModules, loading, loadFailed,
-                                    viewModel::refresh, playRecentEntries, viewModel::openPlaylist, activeSourceId)
+                                    viewModel::refresh, playRecentEntries, viewModel::openPlaylist, activeSourceId, pageActive)
                             }
                             else -> ExploreTab(
                                 roam = radio,
@@ -500,6 +505,7 @@ private val videoSearchTabLabels = listOf(
 
 @Composable
 private fun SearchResults(
+    more: (() -> Unit)?, appending: Boolean,
     searching: Boolean,
     searchTab: Int,
     labels: List<Int>,
@@ -530,7 +536,7 @@ private fun SearchResults(
                 2 -> SearchPlaylistList(playlists, onOpenPlaylist)
                 3 -> SearchAlbumList(albums, onOpenAlbum)
                 4 -> SearchPodcastList(podcasts, onOpenPodcast)
-                else -> SearchSongList(songs, onPlay)
+                else -> SearchSongList(songs, onPlay, more, appending)
             }
         }
     }
@@ -567,7 +573,7 @@ private fun SearchTabRow(selectedIndex: Int, labels: List<Int>, onSelect: (Int) 
 }
 
 @Composable
-private fun SearchSongList(songs: List<RemoteSong>, onPlay: (List<RemoteSong>, Int) -> Unit) {
+private fun SearchSongList(songs: List<RemoteSong>, onPlay: (List<RemoteSong>, Int) -> Unit, more: (() -> Unit)?, appending: Boolean) {
     if (songs.isEmpty()) {
         EmptyState(stringResource(R.string.discover_no_results))
         return
@@ -576,8 +582,13 @@ private fun SearchSongList(songs: List<RemoteSong>, onPlay: (List<RemoteSong>, I
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
-        itemsIndexed(songs, key = { _, it -> "${it.sourceId}:${it.id}" }) { index, song ->
+        itemsIndexed(songs, key = { i, it -> "$i:${it.sourceId}:${it.id}" }) { index, song ->
             SongRow(song = song, onPlay = { onPlay(songs, index) })
+        }
+        if (more!=null) item {
+            TextButton(onClick=more,enabled=!appending,modifier=Modifier.fillMaxWidth()) {
+                Text(stringResource(if(appending) R.string.discover_loading else R.string.more_tracks))
+            }
         }
     }
 }
@@ -784,7 +795,7 @@ private fun RecommendTab(
                     }
                     Spacer(Modifier.width(18.dp))
                     Icon(Icons.Filled.PlayArrow, stringResource(R.string.play_play),
-                        Modifier.size(50.dp).background(if (Illustrated) DarkSurface else Pearl, themeShape(26.dp)).padding(10.dp), tint = if (Illustrated) LocalAccentColor.current else Iris)
+                        Modifier.size(50.dp).background(if (Illustrated) DarkSurface else LocalThemeColors.current.surface, themeShape(26.dp)).padding(10.dp), tint = if (Illustrated) LocalAccentColor.current else Iris)
                 }
             }
         }
@@ -878,7 +889,7 @@ private fun PlaylistsTab(
     userPlaylists: List<RemotePlaylist>, recent: List<PlayHistoryEntity>, hiddenModules: Set<String>,
     loading: Boolean, loadFailed: Boolean, onRetry: () -> Unit,
     onPlayRecent: (List<PlayHistoryEntity>, Int) -> Unit,
-    onOpen: (RemotePlaylist) -> Unit, source: String
+    onOpen: (RemotePlaylist) -> Unit, source: String, pageActive: Boolean
 ) {
     val playlists = if (DiscoverModule.PLAYLISTS in hiddenModules) emptyList() else userPlaylists
     val history = if (DiscoverModule.RECENT in hiddenModules) emptyList() else recent
@@ -909,7 +920,7 @@ private fun PlaylistsTab(
         }
         views.SaveableStateProvider(visible) {
             when (visible) {
-                0 -> PlaylistMap(playlists, source, discoveryBottom(), onOpen)
+                0 -> PlaylistMap(playlists, source, discoveryBottom(), pageActive, onOpen)
                 1 -> SearchPlaylistList(playlists, onOpen)
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = discoveryBottom())) {
                     itemsIndexed(history, key = { _, it -> "recent:${it.id}" }) { i, entry ->
@@ -982,7 +993,7 @@ private fun PodcastDetail(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
             ) {
-                itemsIndexed(songs, key = { _, it -> "${it.sourceId}:${it.id}" }) { index, song ->
+                itemsIndexed(songs, key = { i, it -> "$i:${it.sourceId}:${it.id}" }) { index, song ->
                     SongRow(song = song, onPlay = { onPlay(songs, index) })
                 }
             }
@@ -1187,7 +1198,7 @@ private fun ArtistDetail(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
             ) {
-                itemsIndexed(songs, key = { _, it -> "${it.sourceId}:${it.id}" }) { index, song ->
+                itemsIndexed(songs, key = { i, it -> "$i:${it.sourceId}:${it.id}" }) { index, song ->
                     SongRow(song = song, onPlay = { onPlay(songs, index) })
                 }
             }
@@ -1206,12 +1217,13 @@ private fun PlaylistDetail(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) {
-                Icon(Icons.Filled.ArrowBack, stringResource(R.string.common_back), tint = TextPrimary)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), tint = TextPrimary)
             }
             Text(if (compactTitle) playlist.name else "", Modifier.weight(1f), color = TextPrimary, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, fontWeight = themeWeight(FontWeight.Bold), fontSize = 18.sp)
             if (songs.isNotEmpty()) TextButton({ onPlay(songs, 0) }) {
-                Text(stringResource(R.string.playlist_play_all), color = LocalAccentColor.current)
+                Text(stringResource(if ((playlist.publicTrackCount ?: 0) > songs.size)
+                    R.string.kugou_preview_play else R.string.playlist_play_all), color = LocalAccentColor.current)
             }
         }
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(),
@@ -1230,6 +1242,10 @@ private fun PlaylistDetail(
                     }
                     Text(playlist.name, Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp),
                         fontWeight = themeWeight(FontWeight.Bold), color = TextPrimary, fontSize = 20.sp)
+                    playlist.publicTrackCount?.takeIf { !loading && songs.isNotEmpty() && it > songs.size }?.let {
+                        Text(stringResource(R.string.kugou_preview, songs.size, it),
+                            Modifier.padding(12.dp), color = TextSecondary, fontSize = 13.sp)
+                    }
                 }
             }
             if (songs.isEmpty()) item {
@@ -1271,7 +1287,7 @@ private fun AlbumDetail(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
             ) {
-                itemsIndexed(songs, key = { _, it -> "${it.sourceId}:${it.id}" }) { index, song ->
+                itemsIndexed(songs, key = { i, it -> "$i:${it.sourceId}:${it.id}" }) { index, song ->
                     SongRow(song = song, onPlay = { onPlay(songs, index) })
                 }
             }
@@ -1298,7 +1314,7 @@ private fun DetailHeader(title: String, coverUrl: String?, onBack: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.ArrowBack, stringResource(R.string.common_back), tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -1382,7 +1398,7 @@ private fun DiscoverSettingsDialog(
                     ) {
                         if (Styled) {
                             val symbols = listOf(Icons.Filled.AutoAwesome, Icons.Filled.Today, Icons.Filled.Leaderboard,
-                                Icons.Filled.QueueMusic, Icons.Filled.Explore, Icons.Filled.History)
+                                Icons.AutoMirrored.Filled.QueueMusic, Icons.Filled.Explore, Icons.Filled.History)
                             Icon(symbols.getOrElse(modules.indexOf(key to labelRes)) { Icons.Filled.MusicNote }, null,
                                 Modifier.padding(end = 12.dp).size(20.dp), tint = if (visible) LocalAccentColor.current else TextHint)
                         }

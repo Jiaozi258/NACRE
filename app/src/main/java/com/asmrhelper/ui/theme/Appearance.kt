@@ -30,6 +30,11 @@ val PearlColors = AppColors(
     Color(0xFF596579), Color.White, Color(0xFFBD3947), Color(0xFF187A70)
 )
 
+internal val DarkPearlColors = AppColors(
+    Color(0xFF252B36), Color(0xFF252B36), Color(0xFF1B202A), Color(0xFFF4F6FF),
+    Color(0xFFDAE0ED), Color(0xFFB8C1D2), Color(0xFF121622), Color(0xFFFF8996), Color(0xFF74DBCE)
+)
+
 @Stable
 class Appearance(context: Context) {
     private val prefs = context.getSharedPreferences("asmr_settings", Context.MODE_PRIVATE)
@@ -86,15 +91,15 @@ val LowMotion: Boolean @Composable @ReadOnlyComposable get() = LocalAppearance.c
 
 // Render two shadows once on a small software canvas. This also works before Android 12.
 // Only the cached layers' opacity changes while a control is being pressed.
-private data class ReliefKey(val w: Float, val h: Float, val radius: Float, val depth: Float, val inset: Boolean)
+private data class ReliefKey(val w: Float, val h: Float, val radius: Float, val depth: Float, val inset: Boolean, val dark: Boolean)
 
 // Sliders, switches and transport buttons share layers between recompositions.
 private val layers = object : android.util.LruCache<ReliefKey, Bitmap>(5 * 1024 * 1024) {
     override fun sizeOf(key: ReliefKey, value: Bitmap) = value.byteCount
 }
 
-private fun relief(w: Float, h: Float, radius: Float, depth: Float, inset: Boolean): Bitmap {
-    val key = ReliefKey(w, h, radius, depth, inset)
+private fun relief(w: Float, h: Float, radius: Float, depth: Float, inset: Boolean, dark: Boolean): Bitmap {
+    val key = ReliefKey(w, h, radius, depth, inset, dark)
     layers.get(key)?.let { return it }
     val pad = depth * 4
     val scale = min(0.65f, 960f / (max(w, h) + pad * 2))
@@ -104,7 +109,7 @@ private fun relief(w: Float, h: Float, radius: Float, depth: Float, inset: Boole
     canvas.scale(scale, scale)
     canvas.translate(pad, pad)
     val face = Path().apply { addRoundRect(RectF(0f, 0f, w, h), radius, radius, Path.Direction.CW) }
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Pearl.toArgb() }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (if (dark) DarkPearlColors.background else Pearl).toArgb() }
     val shape = if (inset) {
         canvas.drawPath(face, paint)
         canvas.clipPath(face)
@@ -117,22 +122,23 @@ private fun relief(w: Float, h: Float, radius: Float, depth: Float, inset: Boole
         paint.setShadowLayer(depth * 1.8f, offset, offset, color)
         canvas.drawPath(shape, paint)
     }
-    shadow(-depth, android.graphics.Color.WHITE)
-    shadow(depth, 0xffb8bcc2.toInt())
+    shadow(-depth, if (dark) 0xff3c4555.toInt() else android.graphics.Color.WHITE)
+    shadow(depth, if (dark) 0xff0e121a.toInt() else 0xffb8bcc2.toInt())
     layers.put(key, bitmap)
     return bitmap
 }
 
+@Composable
 fun Modifier.reliefSurface(
     radius: Dp = 24.dp, depth: Dp = 5.dp, inset: Boolean = false,
-    pressure: State<Float>? = null
+    pressure: State<Float>? = null, dark: Boolean = LocalThemeColors.current == DarkPearlColors
 ): Modifier = drawWithCache {
     val w = size.width
     val h = size.height
     val d = depth.toPx()
     val r = radius.toPx().coerceAtMost(min(w, h) / 2)
-    val outer = if (!inset) relief(w, h, r, d, false).asImageBitmap() else null
-    val inner = if (inset || pressure != null) relief(w, h, r, d, true).asImageBitmap() else null
+    val outer = if (!inset) relief(w, h, r, d, false, dark).asImageBitmap() else null
+    val inner = if (inset || pressure != null) relief(w, h, r, d, true, dark).asImageBitmap() else null
     val p = (4 * d).roundToInt()
     val start = IntOffset(-p, -p)
     val bounds = IntSize(w.roundToInt() + p * 2, h.roundToInt() + p * 2)

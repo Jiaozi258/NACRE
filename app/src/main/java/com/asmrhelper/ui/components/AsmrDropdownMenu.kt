@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.components
 
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
@@ -95,7 +96,7 @@ fun AsmrDropdownMenu(
                     items.forEach { item ->
                         val icon = when (item.id) {
                             "library" -> Icons.Filled.LibraryMusic
-                            "playlist" -> Icons.Filled.QueueMusic
+                            "playlist" -> Icons.AutoMirrored.Filled.QueueMusic
                             "slideshow" -> Icons.Filled.Slideshow
                             "background" -> Icons.Filled.Image
                             "trigger_pad" -> Icons.Filled.GraphicEq

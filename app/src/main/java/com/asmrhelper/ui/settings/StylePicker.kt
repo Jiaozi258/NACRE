@@ -39,8 +39,10 @@ internal fun StylePicker() {
                 pair.forEach { style ->
                     val selected = style == look.style
                     var replay by remember(style) { mutableIntStateOf(0) }
-                    val accent = style.accent()
-                    val palette = style.colors(true)
+                    val pearlNight = style == ThemeStyle.PEARL && ThemeMode.entries[look.motion["pearl_mode"]]
+                        .resolveDark(isSystemInDarkTheme())
+                    val accent = if (pearlNight) Color(0xFFC0B5FF) else style.accent()
+                    val palette = style.colors(if (style == ThemeStyle.PEARL) pearlNight else true)
                     val ink = palette.textPrimary
                     val shape = RoundedCornerShape(style.panelRadius.coerceAtMost(18).dp)
                     Column(Modifier.weight(1f).clip(shape).background(palette.surface)
@@ -59,7 +61,7 @@ internal fun StylePicker() {
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Filled.SkipPrevious, null, Modifier.size(16.dp), ink)
                                 val button = when (style) {
-                                    ThemeStyle.PEARL -> Modifier.reliefSurface(18.dp, 3.dp)
+                                    ThemeStyle.PEARL -> Modifier.reliefSurface(18.dp, 3.dp, dark = pearlNight)
                                     ThemeStyle.ACID -> Modifier.background(accent)
                                     ThemeStyle.GLASS -> Modifier.background(Color.White.copy(.22f), CircleShape).border(1.dp, Color.White, CircleShape)
                                     else -> Modifier.border(1.dp, accent, CircleShape)

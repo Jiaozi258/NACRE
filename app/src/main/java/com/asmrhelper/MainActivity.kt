@@ -112,7 +112,8 @@ class MainActivity : ComponentActivity() {
             val preset = ThemePreset.fromOrdinalOrDefault(ordinal)
             val themeModeOrdinal by settingsRepository.getThemeMode()
                 .collectAsState(initial = 0)
-            val darkTheme = appearance.style.dark ?: ThemeMode.entries.getOrElse(themeModeOrdinal) { ThemeMode.FOLLOW_SYSTEM }
+            val mode = if (appearance.soft) appearance.motion["pearl_mode"] else themeModeOrdinal
+            val darkTheme = appearance.style.dark ?: ThemeMode.entries.getOrElse(mode) { ThemeMode.FOLLOW_SYSTEM }
                 .resolveDark(isSystemInDarkTheme())
             // 无障碍：显示大小缩放（默认 1.0 = 100%）
             val displayScale by settingsRepository.getDisplayScale()

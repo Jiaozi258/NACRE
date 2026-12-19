@@ -14,9 +14,12 @@ android {
         applicationId = "com.asmrhelper"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.28.5"
+        versionCode = 15
+        versionName = "0.28.9"
     }
+
+    // Keep both languages available when switching language offline in a split APK.
+    bundle { language { enableSplit = false } }
 
     buildTypes {
         release {
@@ -89,10 +92,12 @@ dependencies {
     // Core
     implementation(libs.core.ktx)
     implementation(libs.activity.compose)
-    implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation(libs.splashscreen)
+
+    implementation(libs.zxing)
 
     // Test
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
     // JVM 单测中 android.jar 的 org.json 是 stub（默认抛 not mocked），补一个真实实现
-    testImplementation("org.json:json:20240303")
+    testImplementation(libs.json)
 }

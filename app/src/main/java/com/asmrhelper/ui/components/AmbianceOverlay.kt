@@ -67,7 +67,7 @@ fun AmbianceOverlay(
         }.toMutableList()
     }
 
-    var time by remember { mutableStateOf(0f) }
+    var time by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
 
     // Frame-rate-independent animation using actual frame delta time.
     // Only animates when playing to save battery.

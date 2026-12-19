@@ -19,6 +19,8 @@ object PlaylistStateCodec {
                 put("coverUrl", a.coverUrl ?: "")
                 put("sourceId", a.sourceId)
                 put("sourceSongId", a.sourceSongId ?: "")
+                put("album",a.album)
+                put("publishTime",a.publishTime)
             })
         }
         return arr.toString()
@@ -37,6 +39,8 @@ object PlaylistStateCodec {
                 isFavorite = o.optBoolean("isFavorite", false),
                 coverUrl = o.optString("coverUrl", "").takeIf { it.isNotBlank() },
                 sourceId = o.optString("sourceId", ""),
+                album = o.optString("album",""),
+                publishTime = o.optLong("publishTime",0L),
                 sourceSongId = o.optString("sourceSongId", "").takeIf { it.isNotBlank() }
             )
         }

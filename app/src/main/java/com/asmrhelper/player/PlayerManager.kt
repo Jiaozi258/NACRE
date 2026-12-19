@@ -12,6 +12,7 @@ import com.asmrhelper.R
 import com.asmrhelper.data.music.MusicSourceManager
 import com.asmrhelper.data.music.isRemoteSong
 import com.asmrhelper.domain.model.Audio
+import com.asmrhelper.data.local.db.entity.historyPath
 import com.asmrhelper.domain.model.LoopMode
 import com.asmrhelper.domain.model.PlayerState
 import com.asmrhelper.util.PlaylistStateCodec
@@ -19,6 +20,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -73,6 +75,9 @@ class PlayerManager @Inject constructor(
 
     private var currentPlaylist: List<Audio> = emptyList()
     private var currentIndex: Int = -1
+    private var pendingTrack: Job? = null
+    private var savedPlaylist: List<Audio>? = null
+    private var saveJob: Job? = null
 
     // 随机播放历史栈：记录每次随机切歌前的索引，「上一首」据此回到真正听过的上一首。
     private val shuffleHistory = ArrayDeque<Int>()
@@ -144,6 +149,8 @@ class PlayerManager @Inject constructor(
     private fun loadLastPosition(): Long = prefs.getLong("last_position_ms", 0L)
 
     private fun clearSavedPlayback() {
+        saveJob?.cancel()
+        savedPlaylist = null
         prefs.edit()
             .remove("last_file_path")
             .remove("last_position_ms")
@@ -200,13 +207,27 @@ class PlayerManager @Inject constructor(
     private fun savePlaylistState() {
         if (!isRememberPlaybackEnabled()) return
         if (currentPlaylist.isEmpty() || currentIndex < 0) return
-        prefs.edit()
-            .putString("playlist_json", PlaylistStateCodec.encode(
-                currentPlaylist.map { if (it.isRemoteSong()) it.copy(filePath = "") else it }
-            ))
-            .putInt("playlist_index", currentIndex)
-            .putString("loop_mode", _state.value.loopMode.name)
-            .apply()
+        val queue = currentPlaylist
+        fun persist(encoded: String?) {
+            val editor = prefs.edit()
+            if (encoded != null) editor.putString("playlist_json", encoded)
+            editor.putInt("playlist_index", currentIndex)
+                .putString("loop_mode", _state.value.loopMode.name)
+                .apply()
+            savedPlaylist = queue
+        }
+        if (queue === savedPlaylist) {
+            persist(null)
+            return
+        }
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            val encoded = kotlinx.coroutines.withContext(Dispatchers.Default) {
+                PlaylistStateCodec.encode(queue.map { if (it.isRemoteSong()) it.copy(filePath = "") else it })
+            }
+            // Never pair a previous queue with a newly selected index.
+            if (queue === currentPlaylist && isRememberPlaybackEnabled()) persist(encoded)
+        }
     }
 
     /** 持久化循环模式（独立于队列，队列为空时也生效）。 */
@@ -225,7 +246,9 @@ class PlayerManager @Inject constructor(
         val playlist = loadPlaylistState()
         if (playlist.isEmpty()) return loadLastPlayback()
         currentPlaylist = playlist
+        savedPlaylist = playlist
         currentIndex = prefs.getInt("playlist_index", 0).coerceIn(0, playlist.size - 1)
+        _state.update { it.copy(playlist = currentPlaylist, playlistIndex = currentIndex) }
         prefs.getString("loop_mode", null)?.let { name ->
             runCatching { LoopMode.valueOf(name) }.getOrNull()?.let { mode ->
                 _state.update { it.copy(loopMode = mode) }
@@ -238,10 +261,12 @@ class PlayerManager @Inject constructor(
      *  Does NOT re-start the service (caller is already the service). */
     fun resumeLastPlayback() {
         val audio = restoreSavedQueue() ?: return
-        scope.launch {
+        pendingTrack?.cancel()
+        pendingTrack = scope.launch {
             val toPlay = if (audio.isRemoteSong() && audio.filePath.isBlank()) {
                 resolveRemoteUrlOrNull(audio) ?: return@launch
             } else audio
+            if (!isActive) return@launch
             cancelMainTransition()
             output = focusGain
             val mediaItem = MediaItem.fromUri(toPlay.filePath)
@@ -353,8 +378,9 @@ class PlayerManager @Inject constructor(
             if (saved != null) {
                 _state.update { it.copy(currentAudio = saved, durationMs = saved.durationMs) }
                 if (saved.isRemoteSong() && saved.filePath.isBlank()) {
-                    scope.launch {
+                    pendingTrack = scope.launch {
                         val toPlay = resolveRemoteUrlOrNull(saved) ?: return@launch
+                        if (!isActive) return@launch
                         _state.update { it.copy(currentAudio = toPlay) }
                         val mediaItem = MediaItem.fromUri(toPlay.filePath)
                         mainPlayer.setMediaItem(mediaItem)
@@ -399,6 +425,7 @@ class PlayerManager @Inject constructor(
                     val resumePos = _state.value.progressMs
                     scope.launch {
                         val resolved = resolveRemoteUrlOrNull(audio)
+                        if (_state.value.currentAudio !== audio) return@launch
                         if (resolved != null) {
                             val mediaItem = MediaItem.fromUri(resolved.filePath)
                             mainPlayer.setMediaItem(mediaItem)
@@ -548,9 +575,9 @@ class PlayerManager @Inject constructor(
 
     fun handleEvent(event: PlayerEvent) {
         when (event) {
-            is PlayerEvent.Play -> play(event.audio, event.playlist)
+            is PlayerEvent.Play -> play(event.audio, event.playlist, event.index)
             is PlayerEvent.PlayRadio -> playRadio(event.audio, event.playlist)
-            PlayerEvent.Pause -> pauseWithVolumeFade()
+            PlayerEvent.Pause -> { pendingTrack?.cancel(); pauseWithVolumeFade() }
             PlayerEvent.Resume -> {
                 // 修复：歌曲自然播完后（STATE_ENDED）直接 play() 是空操作。
                 // 先 seek 回开头，播放器才回到 READY 状态可再次播放。
@@ -679,9 +706,9 @@ class PlayerManager @Inject constructor(
         }
     }
 
-    private fun play(audio: Audio, playlist: List<Audio>) {
+    private fun play(audio: Audio, playlist: List<Audio>, index: Int) {
         isRadioQueue = false
-        playInternal(audio, playlist)
+        playInternal(audio, playlist, index)
     }
 
     /** 电台（私人FM）起播：标记为电台队列，播到末尾自动找新歌续播。 */
@@ -691,17 +718,33 @@ class PlayerManager @Inject constructor(
     }
 
     /** 底层起播：不改变「是否电台队列」标记，供切歌/上一首内部导航复用（保持电台模式）。 */
-    private fun playInternal(audio: Audio, playlist: List<Audio>) {
-        // 恢复队列里的在线歌曲 filePath 已清空：先重解析流 URL 再播，避免空 URI 报错。
-        if (audio.isRemoteSong() && audio.filePath.isBlank()) {
-            scope.launch {
-                val resolved = resolveRemoteUrlOrNull(audio)
-                if (resolved != null) playResolved(resolved, playlist)
-                else showUnplayableToast()
-            }
+    private fun playInternal(audio: Audio, playlist: List<Audio>, requestedIndex: Int = -1, direction: Int = 0) {
+        pendingTrack?.cancel()
+        val index = locateTrack(playlist, audio, requestedIndex)
+        if (!audio.isRemoteSong() || audio.filePath.isNotBlank()) {
+            playResolved(audio, playlist, index)
             return
         }
-        playResolved(audio, playlist)
+        pendingTrack = scope.launch {
+            var position = index
+            var candidate = audio
+            // A missing track should not block sequential playback. Bound retries on network failure.
+            for (attempt in 0 until minOf(playlist.size.coerceAtLeast(1), 5)) {
+                val resolved = resolveRemoteUrlOrNull(candidate)
+                if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@launch
+                if (resolved != null) {
+                    playResolved(resolved, playlist, position)
+                    return@launch
+                }
+                if (direction == 0 || position < 0) break
+                position = (position + direction + playlist.size) % playlist.size
+                if (position == currentIndex) break
+                candidate = playlist[position]
+            }
+            if (mainPlayer.isPlaying) {
+                android.widget.Toast.makeText(context, R.string.play_error_unplayable, android.widget.Toast.LENGTH_SHORT).show()
+            } else showUnplayableToast()
+        }
     }
 
     /** 电台队列接近末尾时拉新一批歌追加，保证能一直找歌播放。 */
@@ -733,7 +776,7 @@ class PlayerManager @Inject constructor(
         savePlaylistState()
     }
 
-    private fun playResolved(audio: Audio, playlist: List<Audio>) {
+    private fun playResolved(audio: Audio, playlist: List<Audio>, matchedIndex: Int) {
         if (audio.filePath != state.value.currentAudio?.filePath) clearSlice()
         remoteRetryCount = 0
         cancelMainTransition()
@@ -746,10 +789,6 @@ class PlayerManager @Inject constructor(
             shuffleHistory.clear()
         }
         currentPlaylist = playlist.ifEmpty { listOf(audio) }
-        // 优先按 filePath（稳定唯一）匹配，其次按 id 兜底——避免多个 id==0
-        // 的音频（记忆播放/历史/触发器）互相碰撞导致下一首/上一首定位错位。
-        val matchedIndex = currentPlaylist.indexOfFirst { a -> a.filePath == audio.filePath }
-            .let { if (it >= 0) it else currentPlaylist.indexOfFirst { a -> a.id == audio.id } }
         if (matchedIndex < 0) {
             // 音频不在传入队列中：退化为单曲队列，避免定位到错误的曲目。
             currentPlaylist = listOf(audio)
@@ -797,7 +836,7 @@ class PlayerManager @Inject constructor(
                     com.asmrhelper.data.local.db.entity.PlayHistoryEntity(
                         audioTitle = audio.title,
                         audioArtist = audio.artist,
-                        filePath = audio.filePath,
+                        filePath = audio.historyPath(),
                         durationMs = audio.durationMs,
                         album = audio.album,
                         playedAt = System.currentTimeMillis()
@@ -859,7 +898,7 @@ class PlayerManager @Inject constructor(
                 idx
             }
         }
-        playInternal(currentPlaylist[nextIndex], currentPlaylist)
+        playInternal(currentPlaylist[nextIndex], currentPlaylist, nextIndex, if (_state.value.loopMode == LoopMode.LIST) 1 else 0)
     }
 
     private fun skipToPrevious() {
@@ -880,7 +919,7 @@ class PlayerManager @Inject constructor(
             mainPlayer.seekTo(0)
             return
         }
-        playInternal(currentPlaylist[currentIndex - 1], currentPlaylist)
+        playInternal(currentPlaylist[currentIndex - 1], currentPlaylist, currentIndex - 1, -1)
     }
 
     private fun handlePlaybackEnded() {
@@ -1002,6 +1041,7 @@ class PlayerManager @Inject constructor(
 
     /** 停止播放并释放背景音轨（但不释放 ExoPlayer 实例） */
     fun stop() {
+        pendingTrack?.cancel()
         resumeLayers = false
         mixer.stop(true)
         resumeMainOnFocus = false
@@ -1033,4 +1073,19 @@ class PlayerManager @Inject constructor(
         mainPlayer.release()
         backgroundPlayer.release()
     }
+}
+
+/** Signed stream URLs expire. Platform + song ID also works for non-numeric IDs. */
+internal fun locateTrack(queue: List<Audio>, track: Audio, requested: Int = -1): Int {
+    val remote = track.isRemoteSong()
+    fun matches(item: Audio) = if (remote) {
+        item.sourceId == track.sourceId &&
+            (item.sourceSongId ?: item.id.toString()) == (track.sourceSongId ?: track.id.toString())
+    } else !item.isRemoteSong() && track.filePath.isNotBlank() && item.filePath == track.filePath
+    if (requested in queue.indices && matches(queue[requested])) return requested
+    val exact = queue.indexOfFirst { it === track }
+    if (exact >= 0) return exact
+    val stable = queue.indexOfFirst(::matches)
+    if (stable >= 0 || remote || track.id == 0L) return stable
+    return queue.indexOfFirst { !it.isRemoteSong() && it.id == track.id }
 }

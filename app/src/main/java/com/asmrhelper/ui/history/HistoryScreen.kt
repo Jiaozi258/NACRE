@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -23,7 +22,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.asmrhelper.R
-import com.asmrhelper.data.local.db.entity.PlayHistoryEntity
+import com.asmrhelper.data.local.db.entity.historyAudio
+import androidx.compose.foundation.lazy.itemsIndexed
 import com.asmrhelper.domain.model.Audio
 import com.asmrhelper.ui.theme.*
 import java.text.SimpleDateFormat
@@ -32,9 +32,9 @@ import java.util.*
 @Composable
 fun HistoryScreen(
     onBack: () -> Unit,
-    onPlayAudio: (Audio) -> Unit,
+    onPlayAudio: (Audio,List<Audio>) -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: HistoryViewModel = hiltViewModel(),
-    modifier: Modifier = Modifier
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     var showClearDialog by remember { mutableStateOf(false) }
@@ -66,7 +66,7 @@ fun HistoryScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(entries, key = { it.id }) { entry ->
+                itemsIndexed(entries, key = { _, it -> it.id }) { index, entry ->
                     val dateStr = remember(entry.playedAt) {
                         val sdf = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
                         sdf.format(Date(entry.playedAt))
@@ -74,13 +74,8 @@ fun HistoryScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth()
                             .clickable {
-                                onPlayAudio(Audio(
-                                    id = 0L,
-                                    title = entry.audioTitle,
-                                    artist = entry.audioArtist,
-                                    filePath = entry.filePath,
-                                    durationMs = entry.durationMs
-                                ))
+                                val queue = entries.map { it.historyAudio() }
+                                onPlayAudio(queue[index],queue)
                             },
                         colors = CardDefaults.cardColors(containerColor = DarkSurface),
                         shape = RoundedCornerShape(12.dp)

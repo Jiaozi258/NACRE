@@ -56,8 +56,6 @@ import com.asmrhelper.ui.games.MiniGame
 import com.asmrhelper.util.maskPrivacy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -671,50 +669,21 @@ class PlayViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setPlayEffectsEnabled(enabled) }
     }
 
-    fun play(audio: Audio) {
-        viewModelScope.launch {
-            val resolved = resolveRemoteUrl(audio)
-            playerManager.handleEvent(PlayerEvent.Play(resolved, uiState.value.audioList))
-        }
-    }
+    fun play(audio: Audio) = playInQueue(audio, uiState.value.audioList)
 
     fun playPlaylist(audios: List<Audio>) {
-        viewModelScope.launch {
-            // 在线歌曲流地址会过期，播前并发解析；本地文件原样保留
-            val resolved = audios.map { async { resolveRemoteUrl(it) } }.awaitAll()
-            resolved.firstOrNull()?.let { audio ->
-                playerManager.handleEvent(PlayerEvent.Play(audio, resolved))
-            }
-        }
+        audios.firstOrNull()?.let { playInQueue(it, audios) }
     }
 
-    /** 在指定队列中播放某首：以该队列为播放队列，点的那首定位其中（用于歌单内点歌）。 */
     fun playInQueue(audio: Audio, queue: List<Audio>) {
-        viewModelScope.launch {
-            val resolved = queue.map { async { resolveRemoteUrl(it) } }.awaitAll()
-            // 在解析后的队列里定位被点的歌曲；本地按 filePath，远程按稳定 id 兜底。
-            val tapped = resolved.firstOrNull {
-                it.filePath == audio.filePath || (audio.id != 0L && it.id == audio.id)
-            } ?: resolveRemoteUrl(audio)
-            playerManager.handleEvent(PlayerEvent.Play(tapped, resolved))
-        }
+        val selected = if (audio.isRemoteSong()) audio.copy(filePath = "") else audio
+        playerManager.handleEvent(PlayerEvent.Play(selected, queue, queue.indexOfFirst { it === audio }))
     }
 
     /** 歌曲稳定标识：远程用 sourceId:songId，本地用 filePath。播放统计/歌评共用。 */
     private fun audioSongKey(audio: Audio): String =
         if (audio.isRemoteSong()) "remote:${audio.sourceId}:${audio.sourceSongId ?: audio.id}"
         else "local:${audio.filePath}"
-
-    /** 在线歌曲 → 重新解析流 URL 作为 filePath；本地歌曲/解析失败原样返回。 */
-    private suspend fun resolveRemoteUrl(audio: Audio): Audio {
-        if (!audio.isRemoteSong()) return audio
-        val source = musicSourceManager.sourceForId(audio.sourceId) ?: return audio
-        val songId = audio.sourceSongId ?: audio.id.toString()
-        val url = runCatching {
-            source.getSongUrl(songId, settingsRepository.getPlaybackQuality().first()).first()
-        }.getOrDefault("")
-        return if (url.isBlank()) audio else audio.copy(filePath = url)
-    }
 
     /** Load the last-played audio info for shortcut resume / widget. */
     fun loadLastPlayback(): Audio? = playerManager.loadLastPlayback()

@@ -1,6 +1,8 @@
 package com.asmrhelper.data.music.netease
 
 import android.content.Context
+import com.asmrhelper.data.music.loadTracks
+import com.asmrhelper.data.music.TrackPage
 import com.asmrhelper.R
 import com.asmrhelper.data.music.neteaselib.Eapi
 import com.asmrhelper.data.music.neteaselib.PublicKeyState
@@ -38,7 +40,12 @@ class NeteaseMusicSource(
     private val context: Context,
     persisted: MusicLogin = MusicLogin(),
     save: (MusicLogin) -> Unit = {}
-) : MusicSource {
+) : MusicSource, com.asmrhelper.domain.music.QrLogin {
+    override fun loginByQr() = flow {
+        ensureAnonymousSession()
+        session.qrLogin(post = ::postOnce).collect { emit(it) }
+    }
+
 
     override val id: String = "netease"
     override val displayNameRes: Int = R.string.source_netease
@@ -178,7 +185,25 @@ class NeteaseMusicSource(
     override fun getPlaylist(playlistId: String): Flow<RemotePlaylist> = flow {
         ensureAnonymousSession()
         val data = JSONObject().put("id", playlistId).put("n", 100000).put("s", 8)
-        NeteaseJson.parsePlaylistDetail(eapiPost(PLAYLIST_URI, data))?.let { emit(it) }
+        val json = eapiPost(PLAYLIST_URI, data)
+        val preview = NeteaseJson.parsePlaylistDetail(json) ?: return@flow
+        val ids = NeteaseJson.playlistIds(json)
+        val songs = preview.songs.toMutableList()
+        val known = songs.mapTo(mutableSetOf()) { it.id }
+        for (batch in ids.filterNot(known::contains).distinct().chunked(200)) {
+            val requests = org.json.JSONArray()
+            batch.forEach { requests.put(JSONObject().put("id", it.toLong())) }
+            try {
+                val result = weapiPost("/weapi/v3/song/detail", JSONObject().put("c", requests.toString()).toString())
+                songs.addAll(NeteaseJson.songBatch(result))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep metadata already returned by the service.
+                break
+            }
+        }
+        emit(preview.copy(songs = NeteaseJson.playlistOrder(ids, songs)))
     }
 
     /** 用户歌单：需登录并解析出 uid；匿名/失败返回空。 */
@@ -227,8 +252,12 @@ class NeteaseMusicSource(
     /** 电台节目列表（播客详情）。 */
     override fun getDjPrograms(radioId: String): Flow<List<RemoteSong>> = flow {
         ensureAnonymousSession()
-        val body = json(mapOf("radioId" to radioId, "limit" to "30", "offset" to "0"))
-        emit(NeteaseJson.parseDjRadioPrograms(weapiPost("/weapi/dj/program/byradio", body)))
+        emit(loadTracks { page ->
+            val body = json(mapOf("radioId" to radioId, "limit" to "30", "offset" to ((page-1)*30).toString()))
+            val result = weapiPost("/weapi/dj/program/byradio",body)
+            val rows = NeteaseJson.parseDjRadioPrograms(result)
+            TrackPage(rows, JSONObject(result).optBoolean("more",rows.size>=30))
+        })
     }
 
     override fun getRecommendations(): Flow<List<RemoteSong>> = flow {

@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class FavoritesViewModel @Inject constructor(
     private val audioRepository: AudioRepository,
@@ -93,8 +94,8 @@ class FavoritesViewModel @Inject constructor(
                     newAudios.forEach { audio -> audioRepository.addAudio(audio) }
                     val skipped = scanned.size - newAudios.size
                     val msg = if (skipped > 0)
-                        context.getString(R.string.library_scan_imported_skipped, newAudios.size, skipped)
-                    else context.getString(R.string.library_scan_imported, newAudios.size)
+                        context.resources.getQuantityString(R.plurals.library_scan_imported_skipped, newAudios.size, newAudios.size, skipped)
+                    else context.resources.getQuantityString(R.plurals.library_scan_imported, newAudios.size, newAudios.size)
                     _scanResult.emit(msg)
                 }
             } catch (e: Exception) {
@@ -126,7 +127,7 @@ class FavoritesViewModel @Inject constructor(
                 }
 
                 _scanResult.emit(
-                    if (imported > 0) context.getString(R.string.library_import_success, imported)
+                    if (imported > 0) context.resources.getQuantityString(R.plurals.library_import_success, imported, imported)
                     else context.getString(R.string.library_import_no_files)
                 )
             } catch (e: Exception) {

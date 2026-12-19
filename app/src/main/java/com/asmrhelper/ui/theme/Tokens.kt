@@ -55,4 +55,4 @@ val HairlineBorder: BorderStroke
 /** 磨砂玻璃底（悬浮条/底部栏）：半透明 surface + hairline 描边，透过它看到已模糊的背景。 */
 val GlassSurface: Color
     @Composable @ReadOnlyComposable
-    get() = if (Soft) Pearl else DarkSurface.copy(alpha = 0.45f)
+    get() = if (Soft) LocalThemeColors.current.surface else DarkSurface.copy(alpha = 0.45f)

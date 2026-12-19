@@ -4,7 +4,9 @@ import com.asmrhelper.domain.model.music.RemoteAlbum
 import com.asmrhelper.domain.model.music.RemoteChart
 import com.asmrhelper.domain.model.music.RemoteLyric
 import com.asmrhelper.domain.model.music.RemoteLyricLine
+import com.asmrhelper.domain.model.music.RemotePlaylist
 import com.asmrhelper.domain.model.music.RemoteSong
+import com.asmrhelper.util.Cookies
 import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,9 +16,12 @@ object QqMusicJson {
 
     private val LYRIC_TIME = Regex("""\[(\d+):(\d+(?:\.\d+)?)\]""")
 
+    fun searchItems(body: JSONObject, key: String): JSONArray? =
+        body.optJSONArray(key) ?: body.optJSONObject(key)?.optJSONArray("items")
+
     fun parseSearch(json: String): List<RemoteSong> = try {
         val items = JSONObject(json).optJSONObject("req_0")?.optJSONObject("data")
-            ?.optJSONObject("body")?.optJSONObject("item_song")?.optJSONArray("items")
+            ?.optJSONObject("body")?.let { searchItems(it, "item_song") }
             ?: return emptyList()
         val songs = mutableListOf<RemoteSong>()
         for (i in 0 until items.length()) {
@@ -46,7 +51,7 @@ object QqMusicJson {
     fun parseAlbumSearch(json: String): List<RemoteAlbum> = try {
         val body = JSONObject(json).optJSONObject("req_0")?.optJSONObject("data")
             ?.optJSONObject("body") ?: return emptyList()
-        val items = body.optJSONObject("item_album")?.optJSONArray("items")
+        val items = searchItems(body, "item_album")
             ?: body.optJSONObject("album")?.optJSONArray("items")
             ?: body.optJSONArray("album")
             ?: return emptyList()
@@ -154,10 +159,47 @@ object QqMusicJson {
         emptyList()
     }
 
-    /** 从 QQ Cookie 提取纯数字 uin（`uin=o<号码>` 去 `o` 前缀），无则空串。 */
-    fun uin(cookie: String): String {
-        val m = Regex("""(?:^|;\s*)uin=([^;]+)""").find(cookie) ?: return ""
-        return m.groupValues[1].trim().removePrefix("o")
+    fun uin(cookie: String): String = listOf("uin", "wxuin").firstNotNullOfOrNull { key ->
+        Cookies.select(cookie, setOf(key)).substringAfter('=', "").removePrefix("o")
+            .toLongOrNull()?.takeIf { it > 0 }?.toString()
+    }.orEmpty()
+
+    fun loggedIn(cookie: String): Boolean = uin(cookie).isNotBlank() &&
+        listOf("qm_keyst", "qqmusic_key").any {
+            val value = Cookies.select(cookie, setOf(it)).substringAfter('=', "")
+            value.isNotBlank() && value !in setOf("0", "null", "undefined")
+        }
+
+    fun data(raw: String): JSONObject? = runCatching {
+        val root = JSONObject(raw)
+        val result = root.optJSONObject("req_0") ?: return null
+        if (root.optInt("code") != 0 || result.optInt("code") != 0) return null
+        result.optJSONObject("data")?.takeIf { it.optInt("code") == 0 }
+    }.getOrNull()
+
+    fun songDetail(raw: String): RemoteSong? = data(raw)?.optJSONObject("track_info")
+        ?.let(::parseSong)?.takeIf { it.id.isNotBlank() }
+
+    fun playlistInfo(item: JSONObject, fallbackId: String = ""): RemotePlaylist? {
+        if (item.optBoolean("invalid")) return null
+        val id = listOf("tid", "id", "dissid", "dissId").firstNotNullOfOrNull { key ->
+            item.optLong(key).takeIf { it > 0 }?.toString()
+        } ?: fallbackId.ifBlank { return null }
+        val title = item.optString("dirName").ifBlank { item.optString("title") }
+            .ifBlank { item.optString("dissname") }.ifBlank { item.optString("name") }
+        val cover = listOf("picurl", "picUrl", "cover", "logo", "bigpicUrl", "albumPicUrl").firstNotNullOfOrNull {
+            item.optString(it).takeIf { url -> url.startsWith("http") }?.let(::https)
+        }
+        return RemotePlaylist(id, title, cover)
+    }
+
+    fun playlists(items: JSONArray?): List<RemotePlaylist> = (0 until (items?.length() ?: 0)).mapNotNull {
+        items?.optJSONObject(it)?.let { row -> playlistInfo(row) }
+    }.distinctBy { it.id }
+
+    fun playlistTracks(items: JSONArray): List<RemoteSong> = (0 until items.length()).mapNotNull {
+        val row = items.optJSONObject(it) ?: return@mapNotNull null
+        parseSong(row.optJSONObject("songInfo") ?: row).takeIf { song -> song.id.isNotBlank() }
     }
 
     fun parseChartSongs(json: String): List<RemoteSong> {
@@ -182,7 +224,7 @@ object QqMusicJson {
         val cover = albumMid.takeIf { it.isNotBlank() }
             ?.let { "https://y.gtimg.cn/music/photo_new/T002R300x300M000$it.jpg" }
         return RemoteSong(
-            id = s.optString("mid").ifBlank { s.optString("songMid") },
+            id = s.optString("mid").ifBlank { s.optString("songMid") }.ifBlank { s.optString("songmid") },
             title = s.optString("title").ifBlank { s.optString("name").ifBlank { s.optString("songName") } },
             artist = artists,
             album = album?.optString("name") ?: "",

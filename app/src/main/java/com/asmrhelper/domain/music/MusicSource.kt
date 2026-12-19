@@ -29,6 +29,8 @@ data class WebLoginConfig(
     val companionKeys: Set<String> = emptySet()
 )
 
+data class SongPage(val rows: List<RemoteSong>, val next: String?)
+
 interface MusicSource {
     val id: String
     @get:StringRes val displayNameRes: Int
@@ -49,6 +51,12 @@ interface MusicSource {
         get() = true
 
     fun search(keyword: String, page: Int): Flow<List<RemoteSong>>
+
+    suspend fun songPage(keyword: String, cursor: String?): SongPage {
+        val page = cursor?.toIntOrNull() ?: 1
+        val rows = search(keyword,page).first()
+        return SongPage(rows,if (rows.isEmpty()) null else (page+1).toString())
+    }
 
     /** 搜索歌手；不支持时返回空。 */
     fun searchArtists(keyword: String): Flow<List<RemoteArtist>> = flowOf(emptyList())

@@ -478,11 +478,11 @@ class VideoAudioExtractor @Inject constructor(
         }
         val shownNodes = errors.take(4).joinToString("\n") { "• $it" }
         val nodeList = if (errors.size > 4) {
-            shownNodes + "\n• " + context.getString(R.string.video_extract_more_nodes, errors.size - 4)
+            shownNodes + "\n• " + context.resources.getQuantityString(R.plurals.video_extract_more_nodes, errors.size - 4, errors.size - 4)
         } else {
             shownNodes
         }
-        lastError = context.getString(R.string.video_extract_youtube_failed, errors.size, nodeList)
+        lastError = context.resources.getQuantityString(R.plurals.video_extract_youtube_failed, errors.size, errors.size, nodeList)
         return null
     }
 

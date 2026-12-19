@@ -147,6 +147,7 @@ import coil.compose.AsyncImage
 }
 
 @Composable private fun PureView(s: Studio) {
+    KeepScreenOn(AwakePage.PURE.enabled(s.awakePages))
     val view = LocalView.current
     val message = tr("双击画面或按返回键退出","Double-tap or go back to exit")
     DisposableEffect(view) {
@@ -177,7 +178,7 @@ import coil.compose.AsyncImage
                     .memoryCacheKey("pure-" + photo.lastModified()).build(), contentDescription=null,
                 contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
             mode == PlaybackMode.MUSIC.ordinal -> AudioReactiveBackground(
-                audio?.coverUrl,s.vm,bg,Modifier.fillMaxSize(),s.vm.visualizerEnabled.collectAsStateWithLifecycle().value && LocalAppearance.current.motion["music_layer"] < 2,contrast,
+                audio?.coverUrl,s.vm,Modifier.fillMaxSize(),bg,s.vm.visualizerEnabled.collectAsStateWithLifecycle().value && LocalAppearance.current.motion["music_layer"] < 2,contrast,
                 audio?.filePath?.takeUnless { it.startsWith("http") }, state.backgroundImagePath,blurCustomImage = blur)
             state.hypnosisEnabled -> HypnosisBackground(HypnosisBgType.fromIndex(state.hypnosisBgType),Modifier.fillMaxSize())
             state.backgroundImagePath != null -> AsyncImage(model=state.backgroundImagePath,contentDescription=null,

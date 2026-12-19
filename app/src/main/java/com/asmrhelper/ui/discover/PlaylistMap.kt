@@ -80,12 +80,21 @@ internal fun placeCard(spots: Map<String, Spot>, id: String, target: Spot): Map<
 }
 
 @Composable
-internal fun PlaylistMap(items: List<RemotePlaylist>, source: String, bottom: Dp, open: (RemotePlaylist) -> Unit) {
+internal fun PlaylistMap(items: List<RemotePlaylist>, source: String, bottom: Dp, pageActive: Boolean, open: (RemotePlaylist) -> Unit) {
     val playlists = remember(items) { items.distinctBy { it.id } }
     val ids = remember(playlists) { playlists.map { it.id } }
     val defaults = remember(ids) { initialSpots(ids) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("playlist_map", Context.MODE_PRIVATE) }
+    var hintVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(pageActive) {
+        if (pageActive && !prefs.getBoolean("hint_seen", false)) {
+            hintVisible = true
+            prefs.edit().putBoolean("hint_seen", true).apply()
+            kotlinx.coroutines.delay(6000)
+        }
+        hintVisible = false
+    }
     val prefix = "$source:${ids.first()}:"
     var spots by remember(ids, prefix) {
         val restored = defaults.mapValues { (id, pos) ->
@@ -160,9 +169,10 @@ internal fun PlaylistMap(items: List<RemotePlaylist>, source: String, bottom: Dp
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(DarkBackground.copy(alpha = .88f)).padding(start = 16.dp),
+        Row(Modifier.align(Alignment.TopEnd).background(DarkBackground.copy(alpha = .88f), themeShape(16.dp)),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.library_hint), Modifier.weight(1f), color = TextSecondary, fontSize = 12.sp)
+            if (hintVisible) Text(stringResource(R.string.library_hint),
+                Modifier.weight(1f).padding(start = 16.dp), color = TextSecondary, fontSize = 12.sp)
             IconButton({ center() }) {
                 Icon(Icons.Filled.MyLocation, stringResource(R.string.library_center), tint = TextPrimary)
             }

@@ -23,25 +23,17 @@ object BatteryOptimizationHelper {
 
     /** True if the app is already whitelisted — no action needed. */
     fun isWhitelisted(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             ?: return true
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
-    /** Open the system battery optimization whitelist setting for this app. */
+    /** Let the user select the app in Android's battery settings. */
     fun openBatterySettings(context: Context) {
         try {
-            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = Uri.parse("package:${context.packageName}")
-            }
-            context.startActivity(intent)
+            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         } catch (_: Exception) {
-            // Fallback: open generic battery optimization screen
-            try {
-                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                context.startActivity(intent)
-            } catch (_: Exception) { }
+            openAppSettings(context)
         }
     }
 

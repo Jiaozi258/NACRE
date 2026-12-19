@@ -19,6 +19,7 @@ object ShareHelper {
             "bilibili" -> "https://www.bilibili.com/video/$id"
             "youtube" -> "https://www.youtube.com/watch?v=$id"
             "netease" -> "https://music.163.com/#/song?id=$id"
+            "kugou" -> "https://www.kugou.com/song/#hash=$id"
             "qq" -> "https://y.qq.com/n/ryqq/songDetail/$id"
             else -> null
         }

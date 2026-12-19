@@ -31,7 +31,8 @@ data class RemotePlaylist(
     val id: String,
     val name: String,
     val coverUrl: String? = null,
-    val songs: List<RemoteSong> = emptyList()
+    val songs: List<RemoteSong> = emptyList(),
+    val publicTrackCount: Int? = null
 )
 
 /** 排行榜。 */

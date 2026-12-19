@@ -7,7 +7,7 @@ import com.asmrhelper.R
 // Names are persisted (also in backups). Never use an ordinal for a saved theme.
 enum class ThemeStyle(val label: Int, val dark: Boolean?, val duration: Int, val panelRadius: Int) {
     CLASSIC(R.string.ui_classic, null, 300, 14),
-    PEARL(R.string.ui_pearl, false, 220, 24),
+    PEARL(R.string.ui_pearl, null, 220, 24),
     GLASS(R.string.ui_liquid, false, 320, 26),
     FRESH(R.string.ui_fresh, false, 480, 10),
     ACID(R.string.ui_acid, true, 85, 0),
@@ -56,7 +56,7 @@ private val midnight = AppColors(
 
 internal fun ThemeStyle.colors(isDark: Boolean = dark != false) = when (this) {
     ThemeStyle.CLASSIC -> if (isDark) DarkAppColors else LightAppColors
-    ThemeStyle.PEARL -> PearlColors
+    ThemeStyle.PEARL -> if (isDark) DarkPearlColors else PearlColors
     ThemeStyle.GLASS -> marine
     ThemeStyle.FRESH -> paper
     ThemeStyle.ACID -> rave

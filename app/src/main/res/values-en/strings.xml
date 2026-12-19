@@ -77,10 +77,7 @@
     <string name="profile_title">My</string>
 
     <!-- Discover -->
-    <string name="discover_title">Discover</string>
-    <string name="discover_placeholder">Search / Recommendations / Charts (coming soon)</string>
     <string name="discover_search_hint">Search songs</string>
-    <string name="discover_search_action">Search</string>
     <string name="discover_recommendations">Recommendations</string>
     <string name="discover_charts">Charts</string>
     <string name="discover_recent">Recently played</string>
@@ -135,13 +132,6 @@
     <string name="lyric_caption_off">Off</string>
     <string name="lyric_caption_translation">Translation</string>
     <string name="lyric_caption_romanization">Romanization</string>
-    <string name="visualizer_style">Visualizer style</string>
-    <string name="visualizer_bar">Bars</string>
-    <string name="visualizer_wave">Wave</string>
-    <string name="visualizer_dots">Dots</string>
-    <string name="visualizer_radial">Radial</string>
-    <string name="visualizer_mirror">Mirror</string>
-    <string name="visualizer_glow">Glow</string>
     <string name="more">More</string>
     <string name="menu_timer">Timer</string>
     <string name="menu_lyrics_edit">Edit lyrics</string>
@@ -167,7 +157,6 @@
     <string name="bg_folia_duotone">Duotone flow</string>
     <string name="bg_system_solid">Solid (follow system)</string>
     <string name="bg_custom_image">Custom image</string>
-    <string name="bg_custom_image_desc">Upload or pick an image from the background gallery</string>
     <string name="menu_bluetooth_devices">Bluetooth devices</string>
     <string name="bluetooth_device_title">Connected Bluetooth devices</string>
     <string name="bluetooth_none_connected">No headphones or speakers connected</string>
@@ -194,7 +183,6 @@
     <string name="play_menu_images">Images</string>
     <string name="play_menu_trigger_pad">Trigger pad</string>
     <string name="play_menu_sleep_journal">Sleep journal</string>
-    <string name="play_menu_settings">Settings</string>
     <string name="play_not_playing">Not playing</string>
     <string name="play_loop_none">→ Stop when finished</string>
     <string name="play_loop_single">Repeat one</string>
@@ -230,7 +218,7 @@
     <string name="play_timer_30">30 min</string>
     <string name="play_timer_45">45 min</string>
     <string name="play_timer_60">60 min</string>
-    <string name="play_timer_custom">Custom...</string>
+    <string name="play_timer_custom">Custom…</string>
     <string name="play_stop_after_current">Stop after current</string>
     <string name="play_stop_after_current_checked">Stop after current</string>
     <string name="play_pomodoro">Pomodoro</string>
@@ -240,7 +228,7 @@
     <string name="play_pomodoro_break_short">Break</string>
     <string name="play_pomodoro_start">Start</string>
     <string name="play_pomodoro_option">%1$d min focus + %2$d min break</string>
-    <string name="play_pomodoro_custom">Custom pomodoro...</string>
+    <string name="play_pomodoro_custom">Custom pomodoro…</string>
     <string name="play_binaural_title">Binaural beats</string>
     <string name="play_stop_binaural">■ Stop beats</string>
     <string name="play_noise_title">Noise generator</string>
@@ -273,7 +261,10 @@
     <string name="play_inhale">Inhale</string>
     <string name="play_exhale">Exhale</string>
     <string name="play_hold">Hold</string>
-    <string name="play_timer_stop_after">Stop playback after %d minutes</string>
+    <plurals name="play_timer_stop_after">
+        <item quantity="one">Stop playback after %d minute</item>
+        <item quantity="other">Stop playback after %d minutes</item>
+    </plurals>
     <string name="play_cancel_timer">Cancel timer</string>
     <string name="play_lyrics_title">Lyrics</string>
     <string name="play_lyrics_format_hint">Format per line: [mm:ss.xx] lyrics</string>
@@ -300,10 +291,6 @@
     <string name="play_balance_left">Left</string>
     <string name="play_balance_right">Right</string>
     <string name="play_balance_center">Center</string>
-    <string name="play_eq_low">Low</string>
-    <string name="play_eq_mid">Mid</string>
-    <string name="play_eq_high">High</string>
-    <string name="play_band">Band %d</string>
     <string name="common_done">Done</string>
     <string name="play_slice_title">Slice playback (A-B loop)</string>
     <string name="play_slice_start">Start A: %s</string>
@@ -323,7 +310,6 @@
     <string name="play_play">Play</string>
     <string name="play_toggle_style">Toggle player style</string>
     <string name="play_switch_immersive">Switch to immersive</string>
-    <string name="play_lyrics_back">Swipe down to return</string>
     <string name="eq_pcm_ready">Main audio routed through EQ and reverb</string>
     <string name="eq_pcm_wait">Waiting for main audio. Presets apply when PCM arrives.</string>
     <string name="eq_curve_note">Approximate ten-band tuning, not measured calibration. Selecting a model replaces the current EQ.</string>
@@ -333,7 +319,6 @@
     <string name="song_note_title">Song notes</string>
     <string name="song_note_hint">Write a note about this song (up to 400 characters)</string>
     <string name="song_note_open_hint">Tap to view / edit note</string>
-    <string name="song_note_empty">No note yet</string>
 
     <!-- Common -->
     <string name="common_remove">Remove</string>
@@ -375,10 +360,19 @@
     <string name="library_pick_audio_title">Select audio file</string>
     <string name="library_pick_empty">No audio yet. Scan local files first.</string>
     <string name="library_scan_no_files">No audio files found. Try "Browse &amp; import" to manually pick a private space or other folder.</string>
-    <string name="library_scan_imported_skipped">Imported %1$d audio files, skipped %2$d deleted</string>
-    <string name="library_scan_imported">Imported %d audio files</string>
+    <plurals name="library_scan_imported_skipped">
+        <item quantity="one">Imported %1$d audio file, skipped %2$d deleted</item>
+        <item quantity="other">Imported %1$d audio files, skipped %2$d deleted</item>
+    </plurals>
+    <plurals name="library_scan_imported">
+        <item quantity="one">Imported %d audio file</item>
+        <item quantity="other">Imported %d audio files</item>
+    </plurals>
     <string name="library_scan_failed">Scan failed: %s</string>
-    <string name="library_import_success">Successfully imported %d audio files</string>
+    <plurals name="library_import_success">
+        <item quantity="one">Successfully imported %d audio file</item>
+        <item quantity="other">Successfully imported %d audio files</item>
+    </plurals>
     <string name="library_import_no_files">Could not import any audio. Ensure the format is mp3/m4a/ogg/wav.</string>
     <string name="library_import_failed">Import failed: %s</string>
 
@@ -401,11 +395,11 @@
     <string name="download_platform_youtube">YouTube</string>
     <string name="download_extracting">Extracting audio</string>
     <string name="download_extract_action">Extract audio</string>
-    <string name="download_url_hint">Paste video link (Bilibili/YouTube/Douyin...)</string>
-    <string name="download_status_requesting">Requesting extraction service...</string>
-    <string name="download_status_fetching">Fetching video info...</string>
+    <string name="download_url_hint">Paste video link (Bilibili/YouTube/Douyin…)</string>
+    <string name="download_status_requesting">Requesting extraction service…</string>
+    <string name="download_status_fetching">Fetching video info…</string>
     <string name="download_status_downloading">Downloading audio %s</string>
-    <string name="download_status_saving">Saving...</string>
+    <string name="download_status_saving">Saving…</string>
     <string name="download_status_success">Extraction complete</string>
     <string name="download_status_failed">Extraction failed: %s</string>
 
@@ -422,7 +416,10 @@
     <string name="playlist_no_audio">No audio available</string>
     <string name="playlist_added">Added: %s</string>
     <string name="playlist_empty">No playlists</string>
-    <string name="playlist_audio_count">%d tracks</string>
+    <plurals name="playlist_audio_count">
+        <item quantity="one">%d track</item>
+        <item quantity="other">%d tracks</item>
+    </plurals>
     <string name="playlist_play_all">Play all</string>
     <string name="playlist_list_empty">Playlist is empty</string>
     <string name="playlist_import_success">Imported: %s</string>
@@ -454,7 +451,10 @@
     <!-- Image slideshow -->
     <string name="slideshow_album_created">Created album "%s"</string>
     <string name="slideshow_album_deleted">Deleted album "%s"</string>
-    <string name="slideshow_imported">Imported %d images</string>
+    <plurals name="slideshow_imported">
+        <item quantity="one">Imported %d image</item>
+        <item quantity="other">Imported %d images</item>
+    </plurals>
     <string name="slideshow_import_none">No images imported</string>
     <string name="slideshow_image_deleted">Deleted</string>
     <string name="slideshow_all_images">All images</string>
@@ -469,7 +469,10 @@
     <string name="slideshow_mode_manual">Manual</string>
     <string name="slideshow_mode_auto">Auto</string>
     <string name="slideshow_mode_timed">Timed</string>
-    <string name="slideshow_interval">Interval: %d sec</string>
+    <plurals name="slideshow_interval">
+        <item quantity="one">Interval: %d sec</item>
+        <item quantity="other">Interval: %d sec</item>
+    </plurals>
     <string name="slideshow_add_current_time">+ Current time (%s)</string>
     <string name="slideshow_prev">Previous</string>
     <string name="slideshow_next">Next</string>
@@ -508,17 +511,11 @@
     <string name="profile_anonymous">Anonymous</string>
     <string name="profile_login_hint">Profile saved on this device. Sign in to music services below.</string>
     <string name="profile_welcome">Welcome back, %s</string>
-    <string name="profile_logged_out">Signed out</string>
     <string name="profile_logout">Log out</string>
     <string name="profile_logout_action">Log out</string>
     <string name="profile_logout_confirm">Log out of "%s"?</string>
-    <string name="profile_register">Sign up</string>
     <string name="profile_username">Username</string>
     <string name="profile_enter_username">Please enter username</string>
-    <string name="profile_register_success">Registered successfully</string>
-    <string name="profile_login_success">Signed in successfully</string>
-    <string name="profile_has_account">Have an account? Switch to sign in</string>
-    <string name="profile_no_account">No account? Switch to sign up</string>
     <string name="profile_online_music">Online platforms</string>
     <string name="profile_statistics">Statistics</string>
     <string name="profile_stat_favorites">Local audio</string>
@@ -535,13 +532,10 @@
     <string name="stats_album_count">Albums</string>
     <string name="stats_empty">No listening history</string>
     <string name="stats_top_songs">Top played</string>
-    <string name="profile_version">Version</string>
     <string name="profile_github">GitHub repository</string>
 
     <!-- Music platform login -->
-    <string name="login_account_password">Account &amp; password</string>
     <string name="login_qr">Scan to sign in</string>
-    <string name="login_web">Web sign in</string>
     <string name="login_unsupported">This source doesn\'t support sign in</string>
     <string name="login_account_hint">Phone or email</string>
     <string name="login_enter_account">Please enter account</string>
@@ -576,7 +570,6 @@
     <string name="settings_notif_control">Notification controls</string>
     <string name="settings_notif_control_desc">Show now-playing audio in the notification shade with pause and skip</string>
     <string name="settings_notif_permission_needed">Notification permission is required to show controls</string>
-    <string name="settings_record_permission_needed">Microphone permission is required to read live audio for visualization</string>
     <string name="settings_background_keep_alive">Keep alive in background</string>
     <string name="settings_battery_whitelisted">Battery optimization off, background playback protected</string>
     <string name="settings_battery_not_whitelisted">Turn off battery optimization to prevent playback from being stopped in the background</string>
@@ -613,7 +606,10 @@
     <string name="settings_bluetooth_resume_desc">Auto-resume when headphones or external devices connect</string>
     <string name="settings_pause_on_other">Pause when other apps play</string>
     <string name="settings_pause_on_other_desc">Auto-pause when other apps play audio or video</string>
-    <string name="settings_seek_seconds">Seek time: %d seconds</string>
+    <plurals name="settings_seek_seconds">
+        <item quantity="one">Seek time: %d second</item>
+        <item quantity="other">Seek time: %d seconds</item>
+    </plurals>
     <string name="settings_volume_fade_off">Fade-in on resume is off</string>
     <string name="settings_volume_fade">Fade in on resume for %d ms</string>
     <string name="settings_volume_fade_desc">Applies only when resuming playback.</string>
@@ -640,8 +636,6 @@
     <string name="settings_bg_contrast_desc">Invert both cover colors in duotone and blurred-cover gradients</string>
     <string name="settings_blur_bg_image">Blur background image</string>
     <string name="settings_blur_bg_image_desc">Blur uploaded/selected background images</string>
-    <string name="settings_frosted_glass">Frosted glass</string>
-    <string name="settings_frosted_glass_desc">Menus and dialogs use translucent frosted glass instead of solid cards</string>
     <string name="theme_apple_blue">Apple blue</string>
     <string name="theme_purple">Night purple</string>
     <string name="theme_warm_orange">Warm orange</string>
@@ -810,9 +804,6 @@
     <!-- Notification -->
     <string name="notif_channel_name">ASMR playback</string>
     <string name="notif_channel_description">Playback controls and now-playing info</string>
-    <string name="notif_loop_single"> | Repeat one</string>
-    <string name="notif_loop_list"> | Repeat list</string>
-    <string name="notif_loop_shuffle"> | Shuffle</string>
     <string name="crash_log_title">Last crash log</string>
 
     <!-- Battery optimization guidance -->
@@ -862,8 +853,14 @@
     <string name="video_extract_http">%1$s → HTTP %2$d</string>
     <string name="video_extract_dns_unreachable">%s → DNS unreachable</string>
     <string name="video_extract_timeout">%s → timed out</string>
-    <string name="video_extract_youtube_failed">YouTube extraction failed — all proxy nodes are unreachable from within China.\nYouTube requires a VPN.\n\nTried %1$d nodes:\n%2$s</string>
-    <string name="video_extract_more_nodes">... %d more</string>
+    <plurals name="video_extract_youtube_failed">
+        <item quantity="one">YouTube extraction failed. Tried %1$d node.\n%2$s</item>
+        <item quantity="other">YouTube extraction failed. Tried %1$d nodes.\n%2$s</item>
+    </plurals>
+    <plurals name="video_extract_more_nodes">
+        <item quantity="one">… %d more</item>
+        <item quantity="other">… %d more</item>
+    </plurals>
     <string name="video_extract_douyin_http">Douyin extraction service HTTP %d</string>
     <string name="video_extract_douyin_invalid">Invalid Douyin link</string>
     <string name="video_extract_douyin_rate">Too many requests, retry later</string>
@@ -886,7 +883,6 @@
     <string name="listen_together_title">Listen Together</string>
     <string name="listen_together_create_room">Create room</string>
     <string name="listen_together_join_room">Join room</string>
-    <string name="listen_together_nickname">Nickname</string>
     <string name="listen_together_nickname_hint">Enter nickname</string>
     <string name="listen_together_default_nickname">Listener</string>
     <string name="listen_together_room_id">Room ID</string>
@@ -918,7 +914,6 @@
     <string name="game_difficulty_casual">Casual</string>
     <string name="game_difficulty_challenge">Challenge</string>
     <string name="game_difficulty_duel">Duel</string>
-    <string name="game_new_game">New game</string>
     <string name="game_you">You</string>
     <string name="game_ai">AI</string>
     <string name="game_your_turn">Your turn</string>
@@ -951,7 +946,10 @@
     <string name="game_br_play_again">Play again</string>
     <string name="game_br_adjust">Adjust</string>
     <string name="game_br_setup_hint">Round ranges</string>
-    <string name="game_br_deck_left">Deck: %1$d left</string>
+    <plurals name="game_br_deck_left">
+        <item quantity="one">Deck: %1$d left</item>
+        <item quantity="other">Deck: %1$d left</item>
+    </plurals>
     <string name="game_br_items">items ×%1$d</string>
 
     <string name="game_gomoku_title">Gomoku</string>
@@ -1030,7 +1028,6 @@
     <string name="music_never">Never</string>
     <string name="music_seconds">%1$d s</string>
     <string name="mini_expand">Expand player</string>
-    <string name="mini_collapse">Collapse player</string>
     <string name="library_map">Canvas</string>
     <string name="library_list">List</string>
     <string name="library_no_tracks">No tracks available</string>
@@ -1050,7 +1047,6 @@
     <string name="viz_location">Effects blend into the player. Orbit and Vinyl Gravity follow the vinyl cover.</string>
     <string name="viz_play">Play a track to see its spectrum</string>
     <string name="viz_wait">Waiting for audio</string>
-    <string name="viz_open">Expand visualizer</string>
     <string name="option_cover">MUSIC artwork|Square|Edge to edge|Vinyl</string>
     <string name="option_seek">Scrub record horizontally|Off|On</string>
     <string name="option_weave">Aurora · Bass / mids / highs|Parallel|Woven|Dense</string>
@@ -1065,4 +1061,31 @@
     <string name="option_fish">Fisheye strength|Low|Medium|Strong</string>
     <string name="option_season">Seasons|Summer|Spring|Autumn|Winter|Auto</string>
     <string name="viz_expand">Full-screen visualizer</string>
+    <string name="room_active">In room</string>
+    <string name="spectrum_settings">Visualizer style and settings</string>
+    <string name="pigeon_game">Pigeon Post · Chinese text adventure</string>
+    <string name="more_tracks">Load more results</string>
+    <string name="discovery_retry">Could not load results. Please retry.</string>
+    <string name="awake_title">Keep screen on</string>
+    <string name="awake_music">MUSIC home and immersive mode</string>
+    <string name="awake_lyrics">MUSIC lyrics</string>
+    <string name="awake_pure">Pure mode</string>
+    <string name="awake_asmr">ASMR home</string>
+    <string name="awake_hint">Applies while the page is visible, even when paused.</string>
+    <string name="login_account_sms">SMS / Password</string>
+    <string name="login_sms">Use SMS verification</string>
+    <string name="login_password">Use account and password</string>
+    <string name="login_scan">Scan with NetEase Cloud Music on another device</string>
+    <string name="login_authorize">Scanned. Confirm in NetEase Cloud Music.</string>
+    <string name="login_expired">QR code expired. Refresh to try again.</string>
+    <string name="login_qr_error">QR login unavailable. Refresh or try SMS.</string>
+    <string name="login_refresh">Refresh QR code</string>
+    <string name="source_kugou">Kugou Concept</string>
+    <string name="kugou_open">Open app</string>
+    <string name="kugou_open_failed">Could not open Kugou Concept</string>
+    <string name="kugou_guest">Public catalog</string>
+    <string name="kugou_unavailable">No stream available. Check your connection or access in Kugou Concept.</string>
+    <string name="kugou_preview">Kugou public preview · %1$d / %2$d</string>
+    <string name="kugou_preview_play">Play preview</string>
+    <string name="widget_play_pause">Play or pause</string>
 </resources>

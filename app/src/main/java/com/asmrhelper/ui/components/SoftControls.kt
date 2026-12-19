@@ -49,7 +49,7 @@ fun PearlIcon(
     }
     Box(modifier.size(if (primary) 68.dp else 48.dp).softAction(50.dp, onClick = onClick),
         contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = if (primary) LocalAccentColor.current else PearlColors.textPrimary,
+        Icon(icon, label, tint = if (primary) LocalAccentColor.current else LocalThemeColors.current.textPrimary,
             modifier = Modifier.size(if (primary) 36.dp else 23.dp))
     }
 }
@@ -66,8 +66,8 @@ fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
         checked, role = Role.Switch, onValueChange = onCheckedChange
     )).size(54.dp, 48.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(54.dp, 32.dp).panel(20.dp, 3.dp, true).padding(4.dp)) {
-            Box(Modifier.offset(x = x).size(24.dp).softSurface(14.dp, 2.dp)
-                .background(if (checked) LocalAccentColor.current else if (Soft) Pearl else TextHint,
+            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), 0) }.size(24.dp).softSurface(14.dp, 2.dp)
+                .background(if (checked) LocalAccentColor.current else if (Soft) LocalThemeColors.current.surface else TextHint,
                     if (Illustrated) themeShape(14.dp) else CircleShape))
         }
     }
@@ -141,7 +141,7 @@ fun AppMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composabl
         containerColor = DarkSurface, tonalElevation = 0.dp, shadowElevation = 0.dp,
         modifier = Modifier.themeEntrance().panel(20.dp, opaque = true), content = content)
     else if (Soft) DropdownMenu(expanded, onDismissRequest, shape = RoundedCornerShape(20.dp),
-        containerColor = Pearl, tonalElevation = 0.dp, shadowElevation = 9.dp, content = content)
+        containerColor = LocalThemeColors.current.surface, tonalElevation = 0.dp, shadowElevation = 9.dp, content = content)
     else DropdownMenu(expanded, onDismissRequest, content = content)
 }
 

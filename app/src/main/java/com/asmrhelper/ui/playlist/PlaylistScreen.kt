@@ -84,10 +84,10 @@ import com.asmrhelper.ui.theme.TextSecondary
 
 @Composable
 fun PlaylistScreen(
+    modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onPlayAudio: (Audio, List<Audio>) -> Unit = { _, _ -> },
     onPlayAll: (List<Audio>) -> Unit = {},
-    modifier: Modifier = Modifier,
     viewModel: PlaylistViewModel = hiltViewModel()
 ) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
@@ -491,7 +491,7 @@ private fun PlaylistCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = stringResource(R.string.playlist_audio_count, playlist.audioCount),
+                        text = androidx.compose.ui.res.pluralStringResource(R.plurals.playlist_audio_count, playlist.audioCount, playlist.audioCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )

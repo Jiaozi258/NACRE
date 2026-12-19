@@ -1,6 +1,8 @@
 package com.asmrhelper.data.music.bilibili
 
 import android.content.Context
+import com.asmrhelper.data.music.loadTracks
+import com.asmrhelper.data.music.TrackPage
 import com.asmrhelper.R
 import com.asmrhelper.domain.model.music.RemoteArtist
 import com.asmrhelper.domain.model.music.RemoteChart
@@ -123,9 +125,13 @@ class BilibiliMusicSource(
     override fun getPlaylist(playlistId: String): Flow<RemotePlaylist> = flow {
         // 收藏夹（media_id）内视频；普通歌单/榜单无此概念，返回空。
         // 收藏夹接口已强制要求 WBI 签名，否则返回 -352 风控、打不开。
-        val songs = BilibiliJson.parseFavMedia(
-            wbiGet("x/v3/fav/resource/list", mapOf("media_id" to playlistId, "pn" to "1", "ps" to "50"))
-        )
+        val songs = loadTracks { page ->
+            val result = wbiGet("x/v3/fav/resource/list", mapOf(
+                "media_id" to playlistId, "pn" to page.toString(), "ps" to "20"))
+            val data = result.optJSONObject("data")
+            val count = data?.optJSONArray("medias")?.length() ?: 0
+            TrackPage(BilibiliJson.parseFavMedia(result), data?.optBoolean("has_more",count>=20) == true)
+        }
         emit(RemotePlaylist(playlistId, "", songs = songs))
     }
 
@@ -152,13 +158,13 @@ class BilibiliMusicSource(
 
     /** UP主（博主）的视频列表：空间视频 `x/space/wbi/arc/search`。 */
     override fun getArtistSongs(artistId: String): Flow<List<RemoteSong>> = flow {
-        val params = mapOf(
-            "mid" to artistId,
-            "ps" to "30",
-            "pn" to "1",
-            "order" to "pubdate"
-        )
-        emit(BilibiliJson.parseSpaceVideos(wbiGet("x/space/wbi/arc/search", params)))
+        emit(loadTracks { page ->
+            val params = mapOf("mid" to artistId, "ps" to "30", "pn" to page.toString(), "order" to "pubdate")
+            val result = wbiGet("x/space/wbi/arc/search", params)
+            val tracks = BilibiliJson.parseSpaceVideos(result)
+            val count = result.optJSONObject("data")?.optJSONObject("page")?.optInt("count",-1) ?: -1
+            TrackPage(tracks, if (count>=0) page*30<count else tracks.size>=30)
+        })
     }
 
     // ── 登录 ───────────────────────────────────────────

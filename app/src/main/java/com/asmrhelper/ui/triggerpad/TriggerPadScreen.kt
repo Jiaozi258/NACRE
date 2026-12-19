@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.triggerpad
 
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppCard as Card
 import com.asmrhelper.ui.components.AppSlider as Slider
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,8 +63,8 @@ import com.asmrhelper.ui.theme.ErrorRed
 @Composable
 fun TriggerPadScreen(
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: TriggerPadViewModel = hiltViewModel(),
-    modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showPickerForSlot by remember { mutableStateOf<Int?>(null) }
@@ -211,9 +211,9 @@ private fun PadButton(
     mode: TriggerPadMode,
     onTap: () -> Unit,
     onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
     volume: Float = 1f,
     onVolumeChange: (Float) -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     Card(
         modifier = Modifier
@@ -236,9 +236,9 @@ private fun PadButton(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    val padIcon = if (mode == TriggerPadMode.Parallel && isActive) Icons.Filled.VolumeUp
+                    val padIcon = if (mode == TriggerPadMode.Parallel && isActive) Icons.AutoMirrored.Filled.VolumeUp
                                  else if (isActive) Icons.Filled.PlayArrow
-                                 else Icons.Filled.VolumeUp
+                                 else Icons.AutoMirrored.Filled.VolumeUp
                     Icon(
                         imageVector = padIcon,
                         contentDescription = null,

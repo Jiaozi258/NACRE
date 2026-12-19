@@ -79,8 +79,8 @@ import java.io.File
 
 @Composable
 fun BackgroundGalleryScreen(
-    onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
     viewModel: BackgroundViewModel = hiltViewModel()
 ) {
     val images by viewModel.backgroundImages.collectAsStateWithLifecycle()

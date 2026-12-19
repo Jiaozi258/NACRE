@@ -140,7 +140,7 @@ class ImageSlideshowViewModel @Inject constructor(
                 } catch (_: Exception) { }
             }
             _state.value = _state.value.copy(isImporting = false)
-            _toastMessage.emit(if (count > 0) context.getString(R.string.slideshow_imported, count) else context.getString(R.string.slideshow_import_none))
+            _toastMessage.emit(if (count > 0) context.resources.getQuantityString(R.plurals.slideshow_imported, count, count) else context.getString(R.string.slideshow_import_none))
         }
     }
 

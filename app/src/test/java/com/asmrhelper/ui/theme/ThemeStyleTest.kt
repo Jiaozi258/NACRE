@@ -59,4 +59,28 @@ class ThemeStyleTest {
             assertTrue(contrast(style.playbackAccent(false), Color.White) >= 4.5f)
         }
     }
+
+    @Test fun pearlKeepsReadableTextInBothModes() {
+        assertEquals(1, PlaybackOptions.defaults["pearl_mode"])
+        for (dark in listOf(false,true)) {
+            val palette = ThemeStyle.PEARL.colors(dark)
+            assertEquals(dark,palette.surface.luminance() < .18f)
+            for (ink in listOf(palette.textPrimary,palette.textSecondary,palette.textHint)) {
+                assertTrue(contrast(ink,palette.surface) >= 4.5f)
+            }
+        }
+    }
+
+    @Test fun monochromeAndSimilarCoversKeepTwoReadableFlowColors() {
+        for (seed in listOf(Color.Black,Color.White,Color.Gray,Color.Yellow,Color.Cyan)) {
+            val (a,b) = com.asmrhelper.ui.play.flowColors(seed,seed)
+            assertNotEquals(a,b)
+            for (color in listOf(a,b)) {
+                assertTrue(contrast(color, Color.White) >= 4.5f)
+                for (style in ThemeStyle.entries) {
+                    assertTrue(style.name, contrast(color,style.playbackAccent(true)) >= 4.5f)
+                }
+            }
+        }
+    }
 }

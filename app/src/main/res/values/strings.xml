@@ -77,10 +77,7 @@
     <string name="profile_title">我的</string>
 
     <!-- 发现 -->
-    <string name="discover_title">发现</string>
-    <string name="discover_placeholder">搜索 / 推荐 / 榜单（即将上线）</string>
     <string name="discover_search_hint">搜索歌曲</string>
-    <string name="discover_search_action">搜索</string>
     <string name="discover_recommendations">热门推荐</string>
     <string name="discover_charts">排行榜</string>
     <string name="discover_recent">最近播放</string>
@@ -135,13 +132,6 @@
     <string name="lyric_caption_off">关闭</string>
     <string name="lyric_caption_translation">开启翻译</string>
     <string name="lyric_caption_romanization">开启谐音</string>
-    <string name="visualizer_style">可视化风格</string>
-    <string name="visualizer_bar">柱状</string>
-    <string name="visualizer_wave">波形</string>
-    <string name="visualizer_dots">点阵</string>
-    <string name="visualizer_radial">环形</string>
-    <string name="visualizer_mirror">对称</string>
-    <string name="visualizer_glow">光晕</string>
     <string name="more">更多</string>
     <string name="menu_timer">定时</string>
     <string name="menu_lyrics_edit">歌词编辑</string>
@@ -167,7 +157,6 @@
     <string name="bg_folia_duotone">双色流动</string>
     <string name="bg_system_solid">纯色（跟随系统）</string>
     <string name="bg_custom_image">自定义图片</string>
-    <string name="bg_custom_image_desc">从背景图库上传/选择图片作为背景</string>
     <string name="menu_bluetooth_devices">蓝牙设备</string>
     <string name="bluetooth_device_title">当前连接的蓝牙设备</string>
     <string name="bluetooth_none_connected">未连接耳机或音响</string>
@@ -194,7 +183,6 @@
     <string name="play_menu_images">图片</string>
     <string name="play_menu_trigger_pad">触发器面板</string>
     <string name="play_menu_sleep_journal">睡眠记录</string>
-    <string name="play_menu_settings">设置</string>
     <string name="play_not_playing">未在播放</string>
     <string name="play_loop_none">→ 播完即止</string>
     <string name="play_loop_single">单曲循环</string>
@@ -230,7 +218,7 @@
     <string name="play_timer_30">30分</string>
     <string name="play_timer_45">45分</string>
     <string name="play_timer_60">60分</string>
-    <string name="play_timer_custom">自定义...</string>
+    <string name="play_timer_custom">自定义…</string>
     <string name="play_stop_after_current">播完当前停止</string>
     <string name="play_stop_after_current_checked">播完当前停止</string>
     <string name="play_pomodoro">番茄钟</string>
@@ -240,7 +228,7 @@
     <string name="play_pomodoro_break_short">休息</string>
     <string name="play_pomodoro_start">开始</string>
     <string name="play_pomodoro_option">%1$d分钟专注 + %2$d分钟休息</string>
-    <string name="play_pomodoro_custom">自定义番茄钟...</string>
+    <string name="play_pomodoro_custom">自定义番茄钟…</string>
     <string name="play_binaural_title">双耳节拍</string>
     <string name="play_stop_binaural">■ 停止节拍</string>
     <string name="play_noise_title">噪音生成</string>
@@ -273,7 +261,9 @@
     <string name="play_inhale">吸气</string>
     <string name="play_exhale">呼气</string>
     <string name="play_hold">屏息</string>
-    <string name="play_timer_stop_after">定时 %d 分钟后停止播放</string>
+    <plurals name="play_timer_stop_after">
+        <item quantity="other">定时 %d 分钟后停止播放</item>
+    </plurals>
     <string name="play_cancel_timer">取消定时</string>
     <string name="play_lyrics_title">歌词</string>
     <string name="play_lyrics_format_hint">每行格式：[mm:ss.xx] 歌词内容</string>
@@ -300,10 +290,6 @@
     <string name="play_balance_left">偏左</string>
     <string name="play_balance_right">偏右</string>
     <string name="play_balance_center">居中</string>
-    <string name="play_eq_low">低音</string>
-    <string name="play_eq_mid">中音</string>
-    <string name="play_eq_high">高音</string>
-    <string name="play_band">频段%d</string>
     <string name="common_done">完成</string>
     <string name="play_slice_title">切片播放（A-B 循环）</string>
     <string name="play_slice_start">起点 A: %s</string>
@@ -323,7 +309,6 @@
     <string name="play_play">播放</string>
     <string name="play_toggle_style">切换播放界面</string>
     <string name="play_switch_immersive">切回沉浸模式</string>
-    <string name="play_lyrics_back">下滑返回</string>
     <string name="eq_pcm_ready">主播放器已接入均衡器与混响</string>
     <string name="eq_pcm_wait">等待主音频输入，预设将在收到 PCM 后生效</string>
     <string name="eq_curve_note">按听感估算的十段曲线，非厂商实测校准。选择型号会替换当前均衡器设置。</string>
@@ -333,7 +318,6 @@
     <string name="song_note_title">歌曲笔记</string>
     <string name="song_note_hint">写下这首歌的歌评（最多 400 字）</string>
     <string name="song_note_open_hint">点击查看 / 编辑歌评</string>
-    <string name="song_note_empty">暂无歌评</string>
 
     <!-- 通用 -->
     <string name="common_remove">移除</string>
@@ -375,10 +359,16 @@
     <string name="library_pick_audio_title">选择音频文件</string>
     <string name="library_pick_empty">暂无音频，请先扫描本地文件</string>
     <string name="library_scan_no_files">未找到音频文件，请尝试使用「浏览导入」手动选取隐私空间或其它文件夹</string>
-    <string name="library_scan_imported_skipped">已导入 %1$d 首音频，跳过 %2$d 首已删除</string>
-    <string name="library_scan_imported">已导入 %d 首音频</string>
+    <plurals name="library_scan_imported_skipped">
+        <item quantity="other">已导入 %1$d 首音频，跳过 %2$d 首已删除</item>
+    </plurals>
+    <plurals name="library_scan_imported">
+        <item quantity="other">已导入 %d 首音频</item>
+    </plurals>
     <string name="library_scan_failed">扫描失败: %s</string>
-    <string name="library_import_success">成功导入 %d 首音频</string>
+    <plurals name="library_import_success">
+        <item quantity="other">成功导入 %d 首音频</item>
+    </plurals>
     <string name="library_import_no_files">未能导入任何音频，请确认文件格式为 mp3/m4a/ogg/wav</string>
     <string name="library_import_failed">导入失败: %s</string>
 
@@ -401,11 +391,11 @@
     <string name="download_platform_youtube">YouTube</string>
     <string name="download_extracting">正在提取音频</string>
     <string name="download_extract_action">提取音频</string>
-    <string name="download_url_hint">粘贴视频链接 (B站/YouTube/抖音...)</string>
-    <string name="download_status_requesting">正在请求提取服务...</string>
-    <string name="download_status_fetching">正在获取视频信息...</string>
+    <string name="download_url_hint">粘贴视频链接 (B站/YouTube/抖音…)</string>
+    <string name="download_status_requesting">正在请求提取服务…</string>
+    <string name="download_status_fetching">正在获取视频信息…</string>
     <string name="download_status_downloading">正在下载音频 %s</string>
-    <string name="download_status_saving">正在保存...</string>
+    <string name="download_status_saving">正在保存…</string>
     <string name="download_status_success">提取完成</string>
     <string name="download_status_failed">提取失败: %s</string>
 
@@ -422,7 +412,9 @@
     <string name="playlist_no_audio">暂无可用音频</string>
     <string name="playlist_added">已添加: %s</string>
     <string name="playlist_empty">暂无播放列表</string>
-    <string name="playlist_audio_count">%d 首音频</string>
+    <plurals name="playlist_audio_count">
+        <item quantity="other">%d 首音频</item>
+    </plurals>
     <string name="playlist_play_all">播放全部</string>
     <string name="playlist_list_empty">播放列表为空</string>
     <string name="playlist_import_success">导入成功: %s</string>
@@ -454,7 +446,9 @@
     <!-- 图片幻灯片 -->
     <string name="slideshow_album_created">已创建合集「%s」</string>
     <string name="slideshow_album_deleted">已删除合集「%s」</string>
-    <string name="slideshow_imported">已导入 %d 张图片</string>
+    <plurals name="slideshow_imported">
+        <item quantity="other">已导入 %d 张图片</item>
+    </plurals>
     <string name="slideshow_import_none">未导入任何图片</string>
     <string name="slideshow_image_deleted">已删除</string>
     <string name="slideshow_all_images">全部图片</string>
@@ -469,7 +463,9 @@
     <string name="slideshow_mode_manual">手动</string>
     <string name="slideshow_mode_auto">自动</string>
     <string name="slideshow_mode_timed">时间点</string>
-    <string name="slideshow_interval">间隔: %d秒</string>
+    <plurals name="slideshow_interval">
+        <item quantity="other">间隔: %d秒</item>
+    </plurals>
     <string name="slideshow_add_current_time">+ 当前时间 (%s)</string>
     <string name="slideshow_prev">上一张</string>
     <string name="slideshow_next">下一张</string>
@@ -508,17 +504,11 @@
     <string name="profile_anonymous">匿名</string>
     <string name="profile_login_hint">昵称和头像仅保存在本机，音乐平台账号请在下方登录</string>
     <string name="profile_welcome">欢迎回来, %s</string>
-    <string name="profile_logged_out">已退出登录</string>
     <string name="profile_logout">退出登录</string>
     <string name="profile_logout_action">退出</string>
     <string name="profile_logout_confirm">确定退出「%s」登录？</string>
-    <string name="profile_register">注册</string>
     <string name="profile_username">用户名</string>
     <string name="profile_enter_username">请输入用户名</string>
-    <string name="profile_register_success">注册成功</string>
-    <string name="profile_login_success">登录成功</string>
-    <string name="profile_has_account">已有账号？切换为登录</string>
-    <string name="profile_no_account">没有账号？切换为注册</string>
     <string name="profile_online_music">在线平台</string>
     <string name="profile_statistics">数据统计</string>
     <string name="profile_stat_favorites">本地音频</string>
@@ -535,13 +525,10 @@
     <string name="stats_album_count">专辑次数</string>
     <string name="stats_empty">暂无听歌记录</string>
     <string name="stats_top_songs">播放次数排行</string>
-    <string name="profile_version">版本</string>
     <string name="profile_github">GitHub 仓库</string>
 
     <!-- 音乐平台登录 -->
-    <string name="login_account_password">账号密码</string>
     <string name="login_qr">扫码登录</string>
-    <string name="login_web">网页登录</string>
     <string name="login_unsupported">该音源暂不支持登录</string>
     <string name="login_account_hint">手机号/邮箱</string>
     <string name="login_enter_account">请输入账号</string>
@@ -576,7 +563,6 @@
     <string name="settings_notif_control">通知栏播放控件</string>
     <string name="settings_notif_control_desc">开启后，下拉通知栏可显示当前播放音频并支持暂停、切歌</string>
     <string name="settings_notif_permission_needed">需要通知权限才能显示播放控件</string>
-    <string name="settings_record_permission_needed">需要麦克风权限才能读取实时音频进行可视化</string>
     <string name="settings_background_keep_alive">后台播放保活</string>
     <string name="settings_battery_whitelisted">已关闭电池优化，后台播放受保护</string>
     <string name="settings_battery_not_whitelisted">关闭电池优化可防止切后台或息屏后被系统强行停止播放</string>
@@ -613,7 +599,9 @@
     <string name="settings_bluetooth_resume_desc">连接耳机/外接设备时自动继续播放</string>
     <string name="settings_pause_on_other">其他应用播放时暂停</string>
     <string name="settings_pause_on_other_desc">其他应用播放音频/视频时本应用自动暂停</string>
-    <string name="settings_seek_seconds">快进/快退时间：%d 秒</string>
+    <plurals name="settings_seek_seconds">
+        <item quantity="other">快进/快退时间：%d 秒</item>
+    </plurals>
     <string name="settings_volume_fade_off">恢复播放时渐强已关闭</string>
     <string name="settings_volume_fade">恢复播放时渐强 %d 毫秒</string>
     <string name="settings_volume_fade_desc">仅控制恢复播放时的音量变化</string>
@@ -640,8 +628,6 @@
     <string name="settings_bg_contrast_desc">分别反转封面主色和次色，适用于双色流动和模糊封面的渐变层</string>
     <string name="settings_blur_bg_image">背景图模糊化</string>
     <string name="settings_blur_bg_image_desc">开启后上传/选用的背景图片将做模糊处理</string>
-    <string name="settings_frosted_glass">透明磨砂质感</string>
-    <string name="settings_frosted_glass_desc">菜单与对话框改用半透明磨砂玻璃面，代替纯色卡片</string>
     <string name="theme_apple_blue">苹果蓝</string>
     <string name="theme_purple">暗夜紫</string>
     <string name="theme_warm_orange">暖橙</string>
@@ -810,9 +796,6 @@
     <!-- 通知 -->
     <string name="notif_channel_name">ASMR 播放</string>
     <string name="notif_channel_description">播放控制和当前播放信息</string>
-    <string name="notif_loop_single"> | 单曲循环</string>
-    <string name="notif_loop_list"> | 列表循环</string>
-    <string name="notif_loop_shuffle"> | 随机播放</string>
     <string name="crash_log_title">上次崩溃日志</string>
 
     <!-- 电池优化引导 -->
@@ -862,8 +845,12 @@
     <string name="video_extract_http">%1$s → HTTP %2$d</string>
     <string name="video_extract_dns_unreachable">%s → DNS不可达</string>
     <string name="video_extract_timeout">%s → 超时</string>
-    <string name="video_extract_youtube_failed">YouTube 提取失败 — 所有代理节点在境内均不可达。\nYouTube 需要 VPN 才能使用。\n\n已尝试 %1$d 个节点:\n%2$s</string>
-    <string name="video_extract_more_nodes">... 还有 %d 个</string>
+    <plurals name="video_extract_youtube_failed">
+        <item quantity="other">YouTube 提取失败，已尝试 %1$d 个节点。\n%2$s</item>
+    </plurals>
+    <plurals name="video_extract_more_nodes">
+        <item quantity="other">… 还有 %d 个</item>
+    </plurals>
     <string name="video_extract_douyin_http">抖音提取服务 HTTP %d</string>
     <string name="video_extract_douyin_invalid">抖音链接无效</string>
     <string name="video_extract_douyin_rate">请求太频繁，稍后重试</string>
@@ -886,7 +873,6 @@
     <string name="listen_together_title">一起听</string>
     <string name="listen_together_create_room">创建房间</string>
     <string name="listen_together_join_room">加入房间</string>
-    <string name="listen_together_nickname">昵称</string>
     <string name="listen_together_nickname_hint">输入昵称</string>
     <string name="listen_together_default_nickname">听众</string>
     <string name="listen_together_room_id">房间号</string>
@@ -918,7 +904,6 @@
     <string name="game_difficulty_casual">休闲</string>
     <string name="game_difficulty_challenge">挑战</string>
     <string name="game_difficulty_duel">决斗</string>
-    <string name="game_new_game">新游戏</string>
     <string name="game_you">你</string>
     <string name="game_ai">人机</string>
     <string name="game_your_turn">你的回合</string>
@@ -951,7 +936,9 @@
     <string name="game_br_play_again">再来一局</string>
     <string name="game_br_adjust">调整参数</string>
     <string name="game_br_setup_hint">本局随机范围</string>
-    <string name="game_br_deck_left">牌堆剩余 %1$d 张</string>
+    <plurals name="game_br_deck_left">
+        <item quantity="other">牌堆剩余 %1$d 张</item>
+    </plurals>
     <string name="game_br_items">道具 ×%1$d</string>
 
     <string name="game_gomoku_title">五子棋</string>
@@ -1030,7 +1017,6 @@
     <string name="music_never">永不收起</string>
     <string name="music_seconds">%1$d 秒</string>
     <string name="mini_expand">展开播放器</string>
-    <string name="mini_collapse">收起播放器</string>
     <string name="library_map">画布</string>
     <string name="library_list">列表</string>
     <string name="library_no_tracks">暂无可用歌曲</string>
@@ -1050,7 +1036,6 @@
     <string name="viz_location">频谱直接融入播放背景。星轨光环与黑胶引力可跟随黑胶唱片。</string>
     <string name="viz_play">播放歌曲后显示实时频谱</string>
     <string name="viz_wait">正在等待音频信号</string>
-    <string name="viz_open">展开音频可视化</string>
     <string name="option_cover">MUSIC 专辑封面|方形|无边框沉浸|黑胶唱片</string>
     <string name="option_seek">横向拨动唱片调进度|关|开</string>
     <string name="option_weave">极光丝带 · 低 / 中 / 高频|平行|柔性交织|密集交叉</string>
@@ -1065,4 +1050,31 @@
     <string name="option_fish">鱼眼强度|轻微|标准|强烈</string>
     <string name="option_season">日系清新 · 季节|夏|春|秋|冬|自动</string>
     <string name="viz_expand">全屏可视化</string>
+    <string name="room_active">房间中</string>
+    <string name="spectrum_settings">可视化样式与参数</string>
+    <string name="pigeon_game">肉的鸽 · 文字冒险</string>
+    <string name="more_tracks">加载更多结果</string>
+    <string name="discovery_retry">加载失败，请重试</string>
+    <string name="awake_title">屏幕常亮</string>
+    <string name="awake_music">MUSIC 主页（含沉浸模式）</string>
+    <string name="awake_lyrics">MUSIC 歌词页</string>
+    <string name="awake_pure">纯净模式</string>
+    <string name="awake_asmr">ASMR 主页</string>
+    <string name="awake_hint">仅在对应页面显示时生效，暂停时也会保持亮屏。</string>
+    <string name="login_account_sms">验证码 / 密码</string>
+    <string name="login_sms">使用验证码登录</string>
+    <string name="login_password">使用账号密码登录</string>
+    <string name="login_scan">用另一台设备上的网易云音乐扫一扫</string>
+    <string name="login_authorize">已扫码，请在网易云音乐中确认登录</string>
+    <string name="login_expired">二维码已过期，请刷新</string>
+    <string name="login_qr_error">未能完成扫码登录，请刷新或改用验证码</string>
+    <string name="login_refresh">刷新二维码</string>
+    <string name="source_kugou">酷狗概念版</string>
+    <string name="kugou_open">打开概念版</string>
+    <string name="kugou_open_failed">无法打开酷狗概念版</string>
+    <string name="kugou_guest">公开曲库</string>
+    <string name="kugou_unavailable">酷狗暂未提供播放地址，请检查网络或在概念版查看播放权限</string>
+    <string name="kugou_preview">酷狗公开展示 %1$d / %2$d 首</string>
+    <string name="kugou_preview_play">播放预览列表</string>
+    <string name="widget_play_pause">播放或暂停</string>
 </resources>
