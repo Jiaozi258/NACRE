@@ -31,7 +31,7 @@ internal fun Modifier.revealCover(progress: Float, origin: Float) = drawWithCont
 }
 
 @Composable
-internal fun EdgeArtwork(model: Any) {
+internal fun EdgeArtwork(model: Any, edition: CoverEdition?, lightActive: Boolean) {
     val base = DarkBackground
     val quiet = LowMotion
     Box(Modifier.fillMaxWidth().fillMaxHeight(.56f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -41,7 +41,7 @@ internal fun EdgeArtwork(model: Any) {
         }) {
         Crossfade(model, animationSpec=tween(if(quiet) 0 else 420),label="edgeCover") { art ->
             AsyncImage(art, null, Modifier.fillMaxSize().blur(20.dp),contentScale=ContentScale.Crop)
-            AsyncImage(art, null, Modifier.fillMaxSize(),contentScale=ContentScale.FillWidth,alignment=Alignment.TopCenter)
+            EditionArtwork(art, null, edition.takeIf { art == model }, lightActive, edge = true)
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(.65f),.31f to Color.Transparent,1f to base.copy(.36f))))
     }
@@ -49,7 +49,8 @@ internal fun EdgeArtwork(model: Any) {
 
 @Composable
 internal fun CoverDisc(model:Any?, title:String?, playing:Boolean, meter:PlayViewModel?, progress:Float,
-                       duration:Long, seek:(Long)->Unit, palette:Pair<Color,Color>) {
+                       duration:Long, seek:(Long)->Unit, palette:Pair<Color,Color>,
+                       edition: CoverEdition?, lightActive: Boolean) {
     val prefs = LocalAppearance.current.motion
     val jelly = Style == ThemeStyle.GLASS
     val quiet = LowMotion
@@ -95,7 +96,7 @@ internal fun CoverDisc(model:Any?, title:String?, playing:Boolean, meter:PlayVie
             }
             Box(Modifier.fillMaxSize(.39f).graphicsLayer { rotationZ=turn.floatValue+drag*360 }
                 .clip(CircleShape).background(accent),contentAlignment=Alignment.Center) {
-                if(model!=null) AsyncImage(model,title,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+                if(model!=null) EditionArtwork(model, title, edition, lightActive)
                 else Icon(Icons.Filled.MusicNote,title,tint=Color.White)
                 Box(Modifier.fillMaxSize(.10f).background(Color(0xFF10111B),CircleShape).border(1.dp,Color.White,CircleShape))
             }
@@ -105,14 +106,14 @@ internal fun CoverDisc(model:Any?, title:String?, playing:Boolean, meter:PlayVie
 }
 
 @Composable
-internal fun SquareArt(model:Any?, title:String?) {
+internal fun SquareArt(model:Any?, title:String?, edition: CoverEdition? = null, lightActive: Boolean = false) {
     val quiet=LowMotion
     Box(Modifier.fillMaxHeight(.91f).aspectRatio(1f).panel(22.dp,7.dp)
         .clip(themeShape(20.dp)).background(DarkSurfaceVariant),contentAlignment=Alignment.Center) {
         Crossfade(model,animationSpec=tween(if(quiet)0 else 285),label="art") { art ->
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
                 Icon(Icons.Filled.MusicNote,title,Modifier.size(58.dp),tint=LocalAccentColor.current.copy(.5f))
-                if(art!=null) AsyncImage(art,title,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+                if(art!=null) EditionArtwork(art, title, edition.takeIf { art == model }, lightActive)
             }
         }
     }

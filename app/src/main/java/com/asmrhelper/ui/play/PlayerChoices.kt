@@ -3,7 +3,7 @@ package com.asmrhelper.ui.play
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -40,6 +40,7 @@ internal fun PlayerChoice(key: String, label: Int) {
 internal fun CoverOptions() {
     PlayerChoice("cover_form", R.string.option_cover)
     if (LocalAppearance.current.motion["cover_form"] == 2) PlayerChoice("disc_seek", R.string.option_seek)
+    PlayerChoice("cover_light", R.string.cover_light)
 }
 
 @Composable

@@ -1,6 +1,7 @@
 package com.asmrhelper.data.music.kugou
 
 import com.asmrhelper.R
+import com.asmrhelper.domain.model.music.AlbumInfo
 import com.asmrhelper.domain.model.music.*
 import com.asmrhelper.domain.music.MusicSource
 import com.asmrhelper.domain.music.SongPage
@@ -15,16 +16,24 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
 
-/** Public catalog only. The Concept app owns the user's login, library and entitlements. */
-class KugouMusicSource(private val client: OkHttpClient) : MusicSource {
+class KugouMusicSource(
+    private val client: OkHttpClient,
+    context: android.content.Context? = null,
+    initial: MusicLogin = MusicLogin(),
+    save: (MusicLogin) -> Unit = {}
+) : MusicSource, com.asmrhelper.domain.music.QrLogin {
+    internal val account = context?.let { KugouAccount(it.applicationContext, client, initial, save) }
     override val id = "kugou"
     override val displayNameRes = R.string.source_kugou
     override val requiresLogin = false
-    override val isLoggedIn = MutableStateFlow(false).asStateFlow()
+    override val isLoggedIn = account?.connected?.asStateFlow() ?: MutableStateFlow(false).asStateFlow()
+    override fun loginByQr() = account?.authorize() ?: flowOf(com.asmrhelper.domain.music.QrStep.Failed)
+    override suspend fun resolveAccountNickname() = account?.nickname.orEmpty()
+    override fun getUserPlaylists() = flow { emit(account?.playlists().orEmpty()) }
     override fun loginAccount(username: String, password: String) =
         flowOf(Result.failure<Unit>(UnsupportedOperationException()))
     override fun importLogin(cookie: String, nickname: String) = Unit
-    override fun logout() = Unit
+    override fun logout() { account?.logout() }
 
     private suspend fun get(url: String, vararg params: Pair<String, String>) = withContext(Dispatchers.IO) {
         val target = url.toHttpUrl().newBuilder()
@@ -47,6 +56,17 @@ class KugouMusicSource(private val client: OkHttpClient) : MusicSource {
             KugouJson.body(get("https://mobiles.kugou.com/api/v3/$path", *params))
         }
 
+    // Search results can contain a video ID even when the audio is not available to guests.
+    private val videos = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, String>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 512
+    })
+
+    private fun track(row: JSONObject): RemoteSong? {
+        val song = KugouJson.song(row) ?: return null
+        row.optString("mvhash").takeIf(KugouJson::valid)?.let { videos[song.id] = it }
+        return song
+    }
+
     private suspend fun query(kind: String, keyword: String, page: Int = 1) =
         catalog("search/$kind", "keyword" to keyword.trim(), "page" to page.toString(), "pagesize" to "20")
 
@@ -55,7 +75,7 @@ class KugouMusicSource(private val client: OkHttpClient) : MusicSource {
         val data = query("song", keyword, page)?.optJSONObject("data") ?: return SongPage(emptyList(), null)
         val rows = KugouJson.rows(data.optJSONArray("info"))
         val more = rows.isNotEmpty() && page * 20 < data.optInt("total")
-        return SongPage(rows.mapNotNull { KugouJson.song(it) }, if (more) (page + 1).toString() else null)
+        return SongPage(rows.mapNotNull(::track), if (more) (page + 1).toString() else null)
     }
 
     override fun search(keyword: String, page: Int) = flow { emit(songPage(keyword, page.toString()).rows) }
@@ -85,6 +105,10 @@ class KugouMusicSource(private val client: OkHttpClient) : MusicSource {
     }
 
     override fun getPlaylist(playlistId: String) = flow {
+        if (playlistId.startsWith("cloud:")) {
+            account?.playlist(playlistId)?.let { emit(it) }
+            return@flow
+        }
         val number = playlistId.toLongOrNull() ?: return@flow
         val html = get("https://www.kugou.com/yy/special/single/$number.html")
         val tracks = withContext(Dispatchers.Default) { KugouJson.playlist(html) }
@@ -112,7 +136,7 @@ class KugouMusicSource(private val client: OkHttpClient) : MusicSource {
                 val rows = KugouJson.rows(data.optJSONArray("info"))
                 total = data.optInt("total")
                 val before = results.size
-                rows.mapNotNull { KugouJson.song(it) }.forEach { results.putIfAbsent(it.id, it) }
+                rows.mapNotNull(::track).forEach { results.putIfAbsent(it.id, it) }
                 if (before == results.size) return@withContext emptyList()
                 count += rows.size
                 page++
@@ -124,9 +148,21 @@ class KugouMusicSource(private val client: OkHttpClient) : MusicSource {
     override fun getChartDetail(chart: RemoteChart) = flow {
         emit(RemotePlaylist(chart.id, chart.name, chart.coverUrl, tracks("rank", chart.id)))
     }
+    override suspend fun albumInfo(albumId: String): AlbumInfo? {
+        val data = catalog("album/info", "albumid" to albumId)?.optJSONObject("data") ?: return null
+        return AlbumInfo(released = KugouJson.text(data, "publishtime").substringBefore(" "),
+            company = KugouJson.text(data, "company"), language = KugouJson.text(data, "language"),
+            description = KugouJson.text(data, "intro"))
+    }
+
+    override suspend fun musicVideo(songId: String): String? {
+        val mv = videos[songId.uppercase()] ?: info(songId)?.optString("mvhash") ?: return null
+        return if (KugouJson.valid(mv)) "https://www.kugou.com/mvweb/html/mv_$mv.html" else null
+    }
+
     override fun getAlbumSongs(albumId: String) = flow { emit(tracks("album", albumId)) }
     override fun getArtistSongs(artistId: String) = flow { emit(tracks("singer", artistId)) }
-    override suspend fun checkConnection() = getCharts().first().isNotEmpty()
+    override suspend fun checkConnection() = account?.verify() == true
 
     private suspend fun info(hash: String): JSONObject? {
         if (!KugouJson.valid(hash)) return null

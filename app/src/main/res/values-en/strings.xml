@@ -101,7 +101,7 @@
     <string name="discover_settings_title">Discover settings</string>
     <string name="discover_empty_tab">Nothing here</string>
     <string name="discover_loading">Loading…</string>
-    <string name="discover_load_failed">Failed to load, check your network</string>
+    <string name="discover_load_failed">No data from this source. Retry or switch sources.</string>
     <string name="discover_retry">Retry</string>
     <string name="discover_search_tab_songs">Songs</string>
     <string name="discover_search_tab_artists">Artists</string>
@@ -310,8 +310,6 @@
     <string name="play_play">Play</string>
     <string name="play_toggle_style">Toggle player style</string>
     <string name="play_switch_immersive">Switch to immersive</string>
-    <string name="eq_pcm_ready">Main audio routed through EQ and reverb</string>
-    <string name="eq_pcm_wait">Waiting for main audio. Presets apply when PCM arrives.</string>
     <string name="eq_curve_note">Approximate ten-band tuning, not measured calibration. Selecting a model replaces the current EQ.</string>
     <string name="eq_scene_room">Use scene · %1$s</string>
     <string name="eq_headphone_presets">Headphone presets</string>
@@ -542,7 +540,6 @@
     <string name="login_enter_password">Please enter password</string>
     <string name="login_success">Signed in</string>
     <string name="login_failed">Sign in failed</string>
-    <string name="login_qq_use_web">Please sign in via the QQ website</string>
     <string name="login_in_progress">Signing in…</string>
     <string name="login_loading">Loading sign-in page…</string>
     <string name="login_qr_hint">Scan the code or use web sign in</string>
@@ -1047,6 +1044,7 @@
     <string name="viz_location">Effects blend into the player. Orbit and Vinyl Gravity follow the vinyl cover.</string>
     <string name="viz_play">Play a track to see its spectrum</string>
     <string name="viz_wait">Waiting for audio</string>
+    <string name="cover_light">Cover lighting|Original|Auto</string>
     <string name="option_cover">MUSIC artwork|Square|Edge to edge|Vinyl</string>
     <string name="option_seek">Scrub record horizontally|Off|On</string>
     <string name="option_weave">Aurora · Bass / mids / highs|Parallel|Woven|Dense</string>
@@ -1083,9 +1081,30 @@
     <string name="source_kugou">Kugou Concept</string>
     <string name="kugou_open">Open app</string>
     <string name="kugou_open_failed">Could not open Kugou Concept</string>
-    <string name="kugou_guest">Public catalog</string>
     <string name="kugou_unavailable">No stream available. Check your connection or access in Kugou Concept.</string>
     <string name="kugou_preview">Kugou public preview · %1$d / %2$d</string>
     <string name="kugou_preview_play">Play preview</string>
     <string name="widget_play_pause">Play or pause</string>
+    <string name="mv_find">Find official MV</string>
+    <string name="mv_direct">Open official MV</string>
+    <string name="mv_search">No match · Search platform</string>
+    <string name="mv_loading">Searching…</string>
+    <string name="mv_no_handler">No app can open the link</string>
+    <string name="album_info">Album info</string>
+    <string name="album_company">Label</string>
+    <string name="album_language">Language</string>
+    <string name="album_type">Type</string>
+    <string name="kg_scan">Scan with Kugou Concept on another device</string>
+    <string name="kg_confirm">Confirm in Kugou Concept</string>
+    <string name="kg_fail">Kugou sign-in unavailable. Refresh and retry.</string>
+    <string name="kg_auto">Claim daily free VIP automatically</string>
+    <string name="kg_auto_off">When enabled, request today\'s free reward once per day if eligible. No purchases or renewals.</string>
+    <string name="kg_auto_wait">Waiting for a connection</string>
+    <string name="kg_auto_running">Requesting today\'s free reward…</string>
+    <string name="kg_auto_accepted">Request accepted. Check your benefits in Kugou Concept.</string>
+    <string name="kg_auto_declined">Not confirmed. Already claimed or ineligible.</string>
+    <string name="kg_auto_unknown">No confirmation. Check the app. No duplicate requests today.</string>
+    <string name="kg_sync_failed">Sync failed. Check your account in Settings.</string>
+    <string name="qq_new_songs">QQ Music · New releases</string>
+    <string name="qq_rising">QQ Music · Trending</string>
 </resources>

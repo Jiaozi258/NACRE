@@ -58,3 +58,11 @@ data class RemoteAlbum(
     val coverUrl: String? = null,
     val songs: List<RemoteSong> = emptyList()
 )
+
+data class AlbumInfo(
+    val released: String = "",
+    val company: String = "",
+    val language: String = "",
+    val type: String = "",
+    val description: String = ""
+)

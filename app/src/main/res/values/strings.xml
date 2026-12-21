@@ -101,7 +101,7 @@
     <string name="discover_settings_title">发现页设置</string>
     <string name="discover_empty_tab">暂无内容</string>
     <string name="discover_loading">加载中…</string>
-    <string name="discover_load_failed">加载失败，请检查网络</string>
+    <string name="discover_load_failed">当前音源未返回数据，请重试或切换音源</string>
     <string name="discover_retry">重试</string>
     <string name="discover_search_tab_songs">歌曲</string>
     <string name="discover_search_tab_artists">歌手</string>
@@ -309,8 +309,6 @@
     <string name="play_play">播放</string>
     <string name="play_toggle_style">切换播放界面</string>
     <string name="play_switch_immersive">切回沉浸模式</string>
-    <string name="eq_pcm_ready">主播放器已接入均衡器与混响</string>
-    <string name="eq_pcm_wait">等待主音频输入，预设将在收到 PCM 后生效</string>
     <string name="eq_curve_note">按听感估算的十段曲线，非厂商实测校准。选择型号会替换当前均衡器设置。</string>
     <string name="eq_scene_room">跟随场景 · %1$s</string>
     <string name="eq_headphone_presets">耳机适配</string>
@@ -535,7 +533,6 @@
     <string name="login_enter_password">请输入密码</string>
     <string name="login_success">登录成功</string>
     <string name="login_failed">登录失败</string>
-    <string name="login_qq_use_web">QQ 请使用网页登录</string>
     <string name="login_in_progress">登录中…</string>
     <string name="login_loading">正在加载登录页…</string>
     <string name="login_qr_hint">请扫码或使用网页登录</string>
@@ -1036,6 +1033,7 @@
     <string name="viz_location">频谱直接融入播放背景。星轨光环与黑胶引力可跟随黑胶唱片。</string>
     <string name="viz_play">播放歌曲后显示实时频谱</string>
     <string name="viz_wait">正在等待音频信号</string>
+    <string name="cover_light">专辑光效|原图|自动匹配</string>
     <string name="option_cover">MUSIC 专辑封面|方形|无边框沉浸|黑胶唱片</string>
     <string name="option_seek">横向拨动唱片调进度|关|开</string>
     <string name="option_weave">极光丝带 · 低 / 中 / 高频|平行|柔性交织|密集交叉</string>
@@ -1072,9 +1070,30 @@
     <string name="source_kugou">酷狗概念版</string>
     <string name="kugou_open">打开概念版</string>
     <string name="kugou_open_failed">无法打开酷狗概念版</string>
-    <string name="kugou_guest">公开曲库</string>
     <string name="kugou_unavailable">酷狗暂未提供播放地址，请检查网络或在概念版查看播放权限</string>
     <string name="kugou_preview">酷狗公开展示 %1$d / %2$d 首</string>
     <string name="kugou_preview_play">播放预览列表</string>
     <string name="widget_play_pause">播放或暂停</string>
+    <string name="mv_find">查找官方 MV</string>
+    <string name="mv_direct">打开官方 MV</string>
+    <string name="mv_search">未匹配到 MV，去平台搜索</string>
+    <string name="mv_loading">正在查找…</string>
+    <string name="mv_no_handler">无法打开链接</string>
+    <string name="album_info">专辑信息</string>
+    <string name="album_company">发行公司</string>
+    <string name="album_language">语言</string>
+    <string name="album_type">专辑类型</string>
+    <string name="kg_scan">请用另一台设备的酷狗概念版扫码</string>
+    <string name="kg_confirm">已扫码，请在酷狗概念版确认登录</string>
+    <string name="kg_fail">未能完成酷狗授权，请刷新二维码后重试</string>
+    <string name="kg_auto">自动领取每日免费会员</string>
+    <string name="kg_auto_off">开启后，每天仅尝试领取当日免费权益。须满足平台活动条件，不会购买或续费。</string>
+    <string name="kg_auto_wait">等待联网检查今日活动</string>
+    <string name="kg_auto_running">正在申请今日免费权益…</string>
+    <string name="kg_auto_accepted">平台已接受今日申请，请在概念版核对到账</string>
+    <string name="kg_auto_declined">今日未获确认，可能已领或未满足活动条件</string>
+    <string name="kg_auto_unknown">今日结果未知，请在概念版核对。今天不再重复提交。</string>
+    <string name="kg_sync_failed">歌单同步失败，请在设置中检查账号连接</string>
+    <string name="qq_new_songs">QQ 音乐 · 新歌榜</string>
+    <string name="qq_rising">QQ 音乐 · 飙升榜</string>
 </resources>

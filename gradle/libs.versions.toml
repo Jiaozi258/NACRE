@@ -23,6 +23,7 @@ junit = "4.13.2"
 json = "20240303"
 
 [libraries]
+rhino = { module = "org.mozilla:rhino", version = "1.8.0" }
 splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "splashscreen" }
 zxing = { module = "com.google.zxing:core", version.ref = "zxing" }
 junit = { module = "junit:junit", version.ref = "junit" }

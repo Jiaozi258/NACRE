@@ -20,7 +20,7 @@ class PlaybackOptions(private val prefs: SharedPreferences) {
     }
 
     companion object {
-        val ranges = mapOf("pearl_mode" to 0..2, "cover_form" to 0..2, "weave" to 0..2, "mirror" to 0..2,
+        val ranges = mapOf("pearl_mode" to 0..2, "cover_form" to 0..2, "cover_light" to 0..1, "weave" to 0..2, "mirror" to 0..2,
             "spread" to 0..1, "response" to 0..2, "intensity" to 0..2, "visibility" to 0..2,
             "music_layer" to 0..3, "asmr_layer" to 0..2, "fish_power" to 0..2,
             "viz_color" to 0..2, "disc_seek" to 0..1, "season" to 0..4)

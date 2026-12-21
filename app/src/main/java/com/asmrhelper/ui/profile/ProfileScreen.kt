@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.profile
 
+import com.asmrhelper.data.music.kugou.ClaimState
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import com.asmrhelper.ui.studio.*
 import androidx.compose.ui.text.style.TextAlign
@@ -748,22 +749,17 @@ private fun MusicPlatformRow(
     val context = LocalContext.current
     val concept = if (source.id == "kugou")
         context.packageManager.getLaunchIntentForPackage("com.kugou.android.lite") else null
-    val canLogin = source.webLogin != null || source.supportsAccountLogin
+    val canLogin = source.webLogin != null || source.supportsAccountLogin || source is com.asmrhelper.domain.music.QrLogin
     val stateText = when {
         loggedIn -> stringResource(R.string.profile_logged_in)
-        concept != null -> stringResource(R.string.kugou_open)
-        source.id == "kugou" -> stringResource(R.string.kugou_guest)
+        source.id == "kugou" -> stringResource(R.string.login_qr)
         !canLogin -> stringResource(R.string.profile_anonymous)
         else -> stringResource(R.string.profile_not_logged_in)
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .appleClickable(enabled = canLogin || concept != null) {
-                if (concept != null) runCatching { context.startActivity(concept) }.onFailure {
-                    Toast.makeText(context, R.string.kugou_open_failed, Toast.LENGTH_SHORT).show()
-                } else onAction(loggedIn)
-            }
+            .appleClickable(enabled = canLogin) { onAction(loggedIn) }
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -780,6 +776,14 @@ private fun MusicPlatformRow(
             Spacer(Modifier.width(4.dp))
             Icon(Icons.Filled.ChevronRight, null, tint = TextHint, modifier = Modifier.size(18.dp))
         }
+    }
+    if (source is com.asmrhelper.data.music.kugou.KugouMusicSource) {
+        if (loggedIn) source.account?.let { KugouControls(it) }
+        if (concept != null) TextButton(onClick = {
+            runCatching { context.startActivity(concept) }.onFailure {
+                Toast.makeText(context, R.string.kugou_open_failed, Toast.LENGTH_SHORT).show()
+            }
+        }) { Text(stringResource(R.string.kugou_open), color = LocalAccentColor.current) }
     }
 }
 
@@ -813,5 +817,28 @@ private fun ShellAvatar() {
             drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xFFEBE9FF), Color(0xFFB6AFE6)),
                 center = point(t) - Offset(radius * .35f, radius * .35f), radius = radius * 1.5f), radius, point(t))
         }
+    }
+}
+
+@Composable
+private fun KugouControls(account: com.asmrhelper.data.music.kugou.KugouAccount) {
+    val enabled by account.enabled.collectAsStateWithLifecycle()
+    val state by account.state.collectAsStateWithLifecycle()
+    val failed by account.syncFailed.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        if (failed) Text(stringResource(R.string.kg_sync_failed), color = TextSecondary, fontSize = 13.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.kg_auto), Modifier.weight(1f), color = TextPrimary, fontSize = 14.sp)
+            com.asmrhelper.ui.components.AppSwitch(enabled, account::setAutomatic)
+        }
+        val detail = when (state) {
+            ClaimState.OFF -> R.string.kg_auto_off
+            ClaimState.WAITING -> R.string.kg_auto_wait
+            ClaimState.RUNNING -> R.string.kg_auto_running
+            ClaimState.ACCEPTED -> R.string.kg_auto_accepted
+            ClaimState.DECLINED -> R.string.kg_auto_declined
+            ClaimState.UNKNOWN -> R.string.kg_auto_unknown
+        }
+        Text(stringResource(detail), color = TextSecondary, fontSize = 12.sp)
     }
 }

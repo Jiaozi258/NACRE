@@ -4,6 +4,7 @@ import android.content.Context
 import com.asmrhelper.data.music.loadTracks
 import com.asmrhelper.data.music.TrackPage
 import com.asmrhelper.R
+import com.asmrhelper.domain.model.music.AlbumInfo
 import com.asmrhelper.data.music.neteaselib.Eapi
 import com.asmrhelper.data.music.neteaselib.PublicKeyState
 import com.asmrhelper.data.music.neteaselib.Weapi
@@ -117,6 +118,24 @@ class NeteaseMusicSource(
             .put("offset", 0)
             .put("total", true)
         emit(NeteaseJson.parseAlbumSearch(eapiPost(SEARCH_URI, data)))
+    }
+
+    override suspend fun albumInfo(albumId: String): AlbumInfo? {
+        val id = albumId.toLongOrNull() ?: return null
+        val album = JSONObject(weapiPost("/weapi/v1/album/$id", "{}")).optJSONObject("album") ?: return null
+        val date = album.optLong("publishTime").takeIf { it > 0 }?.let {
+            java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate().toString()
+        }.orEmpty()
+        return AlbumInfo(date, album.optString("company"), album.optString("language"),
+            album.optString("type"), album.optString("description").ifBlank { album.optString("briefDesc") })
+    }
+
+    override suspend fun musicVideo(songId: String): String? {
+        val id = songId.toLongOrNull() ?: return null
+        val body = json(mapOf("c" to "[{\"id\": $id}]"))
+        val mv = JSONObject(weapiPost("/weapi/v3/song/detail", body)).optJSONArray("songs")
+            ?.optJSONObject(0)?.optLong("mv") ?: return null
+        return if (mv > 0) "https://music.163.com/#/mv?id=$mv" else null
     }
 
     override fun getAlbumSongs(albumId: String): Flow<List<RemoteSong>> = flow {

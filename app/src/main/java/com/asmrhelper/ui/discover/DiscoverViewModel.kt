@@ -65,6 +65,9 @@ class DiscoverViewModel @Inject constructor(
     private var searchJob: Job? = null
     private var nextJob: Job? = null
     private var artistJob: Job? = null
+    private var albumJob: Job? = null
+    private val _albumLoading = MutableStateFlow(false)
+    val albumLoading = _albumLoading.asStateFlow()
     private var favoriteJob: Job? = null
     private val _nextCursor = MutableStateFlow<String?>(null)
     val nextCursor = _nextCursor.asStateFlow()
@@ -195,6 +198,7 @@ class DiscoverViewModel @Inject constructor(
                 _expandedPlaylistId.value = null
                 _expandedPlaylistSongs.value = emptyList()
                 closeArtist()
+                closeAlbum()
                 if (_query.value.isNotBlank()) onQueryChange(_query.value)
                 closePlaylist()
                 _charts.value = emptyList()
@@ -246,8 +250,7 @@ class DiscoverViewModel @Inject constructor(
             _artistDetail.value = null
             _artistDetailSongs.value = emptyList()
             closePlaylist()
-            _albumDetail.value = null
-            _albumDetailSongs.value = emptyList()
+            closeAlbum()
             _podcastDetail.value = null
             _podcastPrograms.value = emptyList()
             return
@@ -380,17 +383,30 @@ class DiscoverViewModel @Inject constructor(
     }
 
     fun openAlbum(album: RemoteAlbum) {
+        albumJob?.cancel()
+        _albumLoading.value = true
         _albumDetail.value = album
         _albumDetailSongs.value = album.songs
         val source = activeSource.value
-        viewModelScope.launch {
-            source.getAlbumSongs(album.id).collect { songs ->
-                if (songs.isNotEmpty()) _albumDetailSongs.value = songs
+        albumJob = viewModelScope.launch {
+            try {
+                source.getAlbumSongs(album.id).collect { songs ->
+                    if (songs.isNotEmpty() && activeSource.value === source && _albumDetail.value == album)
+                        _albumDetailSongs.value = songs
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _messageRes.value = R.string.discovery_retry
+            } finally {
+                if (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive == true) _albumLoading.value = false
             }
         }
     }
 
     fun closeAlbum() {
+        albumJob?.cancel()
+        _albumLoading.value = false
         _albumDetail.value = null
         _albumDetailSongs.value = emptyList()
     }

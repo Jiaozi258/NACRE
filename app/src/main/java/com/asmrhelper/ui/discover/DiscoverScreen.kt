@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.discover
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.graphics.graphicsLayer
@@ -123,6 +124,8 @@ fun DiscoverScreen(
     val artistDetailSongs by viewModel.artistDetailSongs.collectAsStateWithLifecycle()
     val playlistDetail by viewModel.playlistDetail.collectAsStateWithLifecycle()
     val playlistDetailSongs by viewModel.playlistDetailSongs.collectAsStateWithLifecycle()
+    val albumLoading by viewModel.albumLoading.collectAsStateWithLifecycle()
+    val currentPlatform by viewModel.activeSource.collectAsStateWithLifecycle()
     val albumDetail by viewModel.albumDetail.collectAsStateWithLifecycle()
     val albumDetailSongs by viewModel.albumDetailSongs.collectAsStateWithLifecycle()
     val podcastResults by viewModel.podcastResults.collectAsStateWithLifecycle()
@@ -243,6 +246,8 @@ fun DiscoverScreen(
                 )
                 openedAlbum != null -> AlbumDetail(
                     album = openedAlbum,
+                    source = currentPlatform, loading = albumLoading,
+                    retry = { viewModel.openAlbum(openedAlbum) },
                     songs = albumDetailSongs,
                     onBack = viewModel::closeAlbum,
                     onPlay = playSongs
@@ -311,7 +316,8 @@ fun DiscoverScreen(
                         ) { selectedTab = it }
                         when (selectedTab) {
                             0 -> RecommendTab(recommendations, hiddenModules, loading, loadFailed, viewModel::refresh, playSongs)
-                            1 -> DailyTab(dailyRecommend, radio, hiddenModules, loading, loadFailed, viewModel::refresh, playSongs, playRadio)
+                            1 -> DailyTab(dailyRecommend, if (activeSourceId == "qq") emptyList() else radio,
+                                hiddenModules, loading, loadFailed, viewModel::refresh, playSongs, playRadio)
                             2 -> tabState.SaveableStateProvider("charts:$activeSourceId") {
                                 ChartsTab(charts, hiddenModules, loading, loadFailed, viewModel::refresh, viewModel::openChart)
                             }
@@ -835,7 +841,8 @@ private fun DailyTab(
         }
         // 每日推荐：电台下方的歌曲列表
         if (daily.isNotEmpty()) {
-            item { SectionHeader(stringResource(R.string.discover_daily_recommend)) }
+            item { SectionHeader(stringResource(if (daily.first().sourceId == "qq") R.string.qq_new_songs
+                else R.string.discover_daily_recommend)) }
             itemsIndexed(daily, key = { _, it -> "daily:${it.sourceId}:${it.id}" }) { index, song ->
                 SongRow(song = song, onPlay = { onPlay(daily, index) })
             }
@@ -944,7 +951,7 @@ private fun ExploreTab(
     onPlay: (List<RemoteSong>, Int) -> Unit,
     onOpenPlaylist: (RemotePlaylist) -> Unit
 ) {
-    val roamList = roam.take(5)
+    val roamList = if (roam.firstOrNull()?.sourceId == "qq") roam else roam.take(5)
     if (roamList.isEmpty() && dailyPodcasts.isEmpty() && recommendPlaylists.isEmpty()) {
         ModuleEmptyState(loading, loadFailed, onRetry)
         return
@@ -954,7 +961,8 @@ private fun ExploreTab(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = discoveryBottom())
     ) {
         if (roamList.isNotEmpty()) {
-            item { SectionHeader(stringResource(R.string.discover_explore_roam)) }
+            item { SectionHeader(stringResource(if (roamList.first().sourceId == "qq") R.string.qq_rising
+                else R.string.discover_explore_roam)) }
             itemsIndexed(roamList, key = { _, it -> "explore_roam:${it.sourceId}:${it.id}" }) { index, song ->
                 SongRow(song = song, onPlay = { onPlay(roam, index) })
             }
@@ -1265,13 +1273,15 @@ private fun PlaylistDetail(
 
 @Composable
 private fun AlbumDetail(
-    album: RemoteAlbum,
+    album: RemoteAlbum, source: MusicSource, loading: Boolean, retry: () -> Unit,
     songs: List<RemoteSong>,
     onBack: () -> Unit,
     onPlay: (List<RemoteSong>, Int) -> Unit
 ) {
+    var details by remember(source, album.id) { mutableStateOf(false) }
+    if (details) AlbumInfoDialog(source, album, songs.size) { details = false }
     Column(Modifier.fillMaxSize()) {
-        DetailHeader(title = album.name, coverUrl = album.coverUrl, onBack = onBack)
+        DetailHeader(title = album.name, coverUrl = album.coverUrl, onBack = onBack, onCover = { details = true })
         if (album.artist.isNotBlank()) {
             Text(
                 album.artist,
@@ -1281,7 +1291,7 @@ private fun AlbumDetail(
             )
         }
         if (songs.isEmpty()) {
-            CenteredLoading()
+            ModuleEmptyState(loading, !loading, retry)
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -1296,7 +1306,7 @@ private fun AlbumDetail(
 }
 
 @Composable
-private fun DetailHeader(title: String, coverUrl: String?, onBack: () -> Unit) {
+private fun DetailHeader(title: String, coverUrl: String?, onBack: () -> Unit, onCover: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
@@ -1304,6 +1314,13 @@ private fun DetailHeader(title: String, coverUrl: String?, onBack: () -> Unit) {
                 .height(220.dp)
         ) {
             BigCover(coverUrl)
+            if (onCover != null) {
+                Box(Modifier.fillMaxSize().appleClickable { onCover() }, contentAlignment = Alignment.BottomEnd) {
+                    Text(stringResource(R.string.album_info), color = Color.White, fontSize = 13.sp,
+                        modifier = Modifier.padding(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = .55f))
+                            .padding(horizontal = 14.dp, vertical = 8.dp))
+                }
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -1791,3 +1808,43 @@ internal val LocalFloatingPlayer = androidx.compose.runtime.compositionLocalOf {
 @Composable
 private fun discoveryBottom() = (if (LocalFloatingPlayer.current) 96.dp else 24.dp) +
     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+@Composable
+private fun AlbumInfoDialog(source: MusicSource, album: RemoteAlbum, count: Int, close: () -> Unit) {
+    var info by remember(source, album.id) { mutableStateOf<com.asmrhelper.domain.model.music.AlbumInfo?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(source, album.id, attempt) {
+        loading = true
+        info = try { source.albumInfo(album.id) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { null }
+        loading = false
+    }
+    AlertDialog(onDismissRequest = close, scroll = false, sheet = true,
+        title = { Text(album.name, color = TextPrimary) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (album.artist.isNotBlank()) Text(album.artist, color = LocalAccentColor.current)
+                if (count > 0) Text(androidx.compose.ui.res.pluralStringResource(R.plurals.playlist_audio_count, count, count),
+                    color = TextSecondary)
+                if (loading) Text(stringResource(R.string.discover_loading), color = TextHint)
+                else if (info == null) TextButton({ attempt++ }) { Text(stringResource(R.string.discover_retry)) }
+                info?.let { data ->
+                    listOf(R.string.song_info_publish to data.released, R.string.album_company to data.company,
+                        R.string.album_language to data.language, R.string.album_type to data.type).forEach { (label, value) ->
+                        if (value.isNotBlank() && value != "null") Row {
+                            Text(stringResource(label), Modifier.width(100.dp), color = TextHint, fontSize = 13.sp)
+                            Text(value, color = TextPrimary, fontSize = 14.sp)
+                        }
+                    }
+                    if (data.description.isNotBlank() && data.description != "null") {
+                        Text(data.description.trim(), color = TextSecondary, fontSize = 14.sp, lineHeight = 22.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(close) { Text(stringResource(R.string.common_close)) } }
+    )
+}

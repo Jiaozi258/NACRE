@@ -174,7 +174,6 @@ fun MusicNormalScreen(
     val lyricOffsetMs by viewModel.lyricOffsetMs.collectAsStateWithLifecycle()
     val currentFavorite by viewModel.currentFavorite.collectAsStateWithLifecycle()
     val eqCurrentPreset by viewModel.eqCurrentPreset.collectAsStateWithLifecycle()
-    val toneReady by viewModel.eqEnabled.collectAsStateWithLifecycle()
     val toneScene by viewModel.currentSceneEffect.collectAsStateWithLifecycle()
     val currentV3Reverb by viewModel.currentV3Reverb.collectAsStateWithLifecycle()
     val songNotes by viewModel.songNotes.collectAsStateWithLifecycle()
@@ -318,13 +317,19 @@ fun MusicNormalScreen(
             .graphicsLayer { alpha = 1f-reveal; scaleX=1f+.13f*reveal; scaleY=scaleX }) { page ->
             CompositionLocalProvider(
                 LocalAppColors provides playerColors,
-                LocalAccentColor provides playerAccent
+                LocalAccentColor provides playerAccent,
+                LocalCoverPlayer provides viewModel
             ) {
                 when (page) {
                     2 -> lyricContent()
                     1 -> NormalModeContent(
                         spectrum = if (showMeter && !lyricPage && (linked || form==1)) viewModel else null,
                         artwork = model,
+                        edition = remember(currentAudio?.artist, currentAudio?.album) {
+                            CoverEdition.match(currentAudio?.artist.orEmpty(), currentAudio?.album.orEmpty())
+                        }.takeIf { look.motion["cover_light"] == 1 },
+                        lightActive = state.playerState.isPlaying && !lyricPage && pagerState.currentPage == 1 &&
+                            !showBackgroundDialog && !showMenuDialog && !showQueueDialog,
                         palette = palette,
                         openLyrics = if (studio.lyricsEntry == "swipe") null else ({ coverOpened = true }),
                         title = title,
@@ -355,7 +360,7 @@ fun MusicNormalScreen(
                         audio = currentAudio,
                         eqCurrentPreset = eqCurrentPreset,
                         currentV3Reverb = currentV3Reverb,
-                        toneReady = toneReady,
+                        viewModel = viewModel,
                         sceneRoom = toneScene.room(),
                         playStat = currentPlayStat,
                         savedNote = songKey?.let { songNotes[it] } ?: "",
@@ -592,6 +597,7 @@ fun MusicNormalScreen(
                         }
                     )
                     SongInfoRow(stringResource(R.string.song_info_source), sourceText)
+                    if (audio != null) VideoLinkRow(audio, viewModel)
                     SongInfoRow(stringResource(R.string.song_info_publish), if (publishTime > 0L) formatDate(publishTime) else stringResource(R.string.common_unknown))
                 }
             },
@@ -1063,6 +1069,8 @@ private fun NormalModeContent(
     spectrum: PlayViewModel?,
     palette: Pair<Color, Color>,
     artwork: Any?,
+    edition: CoverEdition?,
+    lightActive: Boolean,
     openLyrics: (() -> Unit)?,
     title: String,
     artist: String?,
@@ -1091,7 +1099,7 @@ private fun NormalModeContent(
     val accent = LocalAccentColor.current
     val form = LocalAppearance.current.motion["cover_form"]
     Box(modifier = Modifier.fillMaxSize()) {
-        if(form==1 && artwork!=null) EdgeArtwork(artwork)
+        if(form==1 && artwork!=null) EdgeArtwork(artwork, edition, lightActive)
         if(form==1 && spectrum!=null) LiveSpectrum(spectrum,Modifier.align(Alignment.Center)
             .fillMaxWidth().fillMaxHeight(.46f), artwork=palette)
 
@@ -1142,8 +1150,8 @@ private fun NormalModeContent(
             ) {
                 when(form) {
                     1 -> if(artwork==null) SquareArt(null,coverTitle)
-                    2 -> CoverDisc(artwork,coverTitle,isPlaying,spectrum,progress,durationMs,onSeek,palette)
-                    else -> SquareArt(artwork,coverTitle)
+                    2 -> CoverDisc(artwork,coverTitle,isPlaying,spectrum,progress,durationMs,onSeek,palette,edition,lightActive)
+                    else -> SquareArt(artwork, coverTitle, edition, lightActive)
                 }
             }
             if (!Styled && form==1) heading()
@@ -1200,7 +1208,7 @@ private fun EqualizerPanel(
     audio: com.asmrhelper.domain.model.Audio?,
     eqCurrentPreset: String,
     currentV3Reverb: V3ReverbPreset,
-    toneReady: Boolean,
+    viewModel: PlayViewModel,
     sceneRoom: V3ReverbPreset,
     playStat: PlayStatEntity?,
     savedNote: String,
@@ -1239,10 +1247,6 @@ private fun EqualizerPanel(
         // ── 均衡器（耳机适配 + 混响统一入口）──
         item { SectionTitle(stringResource(R.string.category_equalizer)) }
         // 耳机适配
-        item {
-            Text(stringResource(if (toneReady) R.string.eq_pcm_ready else R.string.eq_pcm_wait),
-                color = if (toneReady) accent else TextSecondary, fontSize = 12.sp)
-        }
         item {
             SubTitle(stringResource(R.string.eq_headphone_presets))
             Text(stringResource(R.string.eq_curve_note), color = TextSecondary, fontSize = 12.sp)
@@ -1331,6 +1335,7 @@ private fun EqualizerPanel(
                     onClick = audio?.album?.takeIf { it.isNotBlank() }?.let { album -> { onSearch(album) } }
                 )
                 InfoRow(stringResource(R.string.song_info_source), sourceText)
+                if (audio != null) VideoLinkRow(audio, viewModel)
                 InfoRow(
                     stringResource(R.string.song_info_listen_count),
                     playStat?.takeIf { it.listenCount > 0 }?.listenCount?.toString()
@@ -1716,5 +1721,44 @@ private fun SongInfoCoverRow(coverUrl: String?, title: String?) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
+    }
+}
+
+@Composable
+private fun VideoLinkRow(audio: com.asmrhelper.domain.model.Audio, viewModel: PlayViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val key = listOf(audio.sourceId, audio.sourceSongId, audio.title, audio.artist)
+    androidx.compose.runtime.key(key) {
+        var busy by remember { mutableStateOf(false) }
+        var result by remember { mutableStateOf<String?>(null) }
+        var searched by remember { mutableStateOf(false) }
+        val localScope = rememberCoroutineScope()
+        fun open(url: String) {
+            try {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+            } catch (_: android.content.ActivityNotFoundException) {
+                android.widget.Toast.makeText(context, R.string.mv_no_handler, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        val label = when {
+            busy -> R.string.mv_loading
+            result != null -> R.string.mv_direct
+            searched -> R.string.mv_search
+            else -> R.string.mv_find
+        }
+        ClickableSongInfoRow("MV", stringResource(label), if (busy) null else ({
+            if (searched) {
+                open(result ?: viewModel.videoSearch(audio))
+            } else localScope.launch {
+                busy = true
+                try {
+                    result = viewModel.videoLink(audio)
+                    searched = true
+                    result?.let { open(it) }
+                } finally {
+                    busy = false
+                }
+            }
+        }))
     }
 }

@@ -65,6 +65,7 @@ private const val MOBILE_UA =
 @Composable
 fun MusicLoginDialog(source: MusicSource, onDismiss: () -> Unit) {
     val web = source.webLogin
+    val qrOnly = source is QrLogin && web == null && !source.supportsAccountLogin
     var tab by remember(source) { mutableIntStateOf(0) }
     var password by remember(source) { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(
@@ -81,7 +82,7 @@ fun MusicLoginDialog(source: MusicSource, onDismiss: () -> Unit) {
                             Text(stringResource(R.string.common_cancel), color = TextSecondary)
                         }
                     }
-                    if (source is QrLogin) {
+                    if (source is QrLogin && !qrOnly) {
                         TabRow(selectedTabIndex = tab, containerColor = Color.Transparent,
                             contentColor = LocalAccentColor.current) {
                             listOf(R.string.login_account_sms, R.string.login_qr).forEachIndexed { i, label ->
@@ -92,7 +93,7 @@ fun MusicLoginDialog(source: MusicSource, onDismiss: () -> Unit) {
                     val scroll = Modifier.fillMaxWidth().weight(1f, fill = false)
                         .verticalScroll(rememberScrollState())
                     when {
-                        tab == 1 && source is QrLogin -> Column(scroll, horizontalAlignment = Alignment.CenterHorizontally) {
+                        (tab == 1 || qrOnly) && source is QrLogin -> Column(scroll, horizontalAlignment = Alignment.CenterHorizontally) {
                             QrPanel(source, onDismiss)
                         }
                         source.supportsAccountLogin && (password || web == null) -> Column(scroll) {
@@ -117,6 +118,8 @@ fun MusicLoginDialog(source: MusicSource, onDismiss: () -> Unit) {
 @Composable
 private fun QrPanel(source: QrLogin, onDone: () -> Unit) {
     val context = LocalContext.current
+    val concept = source is com.asmrhelper.data.music.kugou.KugouMusicSource
+    val hint = if (concept) R.string.kg_scan else R.string.login_scan
     var attempt by remember { mutableIntStateOf(0) }
     var code by remember(attempt) { mutableStateOf<Bitmap?>(null) }
     var status by remember(attempt) { mutableIntStateOf(R.string.login_loading) }
@@ -129,22 +132,22 @@ private fun QrPanel(source: QrLogin, onDone: () -> Unit) {
                         val pixels = IntArray(640 * 640) { if (matrix[it % 640, it / 640]) 0xff000000.toInt() else -1 }
                         Bitmap.createBitmap(pixels, 640, 640, Bitmap.Config.ARGB_8888)
                     }
-                    status = R.string.login_scan
+                    status = hint
                 }
-                QrStep.Confirm -> status = R.string.login_authorize
+                QrStep.Confirm -> status = if (concept) R.string.kg_confirm else R.string.login_authorize
                 QrStep.Success -> {
                     Toast.makeText(context, R.string.login_success, Toast.LENGTH_SHORT).show()
                     onDone()
                 }
                 QrStep.Expired, QrStep.Failed -> {
                     code = null
-                    status = if (step == QrStep.Expired) R.string.login_expired else R.string.login_qr_error
+                    status = if (step == QrStep.Expired) R.string.login_expired else if (concept) R.string.kg_fail else R.string.login_qr_error
                 }
             }
         }
     }
     Spacer(Modifier.height(14.dp))
-    code?.let { Image(it.asImageBitmap(), stringResource(R.string.login_scan), Modifier.size(224.dp)) }
+    code?.let { Image(it.asImageBitmap(), stringResource(hint), Modifier.size(224.dp)) }
     Text(stringResource(status), color = TextPrimary, modifier = Modifier.padding(10.dp))
     if (status != R.string.login_loading) TextButton({ attempt++ }) { Text(stringResource(R.string.login_refresh)) }
 }

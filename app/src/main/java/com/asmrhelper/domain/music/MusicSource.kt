@@ -73,6 +73,9 @@ interface MusicSource {
     /** 专辑歌曲列表；不支持时返回空。 */
     fun getAlbumSongs(albumId: String): Flow<List<RemoteSong>> = flowOf(emptyList())
 
+    suspend fun albumInfo(albumId: String): com.asmrhelper.domain.model.music.AlbumInfo? = null
+    suspend fun musicVideo(songId: String): String? = null
+
     fun getSongUrl(songId: String, quality: String = "standard"): Flow<String>
     fun getLyric(songId: String): Flow<RemoteLyric>
     fun getCoverUrl(songId: String): Flow<String>

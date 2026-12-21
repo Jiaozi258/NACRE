@@ -73,10 +73,11 @@ class MusicSourceManager @Inject constructor(
                 }
             }
             when (config.id) {
-                "kugou" -> com.asmrhelper.data.music.kugou.KugouMusicSource(okHttpClient)
+                "kugou" -> com.asmrhelper.data.music.kugou.KugouMusicSource(
+                    okHttpClient, context, login, save = { settingsRepository.setMusicLogin(config.id, it) }
+                )
                 "qq" -> QqMusicSource(
                     client = okHttpClient,
-                    context = context,
                     persistedCookie = login.cookie,
                     persistedNickname = login.nickname,
                     onLoginChanged = onLoginChanged
@@ -104,6 +105,7 @@ class MusicSourceManager @Inject constructor(
     fun refreshSessionIfDue() {
         val source = sourceFor(SourcePresets.NETEASE) as NeteaseMusicSource
         scope.launch { source.refreshIfDue() }
+        (sourceForId("kugou") as? com.asmrhelper.data.music.kugou.KugouMusicSource)?.account?.checkToday()
     }
 
     suspend fun setActive(id: String) {

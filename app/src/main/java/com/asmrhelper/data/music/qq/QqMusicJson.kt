@@ -48,6 +48,20 @@ object QqMusicJson {
     }
 
     /** 搜索专辑（`do_search_v2` search_type=2 → body.item_album.items[]，字段做多重兼容）。 */
+    fun albumsFromSongs(raw: String): List<RemoteAlbum> {
+        val body = data(raw)?.optJSONObject("body") ?: return emptyList()
+        val items = searchItems(body, "item_song") ?: return emptyList()
+        return (0 until items.length()).mapNotNull { i ->
+            val item = items.optJSONObject(i) ?: return@mapNotNull null
+            val album = item.optJSONObject("album") ?: return@mapNotNull null
+            val mid = album.optString("mid")
+            val name = album.optString("name").ifBlank { album.optString("title") }
+            if (mid.isBlank() || name.isBlank()) return@mapNotNull null
+            val track = parseSong(item)
+            RemoteAlbum(mid, name, track.artist, track.coverUrl)
+        }.distinctBy { it.id }
+    }
+
     fun parseAlbumSearch(json: String): List<RemoteAlbum> = try {
         val body = JSONObject(json).optJSONObject("req_0")?.optJSONObject("data")
             ?.optJSONObject("body") ?: return emptyList()
@@ -88,7 +102,7 @@ object QqMusicJson {
             ?: return emptyList()
         val songs = mutableListOf<RemoteSong>()
         for (i in 0 until arr.length()) {
-            arr.optJSONObject(i)?.let { songs.add(parseSong(it)) }
+            arr.optJSONObject(i)?.let { songs.add(parseSong(it.optJSONObject("songInfo") ?: it)) }
         }
         songs
     } catch (_: Exception) {
@@ -120,7 +134,7 @@ object QqMusicJson {
 
     // ── 内部 ────────────────────────────────────────────
 
-    /** 榜单：`musicToplist.ToplistInfo.GetAll` → `req_0.data.group[].toplist[]`。 */
+    /** 榜单：`musicToplist.ToplistInfoServer.GetAll` → `req_0.data.group[].toplist[]`。 */
     fun parseCharts(json: String): List<RemoteChart> = try {
         val groups = JSONObject(json).optJSONObject("req_0")?.optJSONObject("data")
             ?.optJSONArray("group") ?: return emptyList()
@@ -141,7 +155,7 @@ object QqMusicJson {
                 charts.add(RemoteChart(t.optString("topId"), t.optString("title"), songs, cover))
             }
         }
-        charts
+        charts.filter { it.id.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.id }
     } catch (_: Exception) {
         emptyList()
     }

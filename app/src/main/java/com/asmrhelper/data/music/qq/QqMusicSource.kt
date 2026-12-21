@@ -1,9 +1,9 @@
 package com.asmrhelper.data.music.qq
 
-import android.content.Context
 import com.asmrhelper.data.music.loadTracks
 import com.asmrhelper.data.music.TrackPage
 import com.asmrhelper.R
+import com.asmrhelper.domain.model.music.AlbumInfo
 import com.asmrhelper.domain.model.music.RemoteAlbum
 import com.asmrhelper.domain.model.music.RemoteChart
 import com.asmrhelper.domain.model.music.RemoteLyric
@@ -25,16 +25,16 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** QQ 音乐原生音源：直接 POST `u.y.qq.com/cgi-bin/musics.fcg`，zzc 签名，匿名 `uin=0`。 */
+/** QQ 音乐公开曲库和账号歌单。 */
 class QqMusicSource(
     private val client: OkHttpClient,
-    private val context: Context,
     persistedCookie: String = "",
     persistedNickname: String = "",
     private val onLoginChanged: (cookie: String, nickname: String, loginTime: Long) -> Unit = { _, _, _ -> }
 ) : MusicSource {
 
     override val id: String = "qq"
+    override val requiresLogin = false
     override val displayNameRes: Int = R.string.source_qq
 
     @Volatile private var cookie: String = persistedCookie
@@ -78,12 +78,37 @@ class QqMusicSource(
             .put("page_id", 1)
             .put("highlight", 1)
             .put("grp", 1)
-        emit(QqMusicJson.parseAlbumSearch(post("music.adaptor.SearchAdaptor", "do_search_v2", param)))
+        val albums = QqMusicJson.parseAlbumSearch(post("music.adaptor.SearchAdaptor", "do_search_v2", param))
+        if (albums.isNotEmpty()) emit(albums)
+        else {
+            param.put("search_type", 0).put("highlight", 0)
+            emit(QqMusicJson.albumsFromSongs(post("music.adaptor.SearchAdaptor", "do_search_v2", param)))
+        }
     }
 
-    override fun getAlbumSongs(albumId: String): Flow<List<RemoteSong>> = flow {
-        val param = JSONObject().put("albumMid", albumId)
-        emit(QqMusicJson.parseAlbumSongs(post("music.musichallAlbum.AlbumInfoServer", "GetAlbumDetail", param)))
+    override suspend fun albumInfo(albumId: String): AlbumInfo? {
+        val data = QqMusicJson.data(post("music.musichallAlbum.AlbumInfoServer", "GetAlbumDetail",
+            JSONObject().put("albumMid", albumId))) ?: return null
+        val basic = data.optJSONObject("basicInfo") ?: return null
+        return AlbumInfo(basic.optString("publishDate"), data.optJSONObject("company")?.optString("name").orEmpty(),
+            basic.optString("language"), basic.optString("albumType"), basic.optString("desc"))
+    }
+
+    override suspend fun musicVideo(songId: String): String? {
+        val data = QqMusicJson.data(post("music.pf_song_detail_svr", "get_song_detail_yqq",
+            JSONObject().put("song_mid", songId)))
+        val vid = data?.optJSONObject("track_info")?.optJSONObject("mv")?.optString("vid").orEmpty()
+        return if (vid.matches(Regex("[a-zA-Z0-9]{6,32}"))) "https://y.qq.com/n/ryqq/mv/$vid" else null
+    }
+
+    override fun getAlbumSongs(albumId: String) = flow {
+        emit(loadTracks { page ->
+            val offset = (page - 1) * 50
+            val params = JSONObject().put("albumMid", albumId).put("begin", offset).put("num", 50).put("order", 2)
+            val raw = post("music.musichallAlbum.AlbumSongList", "GetAlbumSongList", params)
+            val tracks = QqMusicJson.parseAlbumSongs(raw)
+            TrackPage(tracks, offset + 50 < (QqMusicJson.data(raw)?.optInt("totalNum") ?: 0))
+        })
     }
 
     override fun getSongUrl(songId: String, quality: String): Flow<String> = flow {
@@ -188,30 +213,34 @@ class QqMusicSource(
         }?.let { emit(it) }
     }
 
-    /** 排行榜/推荐需登录；未登录时匿名返回 500003，解析器返回空，不崩溃。 */
-    override fun getRecommendations(): Flow<List<RemoteSong>> = flow {
-        val param = JSONObject().put("offset", 0).put("limit", 30)
-        emit(QqMusicJson.parseRecommendations(post("music.recommend.RecommendAdaptor", "getRecommendation", param)))
+    private suspend fun chartPage(id: Int, page: Int): TrackPage {
+        val offset = (page - 1) * 50
+        val param = JSONObject().put("topId", id).put("offset", offset).put("num", 50)
+        val raw = post("musicToplist.ToplistInfoServer", "GetDetail", param)
+        val rows = QqMusicJson.parseChartSongs(raw)
+        val total = QqMusicJson.data(raw)?.optJSONObject("data")?.optInt("totalNum") ?: 0
+        return TrackPage(rows, if (total > 0) offset + 50 < total else rows.size == 50)
     }
 
+    override fun getRecommendations() = flow { emit(chartPage(26, 1).songs) }
+    override fun getDailyRecommendSongs() = flow { emit(chartPage(27, 1).songs) }
+    override fun getRadio() = flow { emit(chartPage(62, 1).songs) }
+
     override fun getChartDetail(chart: RemoteChart): Flow<RemotePlaylist> = flow {
-        val chartId = chart.id.toIntOrNull() ?: return@flow
-        val tracks = loadTracks { page ->
-            val param = JSONObject().put("topId", chartId).put("offset", (page-1)*100).put("num",100)
-            val rows = QqMusicJson.parseChartSongs(post("musicToplist.ToplistInfo","GetDetail",param))
-            TrackPage(rows,rows.size>=100)
-        }
+        val id = chart.id.toIntOrNull() ?: return@flow
+        val tracks = loadTracks { chartPage(id, it) }
         emit(RemotePlaylist(chart.id, chart.name, chart.coverUrl, tracks))
     }
 
-    override fun getCharts(): Flow<List<RemoteChart>> = flow {
-        emit(QqMusicJson.parseCharts(post("musicToplist.ToplistInfo", "GetAll", JSONObject())))
+    override fun getCharts() = flow {
+        // The MV-only chart has video IDs, no playable song IDs.
+        emit(QqMusicJson.parseCharts(post("musicToplist.ToplistInfoServer", "GetAll", JSONObject())).filterNot { it.id == "201" })
     }
 
     // ── 登录（账号密码走 QQ 网页登录页；WebView 抓 Cookie 后 importLogin） ──
 
     override fun loginAccount(username: String, password: String): Flow<Result<Unit>> = flow {
-        emit(Result.failure(IllegalStateException(context.getString(R.string.login_qq_use_web))))
+        emit(Result.failure(IllegalStateException("QQ Music web login required")))
     }
 
     override fun importLogin(cookie: String, nickname: String) {
@@ -235,7 +264,7 @@ class QqMusicSource(
         onLoginChanged("", "", 0L)
     }
 
-    // ── zzc POST ───────────────────────────────────────
+    // ── MusicU POST ───────────────────────────────────────
 
     private suspend fun post(module: String, method: String, param: JSONObject): String =
         withContext(Dispatchers.IO) {
@@ -254,7 +283,7 @@ class QqMusicSource(
                     .put("comm", comm)
                     .put("req_0", JSONObject().put("module", module).put("method", method).put("param", param))
                 val body = payload.toString()
-                val url = "https://u.y.qq.com/cgi-bin/musics.fcg?_=${System.currentTimeMillis()}&sign=${QqMusicSign.sign(body)}"
+                val url = "https://u.y.qq.com/cgi-bin/musicu.fcg"
                 val request = Request.Builder()
                     .url(url)
                     .header("User-Agent", USER_AGENT)

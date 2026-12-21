@@ -151,6 +151,27 @@ class PlayViewModel @Inject constructor(
     private val songNoteStore: SongNoteStore,
     private val playStatRepository: PlayStatRepository
 ) : ViewModel() {
+    suspend fun videoLink(audio: com.asmrhelper.domain.model.Audio): String? {
+        val id = audio.sourceSongId?.takeIf { it.isNotBlank() } ?: return null
+        return when (audio.sourceId) {
+            "youtube", "bilibili" -> com.asmrhelper.util.ShareHelper.linkFor(audio)
+            else -> try {
+                musicSourceManager.sourceForId(audio.sourceId)?.musicVideo(id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) { null }
+        }
+    }
+
+    fun videoSearch(audio: com.asmrhelper.domain.model.Audio): String {
+        val term = android.net.Uri.encode(listOf(audio.title, audio.artist).filter { it.isNotBlank() }.joinToString(" "))
+        return when (audio.sourceId) {
+            "qq" -> "https://y.qq.com/n/ryqq/search?w=$term&t=mv"
+            "kugou" -> "https://www.kugou.com/yy/html/search.html#searchType=mv&searchKeyWord=$term"
+            else -> "https://music.163.com/#/search/m/?s=$term&type=1004"
+        }
+    }
+
 
     internal val studio by lazy {
         com.asmrhelper.ui.studio.Studio(context, this, playerManager, database, settingsRepository, viewModelScope)
@@ -211,6 +232,8 @@ class PlayViewModel @Inject constructor(
     private val _triggerAnimType = MutableStateFlow(0)
     private val _triggerParticleCount = MutableStateFlow(16)
     private val _triggerCooldownMs = MutableStateFlow(1000)
+    private val coverListening = MutableStateFlow(false)
+    internal fun coverMeter(active: Boolean) { coverListening.value = active }
     internal val meterFrames = audioVisualizerController.framesForDisplay
     val waveformBytes: StateFlow<ByteArray?> = audioVisualizerController.waveformBytes
     val triggerParticleCount: StateFlow<Int> = _triggerParticleCount
@@ -510,8 +533,8 @@ class PlayViewModel @Inject constructor(
         // Capture only for enabled consumers, following the active playback session.
         viewModelScope.launch {
             combine(playerManager.state, _visualizerEnabled, _volumeTriggerEnabled,
-                _uiState.map { it.hapticEnabled }.distinctUntilChanged()) { state, vis, trigger, haptic ->
-                state.isPlaying && (vis || trigger || haptic)
+                _uiState.map { it.hapticEnabled }.distinctUntilChanged(), coverListening) { state, vis, trigger, haptic, cover ->
+                state.isPlaying && (vis || trigger || haptic || cover)
             }.distinctUntilChanged().collect { active ->
                 if (active) audioVisualizerController.start() else audioVisualizerController.release()
             }
