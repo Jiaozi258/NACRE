@@ -777,6 +777,21 @@ private fun MusicPlatformRow(
             Icon(Icons.Filled.ChevronRight, null, tint = TextHint, modifier = Modifier.size(18.dp))
         }
     }
+    if (source is com.asmrhelper.data.music.bilibili.BilibiliMusicSource) {
+        var open by remember { mutableStateOf(false) }
+        TextButton(onClick = { open = true }, modifier = Modifier.padding(start = 8.dp)) {
+            Text(stringResource(R.string.bili_diag), color = LocalAccentColor.current)
+        }
+        if (open) {
+            val last by source.diagnostic.collectAsStateWithLifecycle()
+            AlertDialog(onDismissRequest = { open = false },
+                title = { Text(stringResource(R.string.bili_diag), color = TextPrimary) },
+                text = { Text(if (last.isEmpty()) stringResource(R.string.bili_empty) else last, color = TextSecondary) },
+                confirmButton = { TextButton(onClick = { open = false }) {
+                    Text(stringResource(R.string.common_close), color = LocalAccentColor.current)
+                } }, containerColor = DarkSurface)
+        }
+    }
     if (source is com.asmrhelper.data.music.kugou.KugouMusicSource) {
         if (loggedIn) source.account?.let { KugouControls(it) }
         if (concept != null) TextButton(onClick = {

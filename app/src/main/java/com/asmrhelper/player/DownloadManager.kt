@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,13 +34,19 @@ class DownloadManager @Inject constructor(
     private val _state = MutableStateFlow(DownloadState())
     val state: StateFlow<DownloadState> = _state.asStateFlow()
 
+    fun resetStatus() {
+        if (!_state.value.isDownloading) _state.value = DownloadState()
+    }
+
+    @Synchronized
     fun startDownload(url: String, platform: String? = null, onComplete: (VideoAudio?) -> Unit = {}) {
         if (_state.value.isDownloading) return
+        _state.value = DownloadState(true, 0f, DownloadStatus.REQUESTING)
         downloadJob = scope.launch {
             extractor.selectedPlatform = platform
-            _state.value = DownloadState(true, 0f, DownloadStatus.REQUESTING)
 
             val result = extractor.extractAudio(url) { progress ->
+                ensureActive()
                 _state.value = _state.value.copy(
                     progress = progress,
                     status = DownloadStatus.DOWNLOADING
@@ -56,7 +63,16 @@ class DownloadManager @Inject constructor(
                     durationMs = result.durationMs,
                     fileSizeBytes = result.fileSizeBytes
                 )
-                repository.insert(videoAudio)
+                try {
+                    repository.insert(videoAudio)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    java.io.File(result.filePath).delete()
+                    _state.value = DownloadState(status = DownloadStatus.FAILED, errorDetail = extractor.saveError())
+                    onComplete(null)
+                    return@launch
+                }
                 _state.value = DownloadState(false, 0f, DownloadStatus.SUCCESS)
                 onComplete(videoAudio)
             } else {

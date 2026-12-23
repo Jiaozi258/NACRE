@@ -109,7 +109,7 @@ fun ListenTogetherDialog(
     }
 
     FrostedAlertDialog(
-        sheet = true, scroll = true,
+        scroll = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.listen_together_title), color = TextPrimary) },
         text = {

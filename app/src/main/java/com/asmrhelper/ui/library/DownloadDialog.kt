@@ -40,6 +40,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.asmrhelper.R
+import com.asmrhelper.data.music.bilibili.BiliLink
+import com.asmrhelper.data.music.bilibili.BiliVideo
+import com.asmrhelper.data.music.bilibili.BilibiliMusicSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import com.asmrhelper.player.DownloadState
 import com.asmrhelper.player.DownloadStatus
 import com.asmrhelper.ui.theme.LocalAccentColor
@@ -67,33 +77,68 @@ private val PLATFORMS = listOf(
 @Composable
 fun DownloadDialog(
     initialUrl: String = "",
+    previewBili: suspend (String) -> BiliVideo,
     downloadState: DownloadState,
     onStartDownload: (String, String?) -> Unit,   // (url, platform)
     onCancel: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var url by remember { mutableStateOf(initialUrl) }
-    var selectedPlatform by remember { mutableStateOf("auto") }
+    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
+    var selectedPlatform by remember(initialUrl) { mutableStateOf("auto") }
     val clipboardManager = LocalClipboardManager.current
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(initialUrl) {
         if (url.isEmpty()) {
-            val clipText = clipboardManager.getText()?.text
-            if (clipText != null && clipText.startsWith("http")) {
-                url = clipText
-                // Auto-detect platform from URL
-                selectedPlatform = when {
-                    "bilibili.com" in clipText || "b23.tv" in clipText -> "bilibili"
-                    "youtube.com" in clipText || "youtu.be" in clipText -> "youtube"
-                    "douyin.com" in clipText || "iesdouyin.com" in clipText -> "douyin"
-                    else -> "auto"
-                }
-            }
+            val clip = clipboardManager.getText()?.text.orEmpty()
+            if (clip.startsWith("http") || BiliLink.recognizes(clip)) url = clip
         }
     }
 
+    val bili = selectedPlatform == "bilibili" || selectedPlatform == "auto" && BiliLink.recognizes(url)
+    var video by remember(url, bili) { mutableStateOf<BiliVideo?>(null) }
+    var error by remember(url, bili) { mutableStateOf<String?>(null) }
+    var choosing by remember(url, bili) { mutableStateOf(false) }
+    val loading = bili && url.isNotBlank() && video == null && error == null
+    val canStart = url.isNotBlank() && !loading
+    val downloading = downloadState.isDownloading
+    val invalidResponse = stringResource(R.string.bili_bad_data)
+    LaunchedEffect(url, bili, downloading) {
+        if (!loading || downloading) return@LaunchedEffect
+        delay(550)
+        try { video = previewBili(url.trim()) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: BilibiliMusicSource.Failure) { error = e.message }
+        catch (_: Exception) { error = invalidResponse }
+    }
+    fun start() {
+        onStartDownload(video?.link ?: url.trim(), selectedPlatform.takeUnless { it == "auto" })
+    }
+    if (choosing) video?.let { current ->
+        AlertDialog(
+            onDismissRequest = { choosing = false },
+            title = { Text(stringResource(R.string.bili_part), color = TextPrimary) },
+            text = {
+                val list = androidx.compose.foundation.lazy.rememberLazyListState(
+                    current.parts.indexOf(current.selected).coerceAtLeast(0))
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), state = list) {
+                    items(current.parts) { part ->
+                        Text("P" + part.number + " · " + part.title,
+                            Modifier.fillMaxWidth().clickable {
+                                video = current.copy(selected = part)
+                                choosing = false
+                            }.padding(vertical = 12.dp),
+                            color = if (part == current.selected) LocalAccentColor.current else TextPrimary)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosing = false }) {
+                Text(stringResource(R.string.common_close), color = LocalAccentColor.current)
+            } },
+            containerColor = DarkSurface
+        )
+    }
+
     AlertDialog(
-        sheet = true, scroll = true,
         onDismissRequest = { if (!downloadState.isDownloading) onDismiss() },
         title = {
             Column {
@@ -102,6 +147,10 @@ fun DownloadDialog(
                     color = TextPrimary,
                     style = MaterialTheme.typography.titleMedium
                 )
+            }
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Spacer(Modifier.height(10.dp))
 
                 // ── Platform selector ──
@@ -139,12 +188,9 @@ fun DownloadDialog(
                         }
                     }
                 }
-            }
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+
                 // URL input (hidden during download)
-                if (!downloadState.isDownloading && downloadState.progress == 0f) {
+                if (!downloadState.isDownloading && downloadState.status != DownloadStatus.SUCCESS) {
                     Spacer(Modifier.height(4.dp))
                     Box(
                         modifier = Modifier
@@ -166,6 +212,30 @@ fun DownloadDialog(
                             textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp),
                             singleLine = true
                         )
+                    }
+                }
+
+                if (!downloadState.isDownloading && bili) {
+                    Spacer(Modifier.height(10.dp))
+                    if (loading) Text(stringResource(R.string.bili_loading), color = TextSecondary, fontSize = 13.sp)
+                    if (downloadState.status != DownloadStatus.FAILED) error?.let { Text(it, color = ErrorRed, fontSize = 13.sp) }
+                    video?.let { current ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (current.cover.isNotBlank()) AsyncImage(current.cover, null,
+                                Modifier.size(72.dp, 48.dp).clip(RoundedCornerShape(6.dp)),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            val part = current.selected
+                            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                Text(current.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    color = TextPrimary, fontSize = 14.sp)
+                                Text("P" + part.number + " · " + "%d:%02d".format(part.seconds / 60, part.seconds % 60) +
+                                    "  " + part.title, color = TextSecondary, fontSize = 12.sp, maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (current.parts.size > 1) TextButton(onClick = { choosing = true }) {
+                            Text(stringResource(R.string.bili_part) + " (" + current.parts.size + ")", color = LocalAccentColor.current)
+                        }
                     }
                 }
 
@@ -223,45 +293,15 @@ fun DownloadDialog(
                         Text(stringResource(R.string.common_done), color = SuccessGreen)
                     }
                 }
-                downloadState.status == DownloadStatus.FAILED -> {
-                    // Error state — show retry + close
-                    Row {
-                        TextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.common_close), color = TextSecondary)
-                        }
-                        TextButton(
-                            onClick = {
-                                if (url.isNotBlank()) {
-                                    val platformKey = if (selectedPlatform == "auto") null else selectedPlatform
-                                    onStartDownload(url.trim(), platformKey)
-                                }
-                            },
-                            enabled = url.isNotBlank()
-                        ) {
-                            Text(stringResource(R.string.common_retry), color = if (url.isNotBlank()) LocalAccentColor.current else TextHint)
-                        }
-                    }
-                }
-                else -> {
-                    TextButton(
-                        onClick = {
-                            if (url.isNotBlank()) {
-                                val platformKey = if (selectedPlatform == "auto") null else selectedPlatform
-                                onStartDownload(url.trim(), platformKey)
-                            }
-                        },
-                        enabled = url.isNotBlank()
-                    ) {
-                        Text(
-                            stringResource(R.string.download_extract_action),
-                            color = if (url.isNotBlank()) LocalAccentColor.current else TextHint
-                        )
-                    }
+                else -> TextButton(onClick = ::start, enabled = canStart) {
+                    Text(stringResource(if (downloadState.status == DownloadStatus.FAILED)
+                        R.string.common_retry else R.string.download_extract_action),
+                        color = if (canStart) LocalAccentColor.current else TextHint)
                 }
             }
         },
         dismissButton = {
-            if (!downloadState.isDownloading) {
+            if (!downloadState.isDownloading && downloadState.status != DownloadStatus.SUCCESS) {
                 TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.common_cancel), color = TextSecondary)
                 }

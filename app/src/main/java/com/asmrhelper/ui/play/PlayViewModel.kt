@@ -738,13 +738,14 @@ class PlayViewModel @Inject constructor(
     fun setLoopMode(mode: LoopMode) = playerManager.handleEvent(PlayerEvent.SetLoopMode(mode))
 
     /** 快进（时长可在设置中配置，默认 15 秒） */
-    fun forward15s() {
+    fun forward15s(): Long {
         val seconds = _seekTimeSeconds.value
         val current = uiState.value.playerState.progressMs
         val duration = uiState.value.playerState.durationMs
         val delta = seconds * 1000L
         val target = (current + delta).coerceAtMost(if (duration > 0) duration else current + delta)
         playerManager.handleEvent(PlayerEvent.SeekTo(target))
+        return target
     }
 
     /** 快退（时长可在设置中配置，默认 15 秒） */

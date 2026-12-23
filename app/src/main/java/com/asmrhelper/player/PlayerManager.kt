@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.asmrhelper.data.music.bilibili.BilibiliMusicSource
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -185,20 +186,26 @@ class PlayerManager @Inject constructor(
     }
 
     /** 在线歌曲 → 重新解析流 URL 作为 filePath；本地歌曲原样返回，解析失败返回 null。 */
-    private suspend fun resolveRemoteUrlOrNull(audio: Audio): Audio? {
+    private suspend fun resolveRemoteUrlOrNull(audio: Audio, retry: Int = 0): Audio? {
         if (!audio.isRemoteSong()) return audio
         val source = musicSourceManager.sourceForId(audio.sourceId) ?: return null
         val songId = audio.sourceSongId ?: audio.id.toString()
         val quality = settingsPrefs.getString("playback_quality", "excellent") ?: "excellent"
-        val url = runCatching { source.getSongUrl(songId, quality).first() }.getOrNull()
+        val url = try {
+            if (source is BilibiliMusicSource && retry > 0)
+                source.resolve(songId, failed = audio.filePath)
+            else source.getSongUrl(songId, quality).first()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) { null }
         return if (url.isNullOrBlank()) null else audio.copy(filePath = url)
     }
 
-    private fun showUnplayableToast() {
+    private fun showUnplayableToast(bili: Boolean = false) {
         _state.update { it.copy(isPlaying = false) }
         android.widget.Toast.makeText(
             context,
-            context.getString(R.string.play_error_unplayable),
+            context.getString(if (bili) R.string.bili_hint else R.string.play_error_unplayable),
             android.widget.Toast.LENGTH_SHORT
         ).show()
     }
@@ -400,6 +407,10 @@ class PlayerManager @Inject constructor(
 
         mainPlayer.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying && _state.value.currentAudio?.sourceId == "bilibili") {
+                    (musicSourceManager.sourceForId("bilibili") as? BilibiliMusicSource)
+                        ?.report(R.string.bili_stream, context.getString(R.string.bili_playing))
+                }
                 _state.update { it.copy(isPlaying = isPlaying) }
                 // 暂停时立即保存进度，实现精准定位
                 if (!isPlaying) {
@@ -417,14 +428,29 @@ class PlayerManager @Inject constructor(
                 }
             }
 
+            @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
             override fun onPlayerError(error: PlaybackException) {
                 val audio = _state.value.currentAudio
+                val bili = if (audio?.sourceId == "bilibili")
+                    musicSourceManager.sourceForId("bilibili") as? BilibiliMusicSource else null
+                if (bili != null) {
+                    val http = generateSequence<Throwable>(error) { it.cause }.take(8)
+                        .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
+                        .firstOrNull()?.responseCode
+                    bili.report(R.string.bili_stream, http?.let { "HTTP $it" } ?: error.errorCodeName)
+                    if (http == 401 || http == 412 || http == 429) {
+                        showUnplayableToast(true)
+                        return
+                    }
+                }
                 if (audio != null && audio.isRemoteSong() && remoteRetryCount < maxRemoteRetry) {
                     // 在线歌曲流地址过期（播约半小时失效）：重解析换新地址后从原位置续播
                     remoteRetryCount++
                     val resumePos = _state.value.progressMs
-                    scope.launch {
-                        val resolved = resolveRemoteUrlOrNull(audio)
+                    // A user-selected track may already be loading when the old stream fails.
+                    if (pendingTrack?.isActive == true) return
+                    pendingTrack = scope.launch {
+                        val resolved = resolveRemoteUrlOrNull(audio, remoteRetryCount)
                         if (_state.value.currentAudio !== audio) return@launch
                         if (resolved != null) {
                             val mediaItem = MediaItem.fromUri(resolved.filePath)
@@ -435,11 +461,11 @@ class PlayerManager @Inject constructor(
                             _state.update { it.copy(currentAudio = resolved) }
                         } else {
                             remoteRetryCount = maxRemoteRetry
-                            showUnplayableToast()
+                            showUnplayableToast(bili != null)
                         }
                     }
                 } else {
-                    showUnplayableToast()
+                    showUnplayableToast(bili != null)
                 }
             }
         })
@@ -736,14 +762,15 @@ class PlayerManager @Inject constructor(
                     playResolved(resolved, playlist, position)
                     return@launch
                 }
-                if (direction == 0 || position < 0) break
+                if (candidate.sourceId == "bilibili" || direction == 0 || position < 0) break
                 position = (position + direction + playlist.size) % playlist.size
                 if (position == currentIndex) break
                 candidate = playlist[position]
             }
             if (mainPlayer.isPlaying) {
-                android.widget.Toast.makeText(context, R.string.play_error_unplayable, android.widget.Toast.LENGTH_SHORT).show()
-            } else showUnplayableToast()
+                android.widget.Toast.makeText(context, if (candidate.sourceId == "bilibili")
+                    R.string.bili_hint else R.string.play_error_unplayable, android.widget.Toast.LENGTH_SHORT).show()
+            } else showUnplayableToast(candidate.sourceId == "bilibili")
         }
     }
 

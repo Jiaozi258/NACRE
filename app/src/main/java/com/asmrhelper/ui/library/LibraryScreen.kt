@@ -132,6 +132,7 @@ fun LibraryScreen(
     val shareUrl by ShareReceiver.pendingUrl.collectAsStateWithLifecycle()
     LaunchedEffect(shareUrl) {
         if (shareUrl.isNotEmpty()) {
+            videoAudioViewModel.resetDownload()
             downloadUrl = shareUrl
             showDownloadDialog = true
             ShareReceiver.consume()
@@ -348,6 +349,7 @@ fun LibraryScreen(
         if (selectedTabIndex == 3) {
             FloatingActionButton(
                 onClick = {
+                    videoAudioViewModel.resetDownload()
                     downloadUrl = ""
                     showDownloadDialog = true
                 },
@@ -369,6 +371,7 @@ fun LibraryScreen(
         if (showDownloadDialog) {
             DownloadDialog(
                 initialUrl = downloadUrl,
+                previewBili = videoAudioViewModel::previewBili,
                 downloadState = downloadState,
                 onStartDownload = { url, platform ->
                     videoAudioViewModel.startDownload(url, platform) { success ->

@@ -3,6 +3,7 @@ package com.asmrhelper.data.music.bilibili
 import com.asmrhelper.domain.model.music.RemoteArtist
 import com.asmrhelper.domain.model.music.RemotePlaylist
 import com.asmrhelper.domain.model.music.RemoteSong
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
 /**
@@ -72,28 +73,36 @@ object BilibiliJson {
     }
 
     /** `x/player/wbi/playurl` 的音频流地址（优先 dash.audio，回退非 DASH 的 durl）。 */
-    fun parsePlayUrl(json: JSONObject): String {
-        val data = json.optJSONObject("data") ?: return ""
-        // 优先 DASH 音频流（纯音频 m4s）
-        val audioArr = data.optJSONObject("dash")?.optJSONArray("audio")
-        if (audioArr != null && audioArr.length() > 0) {
-            val first = audioArr.optJSONObject(0)
-            var url = first?.optString("baseUrl", "") ?: ""
-            if (url.isBlank()) {
-                val backups = first?.optJSONArray("backupUrl")
-                if (backups != null && backups.length() > 0) url = backups.optString(0, "")
+    fun parsePlayUrl(json: JSONObject): String = streamUrls(json).firstOrNull().orEmpty()
+
+    // Each entry is a complete alternative. Never concatenate separate quality tracks or durl segments.
+    fun streamUrls(json: JSONObject, audioOnly: Boolean = false): List<String> {
+        val data = json.optJSONObject("data") ?: return emptyList()
+        val audio = data.optJSONObject("dash")?.optJSONArray("audio")
+        val urls = linkedSetOf<String>()
+        fun add(value: String) {
+            val url = https(value.trim())
+            if (url.startsWith("https://") && url.toHttpUrlOrNull() != null)
+                urls.add(url)
+        }
+        fun collect(track: JSONObject) {
+            for (field in listOf("baseUrl", "base_url", "url")) add(track.optString(field))
+            for (field in listOf("backupUrl", "backup_url")) {
+                val backup = track.optJSONArray(field) ?: continue
+                for (i in 0 until backup.length()) add(backup.optString(i))
             }
-            if (url.isNotBlank()) return https(url)
         }
-        // 回退：非 DASH 的 durl（音视频混流，ExoPlayer 会取其音频轨）
-        val durl = data.optJSONArray("durl")
-        val firstDurl = durl?.optJSONObject(0)
-        var durlUrl = firstDurl?.optString("url", "") ?: ""
-        if (durlUrl.isBlank()) {
-            val backups = firstDurl?.optJSONArray("backup_url")
-            if (backups != null && backups.length() > 0) durlUrl = backups.optString(0, "")
+        if (audio != null) (0 until audio.length()).mapNotNull { audio.optJSONObject(it) }
+            .filter { it.optString("mimeType", it.optString("mime_type")).let { mime ->
+                mime.isBlank() || mime.startsWith("audio/mp4")
+            } }
+            .sortedWith(compareByDescending<JSONObject> { it.optString("codecs").startsWith("mp4a") }
+                .thenByDescending { it.optLong("bandwidth") })
+            .forEach(::collect)
+        if (!audioOnly && urls.isEmpty()) {
+            data.optJSONArray("durl")?.takeIf { it.length() == 1 }?.optJSONObject(0)?.let(::collect)
         }
-        return https(durlUrl)
+        return urls.toList()
     }
 
     /** nav `data.mid`（当前登录用户 UID，未登录为 0）。 */

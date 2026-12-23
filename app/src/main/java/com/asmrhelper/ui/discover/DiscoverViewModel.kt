@@ -510,7 +510,11 @@ class DiscoverViewModel @Inject constructor(
                 val url = source.getSongUrl(song.id, quality).first()
                 if (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive != true) return@launch
                 if (url.isBlank()) {
-                    _messageRes.value = if (source.id == "kugou") R.string.kugou_unavailable else R.string.discover_play_failed
+                    _messageRes.value = when (source.id) {
+                        "kugou" -> R.string.kugou_unavailable
+                        "bilibili" -> R.string.bili_hint
+                        else -> R.string.discover_play_failed
+                    }
                 } else {
                     val queue = remoteQueue(songs, source.id)
                     playerManager.handleEvent(PlayerEvent.Play(queue[index].copy(filePath = url), queue, index))

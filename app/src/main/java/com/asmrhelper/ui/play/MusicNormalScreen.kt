@@ -16,6 +16,7 @@ import com.asmrhelper.ui.components.PearlIcon
 import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppField as OutlinedTextField
 import com.asmrhelper.ui.components.AppSlider as Slider
+import com.asmrhelper.ui.components.TransportGlyph
 import com.asmrhelper.ui.components.AppButton as Button
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -576,7 +577,7 @@ fun MusicNormalScreen(
             else -> stringResource(R.string.song_info_source_local)
         }
         FrostedAlertDialog(
-            sheet = true, scroll = true,
+            scroll = true,
             onDismissRequest = { showSongInfoDialog = false },
             title = { Text(stringResource(R.string.song_info_title), color = TextPrimary) },
             text = {
@@ -786,7 +787,7 @@ fun MusicNormalScreen(
     if (showLyricsEditDialog) {
         var lyricText by remember(showLyricsEditDialog) { mutableStateOf(rawLyricsText) }
         FrostedAlertDialog(
-            sheet = true, scroll = true,
+            scroll = true,
             onDismissRequest = { showLyricsEditDialog = false },
             title = { Text(stringResource(R.string.play_lyrics_title), color = TextPrimary) },
             text = {
@@ -821,7 +822,7 @@ fun MusicNormalScreen(
         val key = songKey
         var note by remember(key) { mutableStateOf(key?.let { songNotes[it] } ?: "") }
         FrostedAlertDialog(
-            sheet = true, scroll = true,
+            scroll = true,
             onDismissRequest = { showSongNoteDialog = false },
             title = { Text(stringResource(R.string.menu_song_note), color = TextPrimary) },
             text = {
@@ -1529,15 +1530,16 @@ private fun NormalControls(
     }
     var dragValue by remember { mutableStateOf<Float?>(null) }
     val shownValue = dragValue ?: progress.coerceIn(0f, 1f)
-    val currentMs = (shownValue * durationMs).toLong()
+    val currentMs = com.asmrhelper.ui.play.seekTimestamp(shownValue, durationMs)
 
     Column(modifier = modifier) {
         // 细进度条：2dp 轨道 + 白色光晕圆点（复用沉浸模式 FoliaCommandBar 质感）
         Slider(
             value = shownValue,
+            scrubbing = dragValue != null,
             onValueChange = { dragValue = it },
             onValueChangeFinished = {
-                dragValue?.let { onSeek((it * durationMs).toLong()) }
+                dragValue?.let { onSeek(com.asmrhelper.ui.play.seekTimestamp(it, durationMs)) }
                 dragValue = null
             },
             valueRange = 0f..1f,
@@ -1613,12 +1615,7 @@ private fun NormalControls(
                 Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.play_prev_track), tint = TextPrimary)
             }
             IconButton(onClick = onPlayPause) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (isPlaying) stringResource(R.string.play_pause) else stringResource(R.string.play_play),
-                    tint = TextPrimary,
-                    modifier = Modifier.size(44.dp)
-                )
+                TransportGlyph(isPlaying, stringResource(if (isPlaying) R.string.play_pause else R.string.play_play), TextPrimary, Modifier.size(44.dp))
             }
             IconButton(onClick = onNext) {
                 Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.play_next_track), tint = TextPrimary)

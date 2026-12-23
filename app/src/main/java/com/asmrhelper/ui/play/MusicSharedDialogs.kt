@@ -105,7 +105,6 @@ fun MusicToolboxDialog(
                     Triple(spatialLabel, state.spatialMode != "OFF") { viewModel.cycleSpatialMode() },
                     Triple(stringResource(R.string.play_haptic_feedback), state.hapticEnabled) { viewModel.toggleHaptic() },
                     Triple(stringResource(R.string.play_fade_out), false) { onDismiss(); viewModel.fadeOut(5000L) },
-                    Triple(stringResource(R.string.play_stop_fully), false) { onDismiss(); viewModel.stopPlayback() }
                 )
                 tools.forEach { (label, active, action) ->
                     Row(

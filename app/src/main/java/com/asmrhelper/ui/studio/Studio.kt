@@ -44,6 +44,7 @@ internal class Studio(
 ) {
     val prefs = context.getSharedPreferences("nacre_studio", Context.MODE_PRIVATE)
     var panel by mutableStateOf<Panel?>(null)
+    var pureHintSeen = false
     var pureMode by mutableStateOf(prefs.getString("pure","follow") ?: "follow")
     var gesture by mutableStateOf(prefs.getBoolean("doubleTap",true))
     var asmrOrder by mutableStateOf(prefs.getString("asmr","").orEmpty())

@@ -4,11 +4,15 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import com.asmrhelper.R
 import com.asmrhelper.data.music.bilibili.BilibiliFingerprint
-import com.asmrhelper.data.music.bilibili.BilibiliWbi
+import com.asmrhelper.data.music.MusicSourceManager
+import com.asmrhelper.data.music.bilibili.BiliLink
+import com.asmrhelper.data.music.bilibili.BilibiliMusicSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -37,16 +41,15 @@ data class ExtractionResult(
 
 @Singleton
 class VideoAudioExtractor @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val sources: MusicSourceManager
 ) {
     private var lastError: String? = null
 
     /** 当前进行中的下载连接，用于取消时主动断开以中断阻塞读取。 */
     @Volatile private var activeConnection: HttpURLConnection? = null
 
-    /** B站风控指纹 Cookie（服务端下发，持久化复用，避免频繁换指纹被风控标记）。 */
-    private val biliPrefs by lazy { context.getSharedPreferences("bili_anti_risk", Context.MODE_PRIVATE) }
-    @Volatile private var cachedFingerprint: Map<String, String>? = loadFingerprint()
+    private val bili get() = sources.sourceForId("bilibili") as BilibiliMusicSource
 
     /** 取消进行中的下载：断开底层 socket 使阻塞的 read() 抛出异常。 */
     fun cancelActiveDownload() {
@@ -60,6 +63,7 @@ class VideoAudioExtractor @Inject constructor(
 
     enum class InitResult { OK }
 
+    fun saveError() = context.getString(R.string.video_save_error)
     fun getLastError(): String = lastError ?: context.getString(R.string.video_extract_unknown_error)
 
     companion object {
@@ -99,6 +103,11 @@ class VideoAudioExtractor @Inject constructor(
                 "youtube" -> extractYoutubeInfo(url, platform)
                 else -> extractBilibiliInfo(url, platform) // fallback
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BilibiliMusicSource.Failure) {
+            lastError = e.message
+            null
         } catch (e: Exception) {
             lastError = "${e.javaClass.simpleName}: ${e.message}"
             null
@@ -120,6 +129,11 @@ class VideoAudioExtractor @Inject constructor(
                     null
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BilibiliMusicSource.Failure) {
+            lastError = e.message
+            null
         } catch (e: Exception) {
             lastError = "${e.javaClass.simpleName}: ${e.message}"
             null
@@ -130,231 +144,66 @@ class VideoAudioExtractor @Inject constructor(
     //  Bilibili (api.bilibili.com)
     // ═══════════════════════════════════════════════════════
 
-    private fun extractBilibiliInfo(url: String, platform: String): VideoInfo? {
-        val resolvedUrl = if ("b23.tv" in url) resolveRedirect(url) ?: return null else url
-        val bvid = extractBvId(resolvedUrl)
-            ?: run { lastError = context.getString(R.string.video_extract_bvid_failed); return null }
-        val resp = bilibiliViewApi(bvid) ?: return null
-        val data = resp.optJSONObject("data")
-            ?: run { lastError = context.getString(R.string.video_extract_bili_api_abnormal); return null }
-        val title = data.optString("title", context.getString(R.string.video_extract_unknown_video))
-        val dur = data.optLong("duration", 0L)
-        lastError = null
-        return VideoInfo(title = title, platform = platform, durationMs = dur * 1000)
+    private suspend fun extractBilibiliInfo(url: String, platform: String): VideoInfo {
+        val video = bili.video(url)
+        return VideoInfo(video.displayTitle, platform, video.selected.seconds * 1000)
     }
 
-    private fun extractBilibiliAudio(
-        url: String,
-        platform: String,
-        onProgress: (Float) -> Unit
+    private class DownloadHttp(val status: Int, message: String) : IOException(message)
+
+    private suspend fun extractBilibiliAudio(
+        url: String, platform: String, onProgress: (Float) -> Unit
     ): ExtractionResult? {
-        android.util.Log.d("Extractor", "B站提取开始: url=$url platform=$platform")
-        val resolvedUrl = if ("b23.tv" in url) resolveRedirect(url) ?: return null else url
-        val bvid = extractBvId(resolvedUrl)
-            ?: run { lastError = context.getString(R.string.video_extract_bvid_failed); return null }
-
-        android.util.Log.d("Extractor", "B站BV号: $bvid")
-        onProgress(0f)
-        val infoResp = bilibiliViewApi(bvid) ?: return null
-        val data = infoResp.optJSONObject("data")
-            ?: run { lastError = context.getString(R.string.video_extract_bili_no_data); return null }
-        val title = data.optString("title", context.getString(R.string.video_extract_unknown_video))
-        val cid = data.optLong("cid", -1L)
-        val durSec = data.optLong("duration", 0L)
-        android.util.Log.d("Extractor", "B站视频: title=$title cid=$cid dur=${durSec}s")
-        if (cid < 0) { lastError = context.getString(R.string.video_extract_bili_no_part); return null }
-
-        val playResp = bilibiliPlayurlApi(bvid, cid) ?: return null
-        val dash = playResp.optJSONObject("data")?.optJSONObject("dash")
-        val audioArray: JSONArray? = dash?.optJSONArray("audio")
-        if (audioArray == null || audioArray.length() == 0) {
-            lastError = context.getString(R.string.video_extract_no_audio_stream)
-            android.util.Log.e("Extractor", "B站无音频流: dash=$dash")
-            return null
-        }
-        val audioItem = audioArray.getJSONObject(0)
-        // 收集所有候选音频源：主 baseUrl + 全部 backupUrl（去重）。
-        // B站 CDN 常会提前断流（ProtocolException: unexpected end of stream），
-        // 单靠重试不够 —— 一个源反复断流时需切换下一个源续传，全部失败才报错。
-        val candidateUrls = mutableListOf<String>()
-        audioItem.optString("baseUrl", "").takeIf { it.isNotEmpty() }?.let { candidateUrls.add(it) }
-        audioItem.optJSONArray("backupUrl")?.let { backups ->
-            for (i in 0 until backups.length()) {
-                backups.optString(i, "").takeIf { it.isNotEmpty() }?.let { u ->
-                    if (u !in candidateUrls) candidateUrls.add(u)
-                }
-            }
-        }
-        if (candidateUrls.isEmpty()) { lastError = context.getString(R.string.video_extract_audio_url_empty); return null }
-
+        val video = bili.video(url)
+        val job = currentCoroutineContext()
         val dir = outputDir(platform)
-        val outputFile = File(dir, safeFileName(title) + ".m4a")
-
-        onProgress(0.05f)
-        var lastCause: Exception? = null
-        for ((i, audioUrl) in candidateUrls.withIndex()) {
-            android.util.Log.d("Extractor", "B站音频源[$i/${candidateUrls.size}]: ${audioUrl.take(80)}...")
-            try {
-                downloadWithHeaders(audioUrl, outputFile, "https://www.bilibili.com", onProgress, startPct = 0.05f, endPct = 0.95f)
-                lastCause = null
-                break
-            } catch (e: Exception) {
-                lastCause = e
-                android.util.Log.w("Extractor", "B站音频源[$i]下载失败，尝试下一个源: ${e.javaClass.simpleName}: ${e.message}")
-            }
-        }
-        if (lastCause != null) throw lastCause
-
-        android.util.Log.d("Extractor", "B站下载完成: exists=${outputFile.exists()} size=${outputFile.length()}")
-        return finalizeResult(outputFile, title, platform, url, durSec)
-    }
-
-    /** 组装 B站风控指纹 Cookie 头，首次会走 finger/spi 拉取服务端指纹并缓存。 */
-    private fun buvidCookie(): String {
-        val fp = cachedFingerprint ?: fetchAndCacheFingerprint()
-        return if (fp.isNullOrEmpty()) "" else BilibiliFingerprint.toCookieHeader(fp)
-    }
-
-    private fun loadFingerprint(): Map<String, String>? {
-        val fp = linkedMapOf<String, String>()
-        for (k in BilibiliFingerprint.FINGERPRINT_KEYS) {
-            val v = biliPrefs.getString(k, null)
-            if (v.isNullOrBlank()) return null
-            fp[k] = v
-        }
-        // 服务端下发的真实 buvid3 本身就以 "infoc" 结尾，不能再据此误判为旧假指纹
-        // 而每次启动重取，否则频繁换指纹反而触发风控。缺字段才返回 null 触发重取。
-        return fp
-    }
-
-    private fun fetchAndCacheFingerprint(): Map<String, String> {
-        val fetched = BilibiliFingerprint.fetch()
-        if (fetched.isNotEmpty()) {
-            cachedFingerprint = fetched
-            val editor = biliPrefs.edit()
-            fetched.forEach { (k, v) -> editor.putString(k, v) }
-            editor.apply()
-        }
-        return fetched
-    }
-
-    /** 被风控/412 拦截后轮换一次指纹，下次请求用新指纹自愈。 */
-    private fun rotateFingerprint() {
-        cachedFingerprint = null
-        val editor = biliPrefs.edit()
-        BilibiliFingerprint.FINGERPRINT_KEYS.forEach { editor.remove(it) }
-        editor.apply()
-    }
-
-    /** WBI 签名后请求 `x/player/wbi/playurl`（B站取流接口现在必须带 w_rid，否则风控拦 412/-403）。 */
-    private fun bilibiliPlayurlApi(bvid: String, cid: Long): JSONObject? {
-        // fnval 只保留 DASH(16) + Dolby(256) = 272：匿名请求带 4048（8K/Dolby Vision/Hi-Res 等
-        // 大会员专用格式）会被 B站风控拦成 HTTP 412，与 NeriPlayer 取流实现保持一致。
-        val params = mapOf(
-            "bvid" to bvid,
-            "cid" to cid.toString(),
-            "fnval" to "272",
-            "fnver" to "0",
-            "fourk" to "0",
-            "otype" to "json",
-            "platform" to "pc"
-        )
-        var mixin = fetchMixinKey()
-        fun query() = if (mixin != null) BilibiliWbi.sign(mixin!!, params)
-            else params.entries.joinToString("&") { "${it.key}=${it.value}" }
-        var resp = bilibiliApi("x/player/wbi/playurl", query())
-        // 412/风控/业务失败 → 刷新 WBI key 并轮换指纹后重试一次
-        if (resp == null || resp.optInt("code", -1) != 0) {
-            android.util.Log.w("Extractor", "B站取流首次失败，刷新指纹+WBI key 后重试")
-            rotateFingerprint()
-            mixin = fetchMixinKey()
-            resp = bilibiliApi("x/player/wbi/playurl", query())
-        }
-        return resp
-    }
-
-    /** WBI 签名后请求 `x/web-interface/wbi/view`（视频基础信息/分 P cid）。无签名版
-     *  `x/web-interface/view` 匿名会被风控拦成 HTML/412，拿不到 title 与 cid。 */
-    private fun bilibiliViewApi(bvid: String): JSONObject? {
-        val params = mapOf("bvid" to bvid)
-        var mixin = fetchMixinKey()
-        fun query() = if (mixin != null) BilibiliWbi.sign(mixin!!, params)
-            else params.entries.joinToString("&") { "${it.key}=${it.value}" }
-        var resp = bilibiliApi("x/web-interface/wbi/view", query())
-        // 风控/失败 → 刷新 WBI key 并轮换指纹后重试一次
-        if (resp == null || resp.optInt("code", -1) != 0) {
-            android.util.Log.w("Extractor", "B站视频信息首次失败，刷新指纹+WBI key 后重试")
-            rotateFingerprint()
-            mixin = fetchMixinKey()
-            resp = bilibiliApi("x/web-interface/wbi/view", query())
-        }
-        return resp
-    }
-
-    /** 拉取 WBI mixinKey（nav `data.wbi_img`），失败返回 null。 */
-    private fun fetchMixinKey(): String? {
-        val nav = bilibiliApi("x/web-interface/nav", "") ?: return null
-        val wbi = nav.optJSONObject("data")?.optJSONObject("wbi_img") ?: return null
-        val img = wbi.optString("img_url", "")
-        val sub = wbi.optString("sub_url", "")
-        if (img.isBlank() || sub.isBlank()) return null
-        return BilibiliWbi.mixinKey(img, sub)
-    }
-
-    private fun bilibiliApi(path: String, query: String): JSONObject? {
-        return try {
-            val apiUrl = "https://api.bilibili.com/$path?$query"
-            android.util.Log.d("Extractor", "B站API请求: $apiUrl")
-            // Referer 与 NeriPlayer 取流实现一致，统一用裸域名，避免视频页 Referer 触发风控 412
-            val referer = "https://www.bilibili.com"
-            val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"; connectTimeout = CONNECT_TIMEOUT; readTimeout = 30_000
-                setRequestProperty("Referer", referer)
-                setRequestProperty("User-Agent", BilibiliFingerprint.WEB_UA)
-                // 缺风控指纹 Cookie 会被 B站风控直接拦成 HTTP 412
-                val cookie = buvidCookie()
-                if (cookie.isNotEmpty()) setRequestProperty("Cookie", cookie)
-            }
-            val code = conn.responseCode
-            android.util.Log.d("Extractor", "B站API响应: HTTP $code")
-            val body = if (code in 200..299) conn.inputStream?.bufferedReader()?.use { it.readText() } ?: ""
-            else conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-            conn.disconnect()
-            if (code !in 200..299 || body.isBlank()) {
-                android.util.Log.e("Extractor", "B站API HTTP错误: $code, body=${body.take(200)}")
-                lastError = context.getString(R.string.video_extract_bili_api_http, code); return null
-            }
-            android.util.Log.d("Extractor", "B站API body前200字符: ${body.take(200)}")
-            val json = JSONObject(body)
-            val apiCode = json.optInt("code", -1)
-            if (apiCode != 0) {
-                val msg = json.optString("message", "")
-                lastError = when (apiCode) {
-                    -404 -> context.getString(R.string.video_extract_not_found)
-                    -403 -> context.getString(R.string.video_extract_no_access)
-                    62002 -> context.getString(R.string.video_extract_not_visible)
-                    62004 -> context.getString(R.string.video_extract_not_exist)
-                    else -> context.getString(R.string.video_extract_bili_api_code, apiCode, msg).take(150)
+        val tried = mutableSetOf<String>()
+        var detail = context.getString(R.string.bili_net)
+        // A new file per candidate prevents splicing different bitrates on fallback.
+        attempts@ for (pass in 0..1) {
+            val urls = bili.streams(video, audioOnly = true)
+            var expired = false
+            for (candidate in urls.filterNot { it in tried }.take(if (pass == 0) 3 else 1)) {
+                job.ensureActive()
+                tried += candidate
+                val file = File.createTempFile("bili-", ".m4a", dir)
+                var keep = false
+                try {
+                    onProgress(0.05f)
+                    downloadStream(candidate, file, mapOf("Referer" to "https://www.bilibili.com/",
+                        "User-Agent" to BilibiliFingerprint.WEB_UA), {
+                            job.ensureActive()
+                            onProgress(it)
+                        }, 0.05f, 0.95f, attempts = 1, readTimeoutMs = 25_000)
+                    job.ensureActive()
+                    if (file.length() < 1024L || !hasAudioTrack(file)) {
+                        detail = context.getString(R.string.bili_invalid_file)
+                        continue
+                    }
+                    val result = finalizeResult(file, video.displayTitle, platform, video.link, video.selected.seconds)
+                        ?: continue
+                    job.ensureActive()
+                    keep = true
+                    bili.report(R.string.bili_save, context.getString(R.string.bili_done))
+                    return result
+                } catch (e: DownloadHttp) {
+                    detail = e.message.orEmpty()
+                    if (e.status == 412 || e.status == 429 || e.status == 401) break@attempts
+                    if (e.status == 403 || e.status == 410) expired = true
+                } catch (_: IOException) {
+                    job.ensureActive()
+                    detail = context.getString(R.string.bili_net)
+                } finally {
+                    if (!keep) file.delete()
                 }
-                android.util.Log.e("Extractor", "B站API业务错误: code=$apiCode, $lastError")
-                return null
             }
-            json
-        } catch (e: UnknownHostException) {
-            android.util.Log.e("Extractor", "B站DNS不可达: ${e.message}")
-            lastError = context.getString(R.string.video_extract_bili_unreachable, e.message); null
+            if (!expired) break
         }
-        catch (e: SocketTimeoutException) {
-            android.util.Log.e("Extractor", "B站超时: ${e.message}")
-            lastError = context.getString(R.string.video_extract_bili_timeout); null
-        }
-        catch (e: IOException) {
-            android.util.Log.e("Extractor", "B站网络错误: ${e.message}")
-            lastError = context.getString(R.string.video_extract_network_error, e.message?.take(120)); null
-        }
+        bili.report(R.string.bili_save, detail)
+        lastError = context.getString(R.string.bili_save) + " · " + detail
+        return null
     }
 
-    // ═══════════════════════════════════════════════════════
     //  YouTube (Invidious public API)
     // ═══════════════════════════════════════════════════════
 
@@ -615,18 +464,6 @@ class VideoAudioExtractor @Inject constructor(
         )
     }
 
-    /** Download with custom Referer. Progress scaled between startPct and endPct. */
-    private fun downloadWithHeaders(
-        urlString: String, dest: File, referer: String,
-        onProgress: (Float) -> Unit, startPct: Float, endPct: Float
-    ) {
-        downloadStream(
-            urlString, dest,
-            mapOf("Referer" to referer, "User-Agent" to CN_UA),
-            onProgress, startPct, endPct
-        )
-    }
-
     private fun downloadFileGeneric(
         urlString: String, dest: File,
         onProgress: (Float) -> Unit, startPct: Float = 0f, endPct: Float = 1f
@@ -647,13 +484,15 @@ class VideoAudioExtractor @Inject constructor(
         headers: Map<String, String>,
         onProgress: (Float) -> Unit,
         startPct: Float,
-        endPct: Float
+        endPct: Float,
+        attempts: Int = MAX_DOWNLOAD_ATTEMPTS,
+        readTimeoutMs: Int = READ_TIMEOUT
     ) {
         var lastCause: Exception? = null
-        for (attempt in 1..MAX_DOWNLOAD_ATTEMPTS) {
+        for (attempt in 1..attempts) {
             val downloaded = if (dest.exists()) dest.length() else 0L
             val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"; connectTimeout = CONNECT_TIMEOUT; readTimeout = READ_TIMEOUT
+                requestMethod = "GET"; connectTimeout = CONNECT_TIMEOUT; readTimeout = readTimeoutMs
                 instanceFollowRedirects = true
                 // 禁用透明 gzip，避免 Content-Length 与实际字节数不一致导致提前断流
                 setRequestProperty("Accept-Encoding", "identity")
@@ -661,6 +500,7 @@ class VideoAudioExtractor @Inject constructor(
                 if (downloaded > 0L) setRequestProperty("Range", "bytes=$downloaded-")
             }
             try {
+                activeConnection = conn
                 conn.connect()
                 // Check HTTP status BEFORE reading the stream — HttpURLConnection
                 // throws a raw FileNotFoundException for 403/404, which surfaced as
@@ -672,8 +512,9 @@ class VideoAudioExtractor @Inject constructor(
                     val msg = httpErrorMessage(code)
                     lastError = msg
                     android.util.Log.e("Extractor", "下载HTTP错误: $code, $msg")
-                    throw IOException(msg)
+                    throw DownloadHttp(code, msg)
                 }
+                if (conn.contentType?.startsWith("text/") == true) throw IOException("Expected media")
                 val remaining = conn.contentLengthLong
                 val input = conn.inputStream
                     ?: throw IOException(context.getString(R.string.video_extract_download_stream_empty))
@@ -688,12 +529,14 @@ class VideoAudioExtractor @Inject constructor(
                                 o.write(buf, 0, n)
                                 written += n
                                 val fullTotal = if (resumed) downloaded + remaining else remaining
+                                if (fullTotal <= 0L) onProgress(startPct)
                                 if (fullTotal > 0L) {
                                     val done = if (resumed) downloaded + written else written
                                     val pct = startPct + (endPct - startPct) * (done.toFloat() / fullTotal)
                                     onProgress(pct.coerceAtMost(endPct))
                                 }
                             }
+                            if (remaining > 0 && written != remaining) throw IOException("Incomplete media")
                         }
                     }
                 } finally {
@@ -706,7 +549,7 @@ class VideoAudioExtractor @Inject constructor(
                 lastCause = e
                 activeConnection = null
                 try { conn.disconnect() } catch (_: Exception) { }
-                android.util.Log.w("Extractor", "下载中断(第${attempt}次): ${e.javaClass.simpleName}: ${e.message}")
+                if (e is DownloadHttp && e.status in 400..499) throw e
             }
         }
         if (lastCause != null) throw lastCause
@@ -725,35 +568,8 @@ class VideoAudioExtractor @Inject constructor(
 
     // ── General helpers ──────────────────────────────────
 
-    private fun resolveRedirect(urlString: String): String? {
-        return try {
-            val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-                requestMethod = "HEAD"; instanceFollowRedirects = false
-                connectTimeout = CONNECT_TIMEOUT; readTimeout = 10_000
-                // 短链解析也需要 UA/Referer，否则默认 Java UA 容易被风控拦成 403/412
-                setRequestProperty("User-Agent", CN_UA)
-                setRequestProperty("Referer", "https://www.bilibili.com")
-            }
-            val loc = conn.getHeaderField("Location"); conn.disconnect()
-            if (conn.responseCode in 300..399 && loc != null) loc else {
-                val c2 = (URL(urlString).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"; instanceFollowRedirects = true
-                    connectTimeout = CONNECT_TIMEOUT; readTimeout = 10_000
-                    setRequestProperty("User-Agent", CN_UA)
-                    setRequestProperty("Referer", "https://www.bilibili.com")
-                }
-                val u = c2.url.toString(); c2.disconnect(); u
-            }
-        } catch (e: Exception) { lastError = context.getString(R.string.video_extract_redirect_failed, e.message); null }
-    }
-
-    private fun extractBvId(url: String): String? {
-        val m = Regex("BV[a-zA-Z0-9]+").find(url) ?: return null
-        return if (m.value.length in 10..14) m.value else m.value.take(12)
-    }
-
     fun detectPlatform(url: String): String = when {
-        "bilibili.com" in url || "b23.tv" in url -> "bilibili"
+        BiliLink.recognizes(url) -> "bilibili"
         "youtube.com" in url || "youtu.be" in url -> "youtube"
         "douyin.com" in url || "iesdouyin.com" in url -> "douyin"
         "tiktok.com" in url -> "douyin"
@@ -763,6 +579,16 @@ class VideoAudioExtractor @Inject constructor(
     private fun parseTitle(filename: String): String {
         val noExt = filename.substringBeforeLast(".")
         return noExt.replace(Regex("""\s*-\s*(YouTube|Bilibili|TikTok|Douyin|Reddit|Twitter|Instagram|SoundCloud)\s*$""", RegexOption.IGNORE_CASE), "").trim().ifEmpty { noExt }
+    }
+
+    private fun hasAudioTrack(file: File): Boolean {
+        val extractor = android.media.MediaExtractor()
+        return try {
+            extractor.setDataSource(file.absolutePath)
+            (0 until extractor.trackCount).any {
+                extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            }
+        } catch (_: Exception) { false } finally { extractor.release() }
     }
 
     private fun getAudioDuration(file: File): Long {

@@ -11,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FiniteAnimationSpec
 import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppSlider as Slider
+import com.asmrhelper.ui.components.TransportGlyph
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -526,10 +527,11 @@ fun FoliaCommandBar(
                         }
                         Slider(
                             value = shownValue,
+                            scrubbing = dragValue != null,
                             onValueChange = { interactionTick++; dragValue = it },
                             onValueChangeFinished = {
                                 interactionTick++
-                                dragValue?.let { onSeek((it * durationMs).toLong()) }
+                                dragValue?.let { onSeek(com.asmrhelper.ui.play.seekTimestamp(it, durationMs)) }
                                 dragValue = null
                             },
                             valueRange = 0f..1f,
@@ -574,12 +576,7 @@ fun FoliaCommandBar(
                                 Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.play_prev_track), tint = TextPrimary)
                             }
                             IconButton(onClick = { interactionTick++; onPlayPause() }, modifier = Modifier.weight(1f)) {
-                                Icon(
-                                    imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (isPlaying) stringResource(R.string.play_pause) else stringResource(R.string.play_play),
-                                    tint = TextPrimary,
-                                    modifier = Modifier.size(40.dp)
-                                )
+                                TransportGlyph(isPlaying, stringResource(if (isPlaying) R.string.play_pause else R.string.play_play), TextPrimary, Modifier.size(40.dp))
                             }
                             IconButton(onClick = { direction = 1; interactionTick++; onNext() }) {
                                 Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.play_next_track), tint = TextPrimary)

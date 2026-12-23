@@ -38,6 +38,12 @@ import java.io.File
 import android.widget.Toast
 
 import android.content.Context
+import android.os.Build
+import android.view.WindowManager
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import android.graphics.BitmapFactory
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -116,11 +122,14 @@ import coil.compose.AsyncImage
 @Composable internal fun StudioHost(s: Studio) {
     DeviceWatcher(s)
     val panel = s.panel ?: return
+    if (panel == Panel.PURE) {
+        PureWindow(s)
+        return
+    }
     Dialog(onDismissRequest = { s.panel = null }, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        if (panel == Panel.PURE) {
-            PureView(s)
-        } else key(panel) {
+        if (panel == Panel.LAYOUT || panel == Panel.BACKDROP) EditorWindow()
+        key(panel) {
             Column(Modifier.fillMaxSize().pageBackground().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { s.panel = null }) {
@@ -146,18 +155,104 @@ import coil.compose.AsyncImage
     }
 }
 
-@Composable private fun PureView(s: Studio) {
-    KeepScreenOn(AwakePage.PURE.enabled(s.awakePages))
+// Paint into system bar and cutout areas. Only the editor controls consume safe insets.
+@Suppress("DEPRECATION")
+@Composable private fun EditorWindow() {
     val view = LocalView.current
-    val message = tr("双击画面或按返回键退出","Double-tap or go back to exit")
-    DisposableEffect(view) {
+    val light = DarkBackground.luminance() > 0.5f
+    DisposableEffect(view, light) {
         val window = (view.parent as? DialogWindowProvider)?.window
-        val bars = window?.let { WindowCompat.getInsetsController(it,view) }
-        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        bars?.hide(WindowInsetsCompat.Type.systemBars())
-        Toast.makeText(s.context,message,Toast.LENGTH_SHORT).show()
+        window?.apply {
+            WindowCompat.setDecorFitsSystemWindows(this, false)
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            statusBarColor = android.graphics.Color.TRANSPARENT
+            navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= 28) {
+                attributes = attributes.apply {
+                    layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30)
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                isStatusBarContrastEnforced = false
+                isNavigationBarContrastEnforced = false
+            }
+            WindowCompat.getInsetsController(this, view).apply {
+                isAppearanceLightStatusBars = light
+                isAppearanceLightNavigationBars = light
+            }
+        }
         onDispose { }
     }
+}
+
+@Composable
+private fun PureWindow(s: Studio) {
+    var exiting by remember { mutableStateOf(false) }
+    val close = { exiting = true }
+    Dialog(onDismissRequest = close, properties = DialogProperties(
+        usePlatformDefaultWidth = false, decorFitsSystemWindows = false
+    )) {
+        EditorWindow()
+        KeepScreenOn(AwakePage.PURE.enabled(s.awakePages))
+        val view = LocalView.current
+        DisposableEffect(view) {
+            (view.parent as? DialogWindowProvider)?.window?.let { window ->
+                // The player remains visible through our fade. Avoid a second OS fade and dim layer.
+                window.setWindowAnimations(0)
+                window.setDimAmount(0f)
+                val bars = WindowCompat.getInsetsController(window, view)
+                bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                bars.hide(WindowInsetsCompat.Type.systemBars())
+            }
+            onDispose { }
+        }
+        val quiet = LowMotion
+        val amount = remember { Animatable(0f) }
+        var prepared by remember { mutableStateOf(false) }
+        val hint = stringResource(R.string.pure_hint)
+        val showHint = remember { !s.pureHintSeen }
+        var hintVisible by remember { mutableStateOf(false) }
+        // Keep the dialog alive until exit completes. Back or a second double tap reverses entry.
+        LaunchedEffect(exiting, prepared, quiet) {
+            if (exiting) {
+                if (!quiet && amount.value > 0f) amount.animateTo(0f, tween(190, easing = FastOutLinearInEasing))
+                if (s.panel == Panel.PURE) s.panel = null
+            } else if (prepared) {
+                if (quiet) amount.snapTo(1f)
+                else amount.animateTo(1f, tween(330, easing = LinearOutSlowInEasing))
+                if (showHint) {
+                    s.pureHintSeen = true
+                    hintVisible = true
+                    delay(2250)
+                    hintVisible = false
+                }
+            }
+        }
+        val hintAlpha by animateFloatAsState(if (hintVisible) 1f else 0f,
+            if (quiet) snap() else tween(170), label = "pure hint")
+        val exitLabel = stringResource(R.string.common_close)
+        Box(Modifier.fillMaxSize()
+            .semantics { onClick(exitLabel) { close(); true } }
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { close() }) }
+            .graphicsLayer { alpha = amount.value }) {
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                scaleX = if (quiet) 1f else 1f + .018f * (1f - amount.value)
+                scaleY = scaleX
+            }) { PureBackdrop(s) { prepared = true } }
+            if (hintVisible || hintAlpha > 0f) {
+                Text(hint, color = Color.White, fontSize = 13.sp,
+                    modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 44.dp)
+                        .graphicsLayer { alpha = hintAlpha }
+                        .background(Color.Black.copy(alpha = .56f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 15.dp, vertical = 7.dp))
+            }
+        }
+    }
+}
+
+@Composable private fun PureBackdrop(s: Studio, ready: () -> Unit) {
     val state by s.vm.uiState.collectAsStateWithLifecycle()
     val mode by s.vm.playbackMode.collectAsStateWithLifecycle()
     val bg by s.vm.backgroundMode.collectAsStateWithLifecycle()
@@ -166,25 +261,35 @@ import coil.compose.AsyncImage
     val audio = state.playerState.currentAudio
     val custom = s.pureMode
     val palette = SettingsViewModel.bgColorOptions
-    val photo = File(s.context.filesDir,"pure-background")
+    val photo = remember(custom) { File(s.context.filesDir, "pure-background").takeIf { it.isFile } }
     val chosen = custom.toIntOrNull()?.let { palette.getOrNull(it) }
-    Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
-        detectTapGestures(onDoubleTap = { s.panel = null })
-    }) {
+    val usePhoto = custom == "photo" && photo != null
+    val music = mode == PlaybackMode.MUSIC.ordinal
+    val followImage = !music && !state.hypnosisEnabled && state.backgroundImagePath != null
+    val waiting = chosen == null && (usePhoto || followImage)
+    LaunchedEffect(waiting) {
+        // Wait for local artwork so a cold image cache does not cause a black flash.
+        if (waiting) delay(550)
+        ready()
+    }
+    val fallback = palette.getOrElse(state.backgroundColorIndex) { palette.first() }
+    Box(Modifier.fillMaxSize().background(fallback.brush)) {
         when {
             chosen != null -> Box(Modifier.fillMaxSize().background(chosen.brush))
-            custom == "photo" && photo.exists() -> AsyncImage(
-                model = coil.request.ImageRequest.Builder(s.context).data(photo)
-                    .memoryCacheKey("pure-" + photo.lastModified()).build(), contentDescription=null,
-                contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+            usePhoto -> AsyncImage(
+                model = remember(photo) { coil.request.ImageRequest.Builder(s.context).data(photo)
+                    .memoryCacheKey("pure-" + photo?.lastModified()).build() }, contentDescription = null,
+                onSuccess = { ready() }, onError = { ready() },
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             mode == PlaybackMode.MUSIC.ordinal -> AudioReactiveBackground(
                 audio?.coverUrl,s.vm,Modifier.fillMaxSize(),bg,s.vm.visualizerEnabled.collectAsStateWithLifecycle().value && LocalAppearance.current.motion["music_layer"] < 2,contrast,
                 audio?.filePath?.takeUnless { it.startsWith("http") }, state.backgroundImagePath,blurCustomImage = blur)
             state.hypnosisEnabled -> HypnosisBackground(HypnosisBgType.fromIndex(state.hypnosisBgType),Modifier.fillMaxSize())
             state.backgroundImagePath != null -> AsyncImage(model=state.backgroundImagePath,contentDescription=null,
+                onSuccess = { ready() }, onError = { ready() },
                 contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize().then(if(blur) Modifier.blur(40.dp) else Modifier))
             Styled && LocalAppearance.current.asmrBase -> Box(Modifier.fillMaxSize().sceneBackdrop(water = true))
-            else -> Box(Modifier.fillMaxSize().background(palette.getOrElse(state.backgroundColorIndex){palette.first()}.brush))
+            else -> Unit
         }
     }
 }

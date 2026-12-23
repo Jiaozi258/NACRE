@@ -188,7 +188,7 @@ class MainActivity : ComponentActivity() {
             val type = intent.type
             if (type != null && !type.startsWith("text/")) return
             val sharedUrl = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
-            if (sharedUrl.startsWith("http")) {
+            if (sharedUrl.startsWith("http") || com.asmrhelper.data.music.bilibili.BiliLink.recognizes(sharedUrl)) {
                 // Use reactive StateFlow so Compose auto-navigates to video tab
                 ShareReceiver.receive(sharedUrl)
             }

@@ -19,6 +19,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -36,10 +40,39 @@ class BilibiliMusicSource(
     private val onLoginChanged: (cookie: String, nickname: String, loginTime: Long) -> Unit = { _, _, _ -> }
 ) : MusicSource {
 
+    private val _diagnostic = MutableStateFlow("")
+    val diagnostic = _diagnostic.asStateFlow()
+    private val recent = object : LinkedHashMap<String, BiliRoutes>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BiliRoutes>?) = size > 4
+    }
+    class Failure(message: String) : IOException(message)
+
+    fun report(stage: Int, detail: String) {
+        _diagnostic.value = context.getString(stage) + " · " + detail
+    }
+
+    private fun fail(stage: Int, detail: Int, code: String = ""): Nothing {
+        val message = context.getString(stage) + " · " + context.getString(detail) +
+            if (code.isEmpty()) "" else " ($code)"
+        _diagnostic.value = message
+        throw Failure(message)
+    }
+
+    private fun checkCode(stage: Int, code: Int, http: Boolean = false): Nothing {
+        val detail = when (code) {
+            412, 429, -352, -412, -509, -799 -> R.string.bili_block
+            401, -101, -111 -> R.string.bili_login
+            403, -403, -10403 -> R.string.bili_rights
+            404, -404, 62002, 62004 -> R.string.bili_missing
+            else -> R.string.bili_failed
+        }
+        fail(stage, detail, if (http) "HTTP $code" else "API $code")
+    }
+
     override val id: String = "bilibili"
     override val displayNameRes: Int = R.string.source_bilibili
 
-    private var cookie: String = persistedCookie
+    @Volatile private var cookie: String = persistedCookie
     private var nickname: String = persistedNickname
 
     private val _isLoggedIn = MutableStateFlow(cookie.contains("SESSDATA"))
@@ -92,24 +125,67 @@ class BilibiliMusicSource(
         )
     }
 
-    override fun getSongUrl(songId: String, quality: String): Flow<String> = flow {
-        val cid = fetchViewCid(songId)
-        if (cid < 0) {
-            emit("")
-            return@flow
+    private val shortClient by lazy {
+        client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+    }
+
+    private suspend fun link(input: String): BiliLink {
+        BiliLink.parse(input)?.let { return it }
+        val short = BiliLink.shareUrl(input)?.takeIf { it.host == "b23.tv" }
+            ?: fail(R.string.bili_short, R.string.bili_bad_link)
+        return withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(short.newBuilder().scheme("https").port(443).build()).build()
+            try {
+                shortClient.newCall(request).execute().use { response ->
+                    if (response.code !in 200..399) checkCode(R.string.bili_short, response.code, true)
+                    val dest = response.header("Location")?.let { short.resolve(it) }
+                    val parsed = dest?.let { BiliLink.parse(it.toString()) }
+                        ?: fail(R.string.bili_short, R.string.bili_bad_link)
+                    val page = short.queryParameter("p")?.toIntOrNull()?.takeIf { it > 0 }
+                    if (page != null && dest.queryParameter("p") == null) parsed.copy(page = page) else parsed
+                }
+            } catch (e: Failure) { throw e }
+            catch (_: IOException) { fail(R.string.bili_short, R.string.bili_net) }
         }
-        // fnval 只保留 DASH(16) + Dolby(256) = 272：匿名请求带 4048（8K/Dolby Vision/Hi-Res 等
-        // 大会员专用格式）会被 B站风控拦成 HTTP 412，与 NeriPlayer 取流实现保持一致。
-        val params = mapOf(
-            "bvid" to songId,
-            "cid" to cid.toString(),
-            "fnval" to "272",
-            "fnver" to "0",
-            "fourk" to "0",
-            "otype" to "json",
-            "platform" to "pc"
-        )
-        emit(BilibiliJson.parsePlayUrl(wbiGet("x/player/wbi/playurl", params)))
+    }
+
+    suspend fun video(input: String): BiliVideo {
+        val link = link(input)
+        val json = signed("x/web-interface/wbi/view", mapOf("bvid" to link.id), R.string.bili_meta)
+        return link.video(json) ?: fail(R.string.bili_meta, R.string.video_extract_bili_no_part)
+    }
+
+    suspend fun streams(video: BiliVideo, audioOnly: Boolean): List<String> {
+        val params = mapOf("bvid" to video.id, "cid" to video.selected.cid.toString(),
+            "fnval" to "16", "fnver" to "0", "fourk" to "0", "otype" to "json", "platform" to "pc")
+        val json = signed("x/player/wbi/playurl", params, R.string.bili_audio)
+        val urls = BilibiliJson.streamUrls(json, audioOnly)
+        if (urls.isEmpty()) fail(R.string.bili_audio, R.string.video_extract_no_audio_stream)
+        if (audioOnly) report(R.string.bili_audio, context.getString(R.string.bili_ready, urls.size))
+        return urls
+    }
+
+    suspend fun resolve(input: String, failed: String? = null): String {
+        // Never use a cached, expiring URL on a new play.
+        val previous = synchronized(recent) { recent[input] }
+        val routes = if (failed == null) BiliRoutes(streams(video(input), audioOnly = false))
+        else (previous ?: BiliRoutes(emptyList())).afterFailure(failed) {
+            streams(video(input), audioOnly = false)
+        }
+        synchronized(recent) { recent[input] = routes }
+        val next = routes.next ?: run {
+            val previousError = _diagnostic.value
+            val message = context.getString(R.string.bili_exhausted)
+            _diagnostic.value = if (previousError.isBlank()) message else "$previousError · $message"
+            throw Failure(message)
+        }
+        if (failed == null) report(R.string.bili_audio, context.getString(R.string.bili_ready, routes.urls.size))
+        return next
+    }
+
+    override fun getSongUrl(songId: String, quality: String): Flow<String> = flow {
+        val url = try { resolve(songId) } catch (_: Failure) { "" }
+        emit(url)
     }
 
     override fun getLyric(songId: String): Flow<RemoteLyric> = flowOf(RemoteLyric())
@@ -174,6 +250,7 @@ class BilibiliMusicSource(
     }
 
     override fun importLogin(cookie: String, nickname: String) {
+        clearSessionCache()
         this.cookie = cookie
         this.nickname = nickname
         _isLoggedIn.value = cookie.contains("SESSDATA")
@@ -191,6 +268,7 @@ class BilibiliMusicSource(
     }
 
     override fun logout() {
+        clearSessionCache()
         cookie = ""
         nickname = ""
         _isLoggedIn.value = false
@@ -199,54 +277,58 @@ class BilibiliMusicSource(
 
     // ── HTTP ───────────────────────────────────────────
 
-    /** WBI 签名 GET。失败（空结果或业务码非 0，常见 412/风控）时刷新 mixinKey 与
-     *  指纹后重试一次：WBI key 会周期性轮换、buvid 也可能被标记，重试能自愈大部分情况。 */
-    private suspend fun wbiGet(path: String, params: Map<String, String>): JSONObject {
-        var mixin = mixinKey() ?: return JSONObject()
-        var result = get(path, BilibiliWbi.sign(mixin, params))
-        if (result.length() == 0 || result.optInt("code", -1) != 0) {
-            cachedMixinKey = null
-            rotateFingerprint()
-            mixin = mixinKey() ?: return result
-            result = get(path, BilibiliWbi.sign(mixin, params))
-        }
-        return result
+    private fun clearSessionCache() {
+        synchronized(recent) { recent.clear() }
+        cachedMixinKey = null
+        _diagnostic.value = ""
     }
 
-    private suspend fun get(path: String, query: String): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun wbiGet(path: String, params: Map<String, String>): JSONObject =
+        try { signed(path, params, R.string.bili_session) } catch (_: Failure) { JSONObject() }
+
+    private suspend fun signed(path: String, params: Map<String, String>, stage: Int): JSONObject {
+        val key = cachedMixinKey ?: run {
+            val nav = request("x/web-interface/nav", "", R.string.bili_session)
+            val keys = BilibiliJson.parseWbiKeys(nav)
+                ?: fail(R.string.bili_session, R.string.bili_bad_data)
+            BilibiliWbi.mixinKey(keys.first, keys.second).also { cachedMixinKey = it }
+        }
+        return request(path, BilibiliWbi.sign(key, params), stage)
+    }
+
+    private suspend fun get(path: String, query: String): JSONObject =
+        try { request(path, query, R.string.bili_session) } catch (_: Failure) { JSONObject() }
+
+    private suspend fun request(path: String, query: String, stage: Int): JSONObject = withContext(Dispatchers.IO) {
         try {
             val url = if (query.isBlank()) "$BASE/$path" else "$BASE/$path?$query"
-            val builder = Request.Builder()
-                .url(url)
+            val builder = Request.Builder().url(url)
                 .header("User-Agent", BilibiliFingerprint.WEB_UA)
-                .header("Referer", refererFor(query))
+                .header("Referer", "https://www.bilibili.com/")
             val ck = buildCookie()
             if (ck.isNotBlank()) builder.header("Cookie", ck)
+            currentCoroutineContext().ensureActive()
             client.newCall(builder.build()).execute().use { resp ->
-                if (resp.isSuccessful) JSONObject(resp.body?.string() ?: "{}") else JSONObject()
+                if (!resp.isSuccessful) checkCode(stage, resp.code, true)
+                val json = JSONObject(resp.body?.string().orEmpty())
+                if (!json.has("code")) fail(stage, R.string.bili_bad_data)
+                val code = json.optInt("code", -1)
+                // Anonymous nav still supplies public session metadata.
+                if (code != 0 && !(path == "x/web-interface/nav" && code == -101 && !isLoggedIn.value)) {
+                    cachedMixinKey = null
+                    checkCode(stage, code)
+                }
+                json
             }
-        } catch (_: Exception) {
-            JSONObject()
-        }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Failure) { throw e }
+        catch (_: IOException) { fail(stage, R.string.bili_net) }
+        catch (_: Exception) { fail(stage, R.string.bili_bad_data) }
     }
-
-    /** 拉取 mixinKey（nav），失败返回 null（下次重试）。 */
-    private suspend fun mixinKey(): String? {
-        cachedMixinKey?.let { return it }
-        val keys = BilibiliJson.parseWbiKeys(get("x/web-interface/nav", "")) ?: return null
-        return BilibiliWbi.mixinKey(keys.first, keys.second).also { cachedMixinKey = it }
-    }
-
-    /** 取分 P cid：必须走 WBI 签名版 `x/web-interface/wbi/view`。无签名版
-     *  `x/web-interface/view` 匿名会被风控拦成 HTML（非 JSON），导致 cid 拿不到。 */
-    private suspend fun fetchViewCid(bvid: String): Long =
-        BilibiliJson.parseViewCid(wbiGet("x/web-interface/wbi/view", mapOf("bvid" to bvid)))
 
     /** 当前登录用户 UID（nav `data.mid`），未登录返回 0。 */
     private suspend fun resolveUid(): Long =
         BilibiliJson.parseUid(get("x/web-interface/nav", ""))
-
-    private fun refererFor(query: String): String = "https://www.bilibili.com"
 
     /** Cookie：风控指纹 + 登录 SESSDATA。 */
     private fun buildCookie(): String {
@@ -287,14 +369,6 @@ class BilibiliMusicSource(
             editor.apply()
         }
         return fetched
-    }
-
-    /** 被风控/412 拦截后轮换一次指纹，下次请求用新指纹自愈。 */
-    private fun rotateFingerprint() {
-        cachedFingerprint = null
-        val editor = biliPrefs.edit()
-        BilibiliFingerprint.FINGERPRINT_KEYS.forEach { editor.remove(it) }
-        editor.apply()
     }
 
     companion object {

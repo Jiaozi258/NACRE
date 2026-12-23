@@ -2,7 +2,11 @@
 
 package com.asmrhelper.ui.components
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -43,15 +47,22 @@ fun PearlIcon(
             else -> TextPrimary
         }
         Box(modifier.size(if (primary) 68.dp else 48.dp).then(button), contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = ink, modifier = Modifier.size(if (primary) 36.dp else 25.dp))
+            PearlGlyph(icon, label, ink, Modifier.size(if (primary) 36.dp else 25.dp))
         }
         return
     }
     Box(modifier.size(if (primary) 68.dp else 48.dp).softAction(50.dp, onClick = onClick),
         contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = if (primary) LocalAccentColor.current else LocalThemeColors.current.textPrimary,
-            modifier = Modifier.size(if (primary) 36.dp else 23.dp))
+        PearlGlyph(icon, label, if (primary) LocalAccentColor.current else LocalThemeColors.current.textPrimary,
+            Modifier.size(if (primary) 36.dp else 23.dp))
     }
+}
+
+@Composable
+private fun PearlGlyph(icon: ImageVector, label: String, tint: Color, modifier: Modifier) {
+    if (icon === Icons.Filled.Pause || icon === Icons.Filled.PlayArrow)
+        TransportGlyph(icon === Icons.Filled.Pause, label, tint, modifier)
+    else Icon(icon, label, modifier, tint)
 }
 
 @Composable
@@ -149,15 +160,17 @@ fun AppMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composabl
 fun AppSlider(
     value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0,
-    onValueChangeFinished: (() -> Unit)? = null, colors: SliderColors = SliderDefaults.colors()
-) = AppSlider(value, onValueChange, modifier, valueRange, steps, onValueChangeFinished, colors, null, null)
+    onValueChangeFinished: (() -> Unit)? = null, colors: SliderColors = SliderDefaults.colors(),
+    scrubbing: Boolean? = null
+) = AppSlider(value, onValueChange, modifier, valueRange, steps, onValueChangeFinished, colors, null, null, scrubbing)
 
 @Composable
 fun AppSlider(
     value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null, colors: SliderColors = SliderDefaults.colors(),
-    thumb: (@Composable (SliderState) -> Unit)?, track: (@Composable (SliderState) -> Unit)?
+    thumb: (@Composable (SliderState) -> Unit)?, track: (@Composable (SliderState) -> Unit)?,
+    scrubbing: Boolean? = null
 ) {
     if (!Styled) {
         if (thumb != null && track != null) {
@@ -170,7 +183,16 @@ fun AppSlider(
     val accent = LocalAccentColor.current
     Slider(value, onValueChange, modifier, valueRange = valueRange, steps = steps,
         onValueChangeFinished = onValueChangeFinished,
-        thumb = { Box(Modifier.size(16.dp).softSurface(12.dp, 2.dp).background(accent, themeShape(12.dp))) },
+        thumb = {
+            val thumb = Modifier.size(16.dp)
+            val animated = if (scrubbing == null || LowMotion) thumb else {
+                val scale by animateFloatAsState(if (scrubbing) 1.27f else 1f,
+                    tween(if (scrubbing) 85 else 155), label = "seek thumb")
+                thumb.graphicsLayer { scaleX = scale; scaleY = scale }
+            }
+            Box(animated
+                .softSurface(12.dp, 2.dp).background(accent, themeShape(12.dp)))
+        },
         track = {
             val fraction = ((it.value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
                 .coerceAtLeast(0.00001f)).coerceIn(0f, 1f)

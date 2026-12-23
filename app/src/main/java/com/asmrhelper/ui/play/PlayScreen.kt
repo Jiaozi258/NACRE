@@ -50,6 +50,10 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -125,7 +129,11 @@ fun PlayScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val studio = LocalStudio.current
-    val order = layoutOrder(studio.asmrOrder,false)
+    val order = remember(studio.asmrOrder) { layoutOrder(studio.asmrOrder, false) }
+    val rows = remember(order) {
+        val shown = order.filter { it.second }.map { it.first }
+        listOf(shown.take(3), shown.drop(3).take(4), shown.drop(7)).filter { it.isNotEmpty() }
+    }
     val layerActive by studio.mixer.active.collectAsStateWithLifecycle()
     val base = Styled && LocalAppearance.current.asmrBase
     val palette = SettingsViewModel.bgColorOptions
@@ -217,19 +225,51 @@ fun PlayScreen(
         }
         val accent = if (custom) Style.playbackAccent(dark) else LocalAccentColor.current
         CompositionLocalProvider(LocalAppColors provides ink, LocalAccentColor provides accent) {
+        val context = LocalContext.current
+        var notice by remember { mutableStateOf("") }
+        var noticeTick by remember { mutableIntStateOf(0) }
+        fun notifyTool(text: String) {
+            notice = text
+            noticeTick++
+        }
+        LaunchedEffect(noticeTick) {
+            if (notice.isNotEmpty()) {
+                delay(1300)
+                notice = ""
+            }
+        }
         fun tool(id: Int) {
             when(id) {
                 0 -> showAmbientDialog = true
-                1 -> breathingGuide = !breathingGuide
+                1 -> {
+                    notice = ""
+                    breathingGuide = !breathingGuide
+                }
                 2 -> showBinauralDialog = true
                 3 -> showNoiseDialog = true
-                4 -> viewModel.cycleSpatialMode()
-                5 -> viewModel.toggleHaptic()
+                4 -> {
+                    viewModel.cycleSpatialMode()
+                    val mode = viewModel.uiState.value.spatialMode
+                    notifyTool(if (mode == "OFF") context.getString(R.string.asmr_spatial_off)
+                        else context.getString(R.string.asmr_spatial_on, context.getString(spatialName(mode))))
+                }
+                5 -> {
+                    viewModel.toggleHaptic()
+                    notifyTool(context.getString(if (viewModel.uiState.value.hapticEnabled)
+                        R.string.asmr_haptic_on else R.string.asmr_haptic_off))
+                }
                 6 -> showGameDialog = true
                 7 -> showSceneDialog = true
                 8 -> showBookmarkDialog = true
-                9 -> viewModel.fadeOut(5000L)
-                10 -> viewModel.forward15s()
+                9 -> {
+                    viewModel.fadeOut(5000L)
+                    if (state.playerState.isPlaying) notifyTool(context.getString(if (studio.player.pausingMain)
+                        R.string.asmr_fade_now else R.string.asmr_fade_end))
+                }
+                10 -> {
+                    val target = viewModel.forward15s()
+                    if (state.playerState.durationMs > 0) notifyTool(context.getString(R.string.asmr_skip, formatDuration(target)))
+                }
             }
         }
         AsmrDropdownMenu(
@@ -240,15 +280,11 @@ fun PlayScreen(
                 MenuItem("background", stringResource(R.string.play_menu_background)),
                 MenuItem("trigger_pad", stringResource(R.string.play_menu_trigger_pad)),
                 MenuItem("sleep_journal", stringResource(R.string.play_menu_sleep_journal)),
-                MenuItem("pure", Panel.PURE.title()),
-                MenuItem("backdrop", Panel.BACKDROP.title()),
                 MenuItem("layout", Panel.LAYOUT.title())
             ) + order.filterNot { it.second }.map { MenuItem("tool_" + it.first, stringResource(asmrTools[it.first])) } +
                 if (Styled) listOf(MenuItem("settings", stringResource(R.string.settings_title))) else emptyList(),
             onItemClick = { item ->
                 when (item.id) {
-                    "pure" -> studio.panel = Panel.PURE
-                    "backdrop" -> studio.panel = Panel.BACKDROP
                     "layout" -> { studio.layoutMusic = false; studio.panel = Panel.LAYOUT }
                     "settings" -> onNavigateToSettings()
                     "library" -> onNavigateToLibrary(0)
@@ -276,12 +312,15 @@ fun PlayScreen(
             )
         }
 
+        val phase = if (breathingGuide) breathingPhase() else null
+        if (phase != null && !LowMotion) BreathingOverlay(phase)
+
         // 中部播放控制区
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .then(if (Styled) Modifier.statusBarsPadding().navigationBarsPadding()
-                    .padding(top = 64.dp, bottom = 94.dp).verticalScroll(rememberScrollState()) else Modifier)
+                .statusBarsPadding().navigationBarsPadding()
+                .padding(top = 64.dp, bottom = 94.dp).verticalScroll(rememberScrollState())
                 .padding(horizontal = if (Styled) 20.dp else 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -369,7 +408,20 @@ fun PlayScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            // Reuse the space between timer and transport, without moving the controls.
+            val phaseText = when (phase) {
+                BreathPhase.INHALE -> stringResource(R.string.play_inhale)
+                BreathPhase.EXHALE -> stringResource(R.string.play_exhale)
+                null -> ""
+                else -> stringResource(R.string.play_hold)
+            }
+            Box(Modifier.fillMaxWidth().heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                Crossfade(notice.ifEmpty { phaseText }, animationSpec = tween(if (LowMotion) 0 else 125),
+                    label = "tool feedback") { message ->
+                    if (message.isNotEmpty()) Text(message, color = LocalAccentColor.current, fontSize = 12.sp,
+                        lineHeight = 16.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+            }
 
             // 播放控制行：上一首 | 播放/暂停 | 下一首
             Row(
@@ -410,42 +462,38 @@ fun PlayScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             // 环境音 + 呼吸引导 + 双耳节拍
-                val noiseLabel = if (state.noiseActive) {
-                    when (state.noiseType) {
-                        "PINK" -> stringResource(R.string.play_noise_pink)
-                        "BROWN" -> stringResource(R.string.play_noise_brown)
-                        else -> stringResource(R.string.play_noise_white)
-                    }
-                } else stringResource(R.string.play_noise_off)
-                val spatialLabel = when (state.spatialMode) {
-                    "D3" -> stringResource(R.string.play_spatial_3d)
-                    "SWEEP" -> stringResource(R.string.play_spatial_sweep)
-                    "CIRCLE" -> stringResource(R.string.play_spatial_circle)
-                    "WIDE" -> stringResource(R.string.play_spatial_wide)
-                    else -> stringResource(R.string.play_spatial_off)
+            val noiseLabel = if (state.noiseActive) {
+                when (state.noiseType) {
+                    "PINK" -> stringResource(R.string.play_noise_pink)
+                    "BROWN" -> stringResource(R.string.play_noise_brown)
+                    else -> stringResource(R.string.play_noise_white)
                 }
+            } else stringResource(R.string.play_noise_off)
+            val spatialLabel = stringResource(spatialName(state.spatialMode))
             val active = listOf(state.playerState.isBackgroundPlaying || layerActive, breathingGuide,
                 state.binauralActive, state.noiseActive, state.spatialMode != "OFF", state.hapticEnabled)
-            val tools = order.filter { it.second }.map { it.first }
-            listOf(tools.take(3),tools.drop(3).take(4),tools.drop(7)).forEachIndexed { line, ids ->
-                if (ids.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    ids.forEach { id ->
-                        val label = when(id) {
+            rows.forEach { ids ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    ids.forEach { id -> key(id) {
+                        val label = when (id) {
+                            1 -> stringResource(R.string.asmr_breathe)
+                            2 -> stringResource(R.string.play_binaural_full)
                             3 -> noiseLabel
                             4 -> spatialLabel
                             8 -> if (state.bookmarks.isEmpty()) stringResource(R.string.play_bookmark)
-                                else stringResource(R.string.play_bookmark_count,state.bookmarks.size)
+                                else stringResource(R.string.play_bookmark_count, state.bookmarks.size)
                             else -> stringResource(asmrTools[id])
                         }
-                        TextButton(onClick = { tool(id) },modifier=Modifier.weight(1f),
-                            contentPadding=PaddingValues(horizontal=1.dp,vertical=6.dp)) {
-                            Text(label, color = if (active.getOrNull(id)==true) LocalAccentColor.current else TextHint,
-                                style = if(line==2) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
-                        }
-                    }
+                        AsmrTool(id, label, active.getOrNull(id), Modifier.weight(1f)) { tool(id) }
+                    } }
                 }
             }
-            if (state.spatialMode == "CIRCLE" || state.spatialMode == "SWEEP") {
+            val speedTransition = if (LowMotion) 0 else 165
+            androidx.compose.animation.AnimatedVisibility(
+                visible = state.spatialMode == "CIRCLE" || state.spatialMode == "SWEEP",
+                enter = androidx.compose.animation.expandVertically(tween(speedTransition)) + fadeIn(tween(speedTransition)),
+                exit = androidx.compose.animation.shrinkVertically(tween(speedTransition)) + fadeOut(tween(speedTransition))
+            ) {
                 val speed by viewModel.surroundSpeed.collectAsStateWithLifecycle()
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.play_pan_speed, speed), color = TextSecondary,
@@ -464,11 +512,6 @@ fun PlayScreen(
 
         }
 
-        // 呼吸引导动画叠加层
-        if (breathingGuide) {
-            BreathingOverlay()
-        }
-
         // 底部进度条区域
         Column(
             modifier = Modifier
@@ -483,34 +526,17 @@ fun PlayScreen(
             val progressFraction = if (state.playerState.durationMs > 0)
                 (state.playerState.progressMs.toFloat() / state.playerState.durationMs).coerceIn(0f, 1f)
             else 0f
-            val isPlaying = state.playerState.isPlaying
-            var isDragging by remember { mutableStateOf(false) }
-            var dragFraction by remember { mutableFloatStateOf(progressFraction) }
-
-            // 拖拽时显示目标时间点
-            if (isDragging && !Styled) {
-                val dragMs = (dragFraction * state.playerState.durationMs).toLong()
-                Text(
-                    text = stringResource(R.string.play_drag_to, formatDuration(dragMs)),
-                    color = LocalAccentColor.current,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-
+            val trackKey = state.playerState.currentAudio?.filePath
+            var drag by remember(trackKey) { mutableStateOf<Float?>(null) }
+            val targetMs = drag?.let { seekTimestamp(it, state.playerState.durationMs) }
             Slider(
-                value = if (isDragging) dragFraction else progressFraction,
-                onValueChange = { fraction ->
-                    isDragging = true
-                    dragFraction = fraction
-                },
+                value = drag ?: progressFraction,
+                onValueChange = { drag = it },
                 onValueChangeFinished = {
-                    isDragging = false
-                    val positionMs = (dragFraction * state.playerState.durationMs).toLong()
-                    viewModel.seekTo(positionMs)
+                    drag?.let { viewModel.seekTo(seekTimestamp(it, state.playerState.durationMs)) }
+                    drag = null
                 },
+                scrubbing = drag != null,
                 modifier = Modifier.fillMaxWidth(),
                 valueRange = 0f..1f,
                 colors = SliderDefaults.colors(
@@ -528,9 +554,11 @@ fun PlayScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = formatDuration(if (Styled && isDragging) (dragFraction * state.playerState.durationMs).toLong() else state.playerState.progressMs),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
+                    text = if (!Styled && targetMs != null)
+                        stringResource(R.string.play_drag_to, formatDuration(targetMs))
+                    else formatDuration(targetMs ?: state.playerState.progressMs),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (targetMs != null) LocalAccentColor.current else TextSecondary
                 )
                 Text(
                     text = formatDuration(state.playerState.durationMs),
@@ -1353,59 +1381,41 @@ private fun formatDuration(ms: Long): String {
     return "%02d:%02d".format(min, sec)
 }
 
-@Composable
-private fun BreathingOverlay() {
-    val radiusFraction = remember { Animatable(0.3f) }
-    val alpha = remember { Animatable(0.15f) }
+private fun spatialName(mode: String) = when (mode) {
+    "D3" -> R.string.play_spatial_3d
+    "SWEEP" -> R.string.play_spatial_sweep
+    "CIRCLE" -> R.string.play_spatial_circle
+    "WIDE" -> R.string.play_spatial_wide
+    else -> R.string.play_spatial_off
+}
 
-    // Single combined LaunchedEffect prevents radius/alpha from drifting
-    // out of sync over time (two independent coroutines would diverge).
+@Composable
+private fun breathingPhase(): BreathPhase {
+    var phase by remember { mutableStateOf(BreathPhase.INHALE) }
     LaunchedEffect(Unit) {
+        val start = android.os.SystemClock.elapsedRealtime()
         while (true) {
-            // Inhale
-            radiusFraction.animateTo(1.0f, tween(4000))
-            alpha.animateTo(0.35f, tween(4000))
-            // Exhale
-            radiusFraction.animateTo(0.3f, tween(4000))
-            alpha.animateTo(0.15f, tween(4000))
+            val elapsed = android.os.SystemClock.elapsedRealtime() - start
+            phase = BreathPhase.at(elapsed)
+            delay(BreathPhase.STEP_MS - elapsed % BreathPhase.STEP_MS)
         }
     }
+    return phase
+}
 
-    val currentRadius = radiusFraction.value
-    val currentAlpha = alpha.value
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        val baseRadius = 120.dp
-        Canvas(
-            modifier = Modifier
-                .size(baseRadius * 2)
-                .graphicsLayer {
-                    scaleX = currentRadius
-                    scaleY = currentRadius
-                    this.alpha = currentAlpha
-                }
-        ) {
-            drawCircle(
-                color = Color.White.copy(alpha = 0.2f),
-                radius = size.minDimension / 2
-            )
+@Composable
+private fun BreathingOverlay(phase: BreathPhase) {
+    val radius = remember { Animatable(.32f) }
+    LaunchedEffect(phase) {
+        radius.animateTo(if (phase.expanded) 1f else .32f, tween(BreathPhase.STEP_MS.toInt()))
+    }
+    val color = LocalAccentColor.current
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(238.dp)) {
+            val r = size.minDimension * .48f * radius.value
+            drawCircle(color, radius = r, alpha = .035f + .04f * radius.value)
+            drawCircle(color, radius = r, style = Stroke(1.dp.toPx()), alpha = .25f)
         }
-
-        // Phase label
-        val phaseText = when {
-            currentRadius > 0.8f -> stringResource(R.string.play_inhale)
-            currentRadius < 0.4f -> stringResource(R.string.play_exhale)
-            else -> stringResource(R.string.play_hold)
-        }
-        Text(
-            text = phaseText,
-            color = TextPrimary.copy(alpha = 0.6f),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.align(Alignment.Center)
-        )
     }
 }
 

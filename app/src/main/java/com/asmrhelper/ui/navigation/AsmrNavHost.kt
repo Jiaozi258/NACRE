@@ -392,31 +392,16 @@ private fun PlayPage(
 
         SubScreen.Library -> {
             val audio = playUiState.playerState.currentAudio
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.weight(1f)) {
-                    LibraryScreen(
-                        onBack = { onOpenSubScreen(null) },
-                        onPlayAudio = { a -> playViewModel.play(a) },
-                        currentPlayingAudioId = audio?.id,
-                        initialTabIndex = libraryInitialTab,
-                        onSetBackground = { a ->
-                            playViewModel.setBackgroundAudio(a.filePath)
-                            Toast.makeText(context, context.getString(R.string.nav_set_ambient, a.title), Toast.LENGTH_SHORT).show()
-                        }
-                    )
+            LibraryScreen(
+                onBack = { onOpenSubScreen(null) },
+                onPlayAudio = { a -> playViewModel.play(a) },
+                currentPlayingAudioId = audio?.id,
+                initialTabIndex = libraryInitialTab,
+                onSetBackground = { a ->
+                    playViewModel.setBackgroundAudio(a.filePath)
+                    Toast.makeText(context, context.getString(R.string.nav_set_ambient, a.title), Toast.LENGTH_SHORT).show()
                 }
-                if (audio != null) {
-                    MiniPlayer(
-                        title = audio.title,
-                        isPlaying = playUiState.playerState.isPlaying,
-                        progress = if (playUiState.playerState.durationMs > 0)
-                            playUiState.playerState.progressMs.toFloat() / playUiState.playerState.durationMs
-                        else 0f,
-                        onPlayPause = { playViewModel.togglePlayPause() },
-                        onClick = { onOpenSubScreen(null) }
-                    )
-                }
-            }
+            )
         }
 
         SubScreen.BackgroundGallery -> {

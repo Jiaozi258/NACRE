@@ -474,7 +474,7 @@ fun MusicPlayScreen(
             else -> stringResource(R.string.song_info_source_local)
         }
         FrostedAlertDialog(
-            sheet = true, scroll = true,
+            scroll = true,
             onDismissRequest = { showSongInfoDialog = false },
             title = { Text(stringResource(R.string.song_info_title), color = TextPrimary) },
             text = {
@@ -756,7 +756,7 @@ fun MusicPlayScreen(
     if (showLyricsDialog) {
         var lyricText by remember(showLyricsDialog) { mutableStateOf(rawLyricsText) }
         FrostedAlertDialog(
-            sheet = true, scroll = true,
+            scroll = true,
             onDismissRequest = { showLyricsDialog = false },
             title = { Text(stringResource(R.string.play_lyrics_title), color = TextPrimary) },
             text = {
@@ -853,7 +853,7 @@ fun MusicPlayScreen(
         if (showCreateDialog) {
             var name by remember { mutableStateOf("") }
             FrostedAlertDialog(
-                sheet = true, scroll = true,
+                scroll = true,
                 onDismissRequest = { showCreateDialog = false },
                 title = { Text(stringResource(R.string.play_create_playlist_title), color = TextPrimary) },
                 text = {
@@ -958,7 +958,6 @@ fun MusicPlayScreen(
                         Triple(spatialLabel, state.spatialMode != "OFF") { viewModel.cycleSpatialMode() },
                         Triple(stringResource(R.string.play_haptic_feedback), state.hapticEnabled) { viewModel.toggleHaptic() },
                         Triple(stringResource(R.string.play_fade_out), false) { showToolboxDialog = false; viewModel.fadeOut(5000L) },
-                        Triple(stringResource(R.string.play_stop_fully), false) { showToolboxDialog = false; viewModel.stopPlayback() }
                     )
                     tools.forEach { (label, active, action) ->
                         Row(
