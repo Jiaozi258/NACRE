@@ -223,7 +223,7 @@ fun PlayScreen(
             custom -> LocalAppColors.current.forBackdrop(dark)
             else -> LocalAppColors.current
         }
-        val accent = if (custom) Style.playbackAccent(dark) else LocalAccentColor.current
+        val accent = if (custom) Style.selectedPlaybackAccent(dark) else LocalAccentColor.current
         CompositionLocalProvider(LocalAppColors provides ink, LocalAccentColor provides accent) {
         val context = LocalContext.current
         var notice by remember { mutableStateOf("") }
@@ -529,22 +529,25 @@ fun PlayScreen(
             val trackKey = state.playerState.currentAudio?.filePath
             var drag by remember(trackKey) { mutableStateOf<Float?>(null) }
             val targetMs = drag?.let { seekTimestamp(it, state.playerState.durationMs) }
-            Slider(
-                value = drag ?: progressFraction,
-                onValueChange = { drag = it },
-                onValueChangeFinished = {
-                    drag?.let { viewModel.seekTo(seekTimestamp(it, state.playerState.durationMs)) }
-                    drag = null
-                },
-                scrubbing = drag != null,
-                modifier = Modifier.fillMaxWidth(),
-                valueRange = 0f..1f,
-                colors = SliderDefaults.colors(
-                    thumbColor = LocalAccentColor.current,
-                    activeTrackColor = LocalAccentColor.current,
-                    inactiveTrackColor = DarkSurfaceVariant
+            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+                Slider(
+                    value = drag ?: progressFraction,
+                    onValueChange = { drag = it },
+                    onValueChangeFinished = {
+                        drag?.let { viewModel.seekTo(seekTimestamp(it, state.playerState.durationMs)) }
+                        drag = null
+                    },
+                    scrubbing = drag != null,
+                    modifier = Modifier.fillMaxWidth(),
+                    valueRange = 0f..1f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = LocalAccentColor.current,
+                        activeTrackColor = LocalAccentColor.current,
+                        inactiveTrackColor = DarkSurfaceVariant
+                    )
                 )
-            )
+                com.asmrhelper.ui.games.ProgressPal(drag ?: progressFraction)
+            }
 
             Spacer(modifier = Modifier.height(2.dp))
 
@@ -1261,72 +1264,9 @@ fun PlayScreen(
             onDismissRequest = { showGameDialog = false },
             title = { Text(stringResource(R.string.mini_game_title), color = TextPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.pigeon_game),
-                        color = LocalAccentColor.current, fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                viewModel.setActiveGame(MiniGame.PIGEON)
-                                showGameDialog = false
-                            }.padding(vertical = 12.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.mini_game_2048),
-                        color = LocalAccentColor.current,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                viewModel.setActiveGame(MiniGame.GAME_2048)
-                                showGameDialog = false
-                            }
-                            .padding(vertical = 12.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.mini_game_minesweeper),
-                        color = LocalAccentColor.current,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                viewModel.setActiveGame(MiniGame.MINESWEEPER)
-                                showGameDialog = false
-                            }
-                            .padding(vertical = 12.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.game_br_title),
-                        color = LocalAccentColor.current,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                viewModel.setActiveGame(MiniGame.BUCKSHOT)
-                                showGameDialog = false
-                            }
-                            .padding(vertical = 12.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.game_gomoku_title),
-                        color = LocalAccentColor.current,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                viewModel.setActiveGame(MiniGame.GOMOKU)
-                                showGameDialog = false
-                            }
-                            .padding(vertical = 12.dp)
-                    )
+                com.asmrhelper.ui.games.TownChoices { game ->
+                    showGameDialog = false
+                    viewModel.setActiveGame(game)
                 }
             },
             confirmButton = {},

@@ -55,6 +55,10 @@ class ThemeStyleTest {
         assertTrue(useLightInk(.08f))
         assertFalse(useLightInk(.9f))
         for (style in ThemeStyle.entries.filter { it.illustrated }) {
+            for (chosen in listOf(Color.Yellow, Color.Red, Color.Blue)) {
+                assertTrue(contrast(style.playbackAccent(true, chosen), Color.Black) >= 4.5f)
+                assertTrue(contrast(style.playbackAccent(false, chosen), Color.White) >= 4.5f)
+            }
             assertTrue(contrast(style.playbackAccent(true), Color.Black) >= 4.5f)
             assertTrue(contrast(style.playbackAccent(false), Color.White) >= 4.5f)
         }

@@ -398,6 +398,7 @@ fun FoliaCommandBar(
     modifier: Modifier = Modifier,
     onBluetoothDevices: () -> Unit = {},
     onMore: () -> Unit,
+    onPerformance: () -> Unit,
     onAddToPlaylist: (() -> Unit)? = null,
     onToggleMusicStyle: (() -> Unit)? = null,
     timerActive: Boolean = false,
@@ -495,6 +496,11 @@ fun FoliaCommandBar(
                         Text(name, color = TextPrimary, fontSize = if (expanded) 16.sp else 14.sp,
                             fontWeight = if (expanded) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (expanded) {
+                        Text(stringResource(R.string.lyric_stage), color = accent, fontSize = 13.sp,
+                            modifier = Modifier.clickable { interactionTick++; onPerformance() }
+                                .padding(horizontal = 10.dp, vertical = 5.dp))
                     }
                     if (timerActive) {
                         val min = timerRemainingMs / 60000

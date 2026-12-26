@@ -32,11 +32,15 @@ internal fun Modifier.sceneBackdrop(style: ThemeStyle=Style, subdued:Boolean=fal
     val season=if(choice==4)when(java.time.LocalDate.now().monthValue){
         in 3..5->1;in 6..8->0;in 9..11->2;else->3
     } else choice
+    val tint = if (preview) null else ThemePreset.entries.getOrNull(look.tint)
     val fill=style.colors().background
     return drawWithCache {
         val w=size.width
         val h=size.height
         val dst=IntSize(w.roundToInt(),h.roundToInt())
+        val wash = tint?.let {
+            Brush.linearGradient(listOf(it.accent.copy(.32f), it.accent.copy(.12f), it.accentVariant.copy(.30f)))
+        }
         val acid=if(style==ThemeStyle.ACID)AcidModel() else null
         val jelly=style==ThemeStyle.GLASS
         val paper=style==ThemeStyle.FRESH
@@ -150,6 +154,7 @@ internal fun Modifier.sceneBackdrop(style: ThemeStyle=Style, subdued:Boolean=fal
                     }
                 }
                 if(subdued)drawRect(veil)
+                wash?.let { drawRect(it) }
             }
         }
     }

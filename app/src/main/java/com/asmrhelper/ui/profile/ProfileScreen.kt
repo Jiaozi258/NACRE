@@ -182,6 +182,7 @@ fun ProfileScreen(
                         if (loggedIn) logoutConfig = config else loginConfig = config
                     }
                 }
+                Entry(Panel.BOOKS)
             }
             Entry(Panel.NIGHT)
             Entry(Panel.CLIP)
@@ -408,6 +409,7 @@ fun ProfileScreen(
                 colors = CardDefaults.cardColors(containerColor = DarkSurface)
             ) {
                 Column {
+                    Entry(Panel.BOOKS)
                     musicSources.forEachIndexed { index, config ->
                         MusicPlatformRow(
                             config = config,

@@ -1,6 +1,12 @@
 package com.asmrhelper.ui.play
 
 import androidx.compose.foundation.gestures.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.drawText
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -32,7 +38,8 @@ internal fun lensScale(distance:Float,power:Int):Float {
 internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Modifier,
     fontSize:Int,lineSpacing:Float,alignment:Int,style:LyricScrollStyle,
     captions:List<WordLyricLine> = emptyList(),activeCaption:String?=null,
-    onSeek:((Long)->Unit)?=null,onExit:(()->Unit)?=null,shadow:Boolean=false) {
+    onSeek:((Long)->Unit)?=null,onExit:(()->Unit)?=null,shadow:Boolean=false,
+    depth: Float? = null, wordClock: LongState? = null) {
     val state=rememberLazyListState()
     val index=lines.currentLineIndex(progressMs).coerceAtLeast(0)
     val dragged by state.interactionSource.collectIsDraggedAsState()
@@ -61,7 +68,10 @@ internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Mod
             if(browsing || dragged || index !in lines.indices)return@LaunchedEffect
             val visible=state.layoutInfo.visibleItemsInfo.firstOrNull{it.index==index}
             val offset=visible?.size?.div(2) ?: (linePx/2).roundToInt()
-            if(quiet || visible==null)state.scrollToItem(index,offset) else state.animateScrollToItem(index,offset)
+            if(quiet || visible==null) state.scrollToItem(index,offset)
+            else if (depth != null) state.animateScrollBy(visible.offset + visible.size*.5f,
+                spring(dampingRatio=.81f,stiffness=145f))
+            else state.animateScrollToItem(index,offset)
             val current=state.layoutInfo.visibleItemsInfo.firstOrNull{it.index==index} ?: return@LaunchedEffect
             val adjust=current.offset+current.size*.5f
             if(abs(adjust)>1 && !dragged) {
@@ -74,7 +84,18 @@ internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Mod
                 val current=i==index
                 val sub=if(captions.isNotEmpty())captions.captionFor(line) else if(current)activeCaption else null
                 val seek=onSeek?.let { action -> { action(line.startMs) } }
+                val stage = depth != null && !browsing
+                val distance = if (stage) abs(i-index).coerceAtMost(4) else 0
+                val scale = if (stage && !quiet) animateFloatAsState(if(current) 1.06f else .92f,
+                    spring(dampingRatio=.78f,stiffness=165f),label="stageDepth") else null
+                val softness = if (stage && !quiet && distance>0 && android.os.Build.VERSION.SDK_INT >= 31)
+                    Modifier.blur((distance*1.3f*depth!!).dp) else Modifier
                 Column(Modifier.fillMaxWidth().graphicsLayer {
+                    if(stage) {
+                        scaleX=scale?.value ?: 1f
+                        scaleY=scaleX
+                        alpha=1f-.18f*distance
+                    }
                     if(lens) {
                         val info=state.layoutInfo.visibleItemsInfo.firstOrNull{it.index==i}
                         if(info!=null){
@@ -87,7 +108,7 @@ internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Mod
                             cameraDistance=16f*this.density
                         }
                     }
-                }.padding(horizontal=if(lens) 36.dp else 20.dp,vertical=6.dp)) {
+                }.then(softness).padding(horizontal=if(lens) 36.dp else 20.dp,vertical=6.dp)) {
                     @Composable fun sentence(text:String, translation:Boolean) {
                         val geometry=remember { arrayOfNulls<TextLayoutResult>(1) }
                         val tap by rememberUpdatedState(seek)
@@ -105,14 +126,32 @@ internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Mod
                                 } else exit?.invoke()
                             }
                         }
+                        val ink = LocalAccentColor.current
+                        val sweeping = current && !translation && stage && wordClock != null
+                        val light = if (!sweeping) Modifier else Modifier.drawWithContent {
+                            drawContent()
+                            val layout = geometry[0] ?: return@drawWithContent
+                            val progress = sungOffset(line,wordClock!!.longValue)
+                            if (progress >= text.length) drawText(layout, color=ink)
+                            else if (progress > 0f) {
+                                val pos = progress.toInt()
+                                val row = layout.getLineForOffset(pos)
+                                val x = layout.getHorizontalPosition(pos,true)
+                                val end = if (pos+1==layout.getLineEnd(row)) layout.getLineRight(row)
+                                    else layout.getHorizontalPosition(pos+1,true)
+                                if (row>0) clipRect(bottom=layout.getLineTop(row)) { drawText(layout,color=ink) }
+                                clipRect(top=layout.getLineTop(row),bottom=layout.getLineBottom(row),
+                                    right=x+(end-x)*(progress-pos)) { drawText(layout,color=ink) }
+                            }
+                        }
                         if(text.isNotBlank())Text(text,
-                            color=when{translation->TextSecondary;current->LocalAccentColor.current;else->TextSecondary},
+                            color=when{translation->TextSecondary;sweeping->TextPrimary.copy(alpha=.58f);current->ink;else->TextSecondary},
                             fontSize=(fontSize-if(translation)4 else if(current || lens)0 else 2).coerceAtLeast(10).sp,
                             fontWeight=if(current&&!translation)FontWeight.Bold else FontWeight.Normal,
                             textAlign=align,lineHeight=(fontSize*lineSpacing).sp, onTextLayout={geometry[0]=it},
                             style=androidx.compose.material3.LocalTextStyle.current.copy(
                                 shadow=if(shadow)Shadow(Color.Black.copy(.46f),blurRadius=6f) else null),
-                            modifier=Modifier.fillMaxWidth().then(hit))
+                            modifier=Modifier.fillMaxWidth().then(hit).then(light))
                     }
                     sentence(line.text,false)
                     if(!sub.isNullOrBlank())sentence(sub,true)

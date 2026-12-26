@@ -50,7 +50,7 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /** ASMR 界面下方小工具里的小游戏类型。 */
-enum class MiniGame { GAME_2048, MINESWEEPER, BUCKSHOT, GOMOKU, PIGEON }
+enum class MiniGame { GAME_2048, MINESWEEPER, BUCKSHOT, GOMOKU, PIGEON, TOWN, CHESS, XIANGQI, FARM, TOWER }
 
 /** 人机难度（休闲=低 / 挑战=中 / 决斗=高）。 */
 enum class AiDifficulty(val labelRes: Int) {
@@ -71,12 +71,24 @@ fun MiniGameOverlay(game: MiniGame, onClose: () -> Unit) {
                 indication = null
             ) { }
     ) {
-        when (game) {
-            MiniGame.GAME_2048 -> Game2048Screen(onClose)
-            MiniGame.MINESWEEPER -> MinesweeperScreen(onClose)
-            MiniGame.BUCKSHOT -> BuckshotRouletteScreen(onClose)
-            MiniGame.PIGEON -> PigeonScreen(onClose)
-            MiniGame.GOMOKU -> GomokuScreen(onClose)
+        var current by androidx.compose.runtime.saveable.rememberSaveable(game) { mutableStateOf(game) }
+        val close:()->Unit = { if(game==MiniGame.TOWN && current!=game) current=game else onClose() }
+        androidx.activity.compose.BackHandler(onBack=close)
+        val screens=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+        androidx.compose.runtime.key(current) {
+            when (current) {
+                MiniGame.TOWN -> screens.SaveableStateProvider("town") {
+                    PearlTown(close) { current=it }
+                }
+                MiniGame.CHESS, MiniGame.XIANGQI -> ChessScreen(current==MiniGame.XIANGQI,close)
+                MiniGame.TOWER -> TowerScreen(close)
+                MiniGame.FARM -> FarmScreen(close)
+                MiniGame.GAME_2048 -> Game2048Screen(close)
+                MiniGame.MINESWEEPER -> MinesweeperScreen(close)
+                MiniGame.BUCKSHOT -> BuckshotRouletteScreen(close)
+                MiniGame.PIGEON -> PigeonScreen(close)
+                MiniGame.GOMOKU -> GomokuScreen(close)
+            }
         }
     }
 }
@@ -184,6 +196,7 @@ private fun Game2048Screen(onClose: () -> Unit) {
     var grid by remember { mutableStateOf(newBoard2048()) }
     var score by remember { mutableIntStateOf(0) }
     var gameOver by remember { mutableStateOf(false) }
+    TownResult(5,gameOver,if(grid.any {row->row.any{it>=2048}})1 else -1,score)
     val accent = LocalAccentColor.current
 
     fun restart() {
@@ -212,6 +225,7 @@ private fun Game2048Screen(onClose: () -> Unit) {
             .padding(horizontal = 20.dp)
     ) {
         GameTopBar(stringResource(R.string.mini_game_2048), scoreLabel = stringResource(R.string.mini_game_score, score), onRestart = { restart() }, onClose = onClose)
+        val crt=gameSkin(5)
         Text(stringResource(R.string.mini_game_2048_hint), color = TextHint, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
 
@@ -253,13 +267,13 @@ private fun Game2048Screen(onClose: () -> Unit) {
                                 .weight(1f)
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(tileColor2048(value)),
+                                .background(if(crt) Color(0xff103631).copy(alpha=if(value==0).35f else 1f) else tileColor2048(value)),
                             contentAlignment = Alignment.Center
                         ) {
                             if (value != 0) {
                                 Text(
                                     text = value.toString(),
-                                    color = if (value <= 4) Color(0xFF776E65) else Color.White,
+                                    color = if(crt) (if(value>=128)Color(0xffffcf64) else Color(0xff70ffb3)) else if (value <= 4) Color(0xFF776E65) else Color.White,
                                     fontSize = if (value >= 1024) 18.sp else 24.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -271,6 +285,9 @@ private fun Game2048Screen(onClose: () -> Unit) {
         }
 
         Spacer(Modifier.height(12.dp))
+        val tile=grid.maxOf{ it.max() }
+        Sideline(5,when {score==0->-1;gameOver->3;tile>=2048->2;tile>=128->1;else->0},
+            "这个角留好了，别手滑。","2048？等下，我拍张照。","~就差一个空位。唉。")
         if (gameOver) {
             Text(
                 text = stringResource(R.string.mini_game_lost),
@@ -311,9 +328,9 @@ private const val ROWS = 9
 private const val COLS = 9
 private const val MINES = 10
 
-private fun newBoard(): List<List<Cell>> {
+private fun newBoard(count:Int, safe:Int=-1): List<List<Cell>> {
     val board = MutableList(ROWS) { r -> MutableList(COLS) { c -> Cell() } }
-    val positions = (0 until ROWS * COLS).shuffled().take(MINES).toSet()
+    val positions = (0 until ROWS * COLS).filter {it!=safe}.shuffled().take(count).toSet()
     for (idx in positions) {
         val r = idx / COLS
         val c = idx % COLS
@@ -357,18 +374,33 @@ private fun hasWon(grid: List<List<Cell>>): Boolean =
 
 @Composable
 private fun MinesweeperScreen(onClose: () -> Unit) {
-    var grid by remember { mutableStateOf(newBoard()) }
+    val prefs=townPrefs()
+    var mines by remember { mutableIntStateOf(prefs.getInt("mines",MINES).coerceIn(1,80)) }
+    var choosing by remember { mutableStateOf(false) }
+    var grid by remember { mutableStateOf(newBoard(mines)) }
     var gameOver by remember { mutableStateOf(false) }
     var won by remember { mutableStateOf(false) }
     var flagMode by remember { mutableStateOf(false) }
     val accent = LocalAccentColor.current
 
     fun restart() {
-        grid = newBoard()
+        grid = newBoard(mines)
+        flagMode=false
         gameOver = false
         won = false
     }
 
+    TownResult(3,gameOver || won,if(won)1 else -1,if(won)mines else 0)
+    if(choosing){
+        var choice by remember { mutableIntStateOf(mines) }
+        androidx.compose.material3.AlertDialog(onDismissRequest={choosing=false},title={ Text("雷数 · $choice") },
+            text={Column {
+                Text("9 × 9 棋盘，首格安全。确认后重新开局。")
+                androidx.compose.material3.Slider(choice.toFloat(),{choice=it.toInt()},valueRange=1f..80f,steps=78)
+            }},confirmButton={TextButton(onClick={
+                mines=choice;prefs.edit().putInt("mines",mines).apply();restart();choosing=false
+            }){ Text("重新开局") }},dismissButton={TextButton(onClick={choosing=false}){Text("取消")}})
+    }
     fun tap(r: Int, c: Int) {
         if (gameOver || won) return
         val cell = grid[r][c]
@@ -382,7 +414,11 @@ private fun MinesweeperScreen(onClose: () -> Unit) {
             return
         }
         if (cell.isFlagged) return
-        if (cell.isMine) {
+        if (grid.all { row -> row.none { it.isRevealed } } && cell.isMine) {
+            val original=grid
+            grid=newBoard(mines,r*COLS+c).mapIndexed { y,row -> row.mapIndexed { x,v -> v.copy(isFlagged=original[y][x].isFlagged) } }
+        }
+        if (grid[r][c].isMine) {
             // 踩雷：翻开所有雷，结束
             grid = grid.map { row -> row.map { it.copy(isRevealed = it.isMine || it.isRevealed) } }
             gameOver = true
@@ -399,6 +435,7 @@ private fun MinesweeperScreen(onClose: () -> Unit) {
             .statusBarsPadding()
             .padding(horizontal = 20.dp)
     ) {
+        val field=gameSkin(3)
         GameTopBar(
             stringResource(R.string.mini_game_minesweeper),
             scoreLabel = "",
@@ -416,6 +453,7 @@ private fun MinesweeperScreen(onClose: () -> Unit) {
                 color = accent,
                 fontSize = 13.sp
             )
+            TextButton(onClick={choosing=true}){Text("雷数 $mines")}
             TextButton(onClick = { flagMode = !flagMode }) {
                 Text(
                     text = if (flagMode) stringResource(R.string.mini_game_reveal_mode) else stringResource(R.string.mini_game_flag_mode),
@@ -449,6 +487,7 @@ private fun MinesweeperScreen(onClose: () -> Unit) {
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(
                                     when {
+                                        field -> if(cell.isRevealed)Color(0xff364735) else Color(0xff776444)
                                         cell.isRevealed -> Color(0xFF3A3A42)
                                         else -> Color(0xFF2A2A31)
                                     }
@@ -473,6 +512,8 @@ private fun MinesweeperScreen(onClose: () -> Unit) {
         }
 
         Spacer(Modifier.height(12.dp))
+        Sideline(3,when{won->2;gameOver->3;grid.any{row->row.any{it.isFlagged}}->1;grid.none{row->row.any{it.isRevealed}}->-1;else->0},
+            "旗子插稳点，码头风大！","全员安全。回港！","~吓我一跳。耳朵还嗡嗡的。")
         when {
             won -> Text(stringResource(R.string.mini_game_won), color = accent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))
             gameOver -> Text(stringResource(R.string.mini_game_lost), color = ErrorRed, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))

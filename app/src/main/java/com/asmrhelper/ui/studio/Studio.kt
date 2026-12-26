@@ -14,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-internal enum class Panel { PURE, BACKDROP, LAYOUT, MIX, TIMER, RANDOM, CLIP, NIGHT, DEVICE, BACKUP }
+internal enum class Panel { PURE, BACKDROP, LAYOUT, MIX, TIMER, RANDOM, CLIP, NIGHT, DEVICE, BACKUP, BOOKS }
 internal val LocalStudio = staticCompositionLocalOf<Studio> { error("Studio not installed") }
 
 internal fun Audio.stableKey() = if (sourceId.isNotBlank() && !sourceSongId.isNullOrBlank())
@@ -44,6 +44,7 @@ internal class Studio(
 ) {
     val prefs = context.getSharedPreferences("nacre_studio", Context.MODE_PRIVATE)
     var panel by mutableStateOf<Panel?>(null)
+    var bookShare by mutableStateOf("")
     var pureHintSeen = false
     var pureMode by mutableStateOf(prefs.getString("pure","follow") ?: "follow")
     var gesture by mutableStateOf(prefs.getBoolean("doubleTap",true))

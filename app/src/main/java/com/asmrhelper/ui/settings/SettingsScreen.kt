@@ -331,6 +331,7 @@ private fun PersonalPreferenceScreen(
     SubScreenScaffold(title = stringResource(R.string.category_personal), onBack = onBack) {
         MusicInteractionSettings()
         ScreenAwakeSettings()
+        com.asmrhelper.ui.games.TownOptions()
         SectionHeader(icon = Icons.Filled.Lock, title = stringResource(R.string.settings_privacy_section))
 
         Card(
@@ -1359,7 +1360,7 @@ private fun AppearanceSettingsScreen(
                                     if (isSelected) preset.accent.copy(alpha = 0.15f)
                                     else DarkSurfaceVariant
                                 )
-                                .clickable { if (look.soft) look.accent(preset.ordinal) else viewModel.setThemePresetOrdinal(preset.ordinal) }
+                                .clickable { if (look.style != ThemeStyle.CLASSIC) look.accent(preset.ordinal) else viewModel.setThemePresetOrdinal(preset.ordinal) }
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {

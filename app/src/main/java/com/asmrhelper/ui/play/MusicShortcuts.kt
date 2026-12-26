@@ -21,21 +21,29 @@ import androidx.compose.ui.text.style.TextAlign
 import com.asmrhelper.ui.components.PearlIcon
 
 @Composable
-internal fun MusicShortcuts(timer: () -> Unit, quality: () -> Unit, effects: () -> Unit, share: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+internal fun MusicShortcuts(timer: () -> Unit, quality: () -> Unit, effects: () -> Unit, share: () -> Unit,
+                            toolbox: () -> Unit, info: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
         val actions = listOf(
             Triple(Icons.Filled.Timer, R.string.menu_timer, timer),
             Triple(Icons.Filled.HighQuality, R.string.menu_quality, quality),
             Triple(Icons.Filled.GraphicEq, R.string.menu_effects, effects),
-            Triple(Icons.Filled.Share, R.string.menu_share, share)
+            Triple(Icons.Filled.Share, R.string.menu_share, share),
+            Triple(Icons.Filled.Build, R.string.menu_toolbox, toolbox),
+            Triple(Icons.Filled.Info, R.string.menu_song_info, info)
         )
-        layoutOrder(LocalStudio.current.musicOrder,true).filter { it.second }.forEach { (id,_) ->
-            val (icon,name,action) = actions[id]
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (Styled) PearlIcon(icon, stringResource(name), action)
-                else IconButton(onClick=action) { Icon(icon,stringResource(name),tint=TextPrimary) }
-                Text(stringResource(name), Modifier.padding(top = 9.dp), fontSize = 12.sp,
-                    textAlign = TextAlign.Center, color = TextSecondary)
+        val pinned = layoutOrder(LocalStudio.current.musicOrder,true).filter { it.second }
+        pinned.chunked(if (pinned.size > 4) 3 else 4).forEach { group ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                group.forEach { (id,_) ->
+                    val (icon,name,action) = actions[id]
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (Styled) PearlIcon(icon, stringResource(name), action)
+                        else IconButton(onClick=action) { Icon(icon,stringResource(name),tint=TextPrimary) }
+                        Text(stringResource(name), Modifier.padding(top = 9.dp), fontSize = 12.sp,
+                            textAlign = TextAlign.Center, color = TextSecondary)
+                    }
+                }
             }
         }
     }

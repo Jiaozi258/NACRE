@@ -259,7 +259,7 @@ fun MusicNormalScreen(
     val custom = !Styled || !look.musicBase
     val darkBackdrop = custom && musicBackdropDark(backgroundMode, state.backgroundImagePath)
     val playerColors = if (custom) LocalAppColors.current.forBackdrop(darkBackdrop) else LocalAppColors.current
-    val playerAccent = if (custom) Style.playbackAccent(darkBackdrop) else LocalAccentColor.current
+    val playerAccent = if (custom) Style.selectedPlaybackAccent(darkBackdrop) else LocalAccentColor.current
     PlayerLens(
         modifier = Modifier
             .pureGesture().fillMaxSize()
@@ -414,6 +414,8 @@ fun MusicNormalScreen(
                         timer = { showMenuDialog = false; showTimerDialog = true },
                         quality = { showMenuDialog = false; showQualityDialog = true },
                         effects = { showMenuDialog = false; showEffectsDialog = true },
+                        toolbox = { showMenuDialog = false; showToolboxDialog = true },
+                        info = { showMenuDialog = false; showSongInfoDialog = true },
                         share = { showMenuDialog = false; currentAudio?.let { ShareHelper.share(context, it) } }
                     )
                     MenuRow(stringResource(R.string.listen_together_title),
@@ -426,7 +428,7 @@ fun MusicNormalScreen(
                     Entry(Panel.BACKDROP) { showMenuDialog = false }
                     Entry(Panel.LAYOUT) { studio.layoutMusic = true; showMenuDialog = false }
                     if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,0)) MenuRow(stringResource(R.string.menu_timer), "", Icons.Filled.Timer) { showMenuDialog = false; showTimerDialog = true }
-                    MenuRow(stringResource(R.string.menu_song_info), "", Icons.Filled.Info) { showMenuDialog = false; showSongInfoDialog = true }
+                    if (!musicVisible(studio,5)) MenuRow(stringResource(R.string.menu_song_info), "", Icons.Filled.Info) { showMenuDialog = false; showSongInfoDialog = true }
                     if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,3)) MenuRow(stringResource(R.string.menu_share), "", Icons.Filled.Share) {
                         showMenuDialog = false
                         currentAudio?.let { ShareHelper.share(context, it) }
@@ -458,7 +460,7 @@ fun MusicNormalScreen(
                     if (currentAudio?.isRemoteSong() != true) {
                         MenuRow(stringResource(R.string.menu_playlist), "", Icons.AutoMirrored.Filled.PlaylistPlay) { showMenuDialog = false; showPlaylistDialog = true }
                     }
-                    MenuRow(stringResource(R.string.menu_toolbox), "", Icons.Filled.Build) { showMenuDialog = false; showToolboxDialog = true }
+                    if (!musicVisible(studio,4)) MenuRow(stringResource(R.string.menu_toolbox), "", Icons.Filled.Build) { showMenuDialog = false; showToolboxDialog = true }
                     if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,2)) MenuRow(stringResource(R.string.menu_effects), "", Icons.Filled.GraphicEq) { showMenuDialog = false; showEffectsDialog = true }
                     MenuRow(stringResource(R.string.menu_slice), "", Icons.Filled.ContentCut) { showMenuDialog = false; showSliceDialog = true }
                     if (Styled) {
@@ -1221,12 +1223,7 @@ private fun EqualizerPanel(
     onSearch: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    var selectedBrand by remember {
-        mutableStateOf(HeadphonePresets.ALL.find { it.model == eqCurrentPreset }?.brand
-            ?: HeadphonePresets.BRANDS.firstOrNull().orEmpty())
-    }
     val accent = LocalAccentColor.current
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -1247,38 +1244,7 @@ private fun EqualizerPanel(
 
         // ── 均衡器（耳机适配 + 混响统一入口）──
         item { SectionTitle(stringResource(R.string.category_equalizer)) }
-        // 耳机适配
-        item {
-            SubTitle(stringResource(R.string.eq_headphone_presets))
-            Text(stringResource(R.string.eq_curve_note), color = TextSecondary, fontSize = 12.sp)
-        }
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                HeadphonePresets.BRANDS.forEach { brand ->
-                    Chip(text = brand, selected = brand == selectedBrand) { selectedBrand = brand }
-                }
-            }
-        }
-        items(HeadphonePresets.byBrand(selectedBrand), key = { it.model }) { preset ->
-            val selected = eqCurrentPreset == preset.model
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (selected) accent.copy(alpha = 0.16f) else DarkSurfaceVariant)
-                    .clickable { onApplyHeadphonePreset(preset) }
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(preset.model, color = if (selected) accent else TextPrimary, fontSize = 14.sp)
-            }
-        }
+        item { HeadphonePicker(eqCurrentPreset, onApplyHeadphonePreset) }
         item {
             Text(
                 text = stringResource(R.string.settings_eq_reset),
@@ -1757,5 +1723,73 @@ private fun VideoLinkRow(audio: com.asmrhelper.domain.model.Audio, viewModel: Pl
                 }
             }
         }))
+    }
+}
+
+@Composable
+internal fun HeadphonePicker(eqCurrentPreset: String, onApplyHeadphonePreset: (HeadphonePreset) -> Unit) {
+    val assets = LocalContext.current.assets
+    var profiles by remember(assets) { mutableStateOf(emptyList<HeadphonePreset>()) }
+    LaunchedEffect(assets) {
+        profiles = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { HeadphonePresets.load(assets) }
+    }
+    var query by remember { mutableStateOf("") }
+    val brands = remember(profiles) { profiles.map { it.brand }.distinct() }
+    var selectedBrand by remember(profiles) {
+        mutableStateOf(profiles.find { it.model == eqCurrentPreset }?.brand ?: brands.firstOrNull().orEmpty())
+    }
+    val results = remember(query, profiles, selectedBrand) {
+        val term = query.trim().filter { it.isLetterOrDigit() }
+        profiles.filter {
+            if (term.isEmpty()) it.brand == selectedBrand
+            else (it.brand + it.model).filter { c -> c.isLetterOrDigit() }.contains(term, ignoreCase = true)
+        }
+    }
+    val accent = LocalAccentColor.current
+
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().height(310.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // 耳机适配
+        item {
+            SubTitle(stringResource(R.string.eq_headphone_presets))
+            Text(stringResource(R.string.eq_curve_note), color = TextSecondary, fontSize = 12.sp)
+            OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.eq_search_model) + " · " + results.size) })
+        }
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                brands.forEach { brand ->
+                    Chip(text = brand, selected = query.isBlank() && brand == selectedBrand) { query = ""; selectedBrand = brand }
+                }
+            }
+        }
+        items(results, key = { it.model }) { preset ->
+            val selected = eqCurrentPreset == preset.model
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) accent.copy(alpha = 0.16f) else DarkSurfaceVariant)
+                    .clickable { onApplyHeadphonePreset(preset) }
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(preset.model, color = if (selected) accent else TextPrimary, fontSize = 14.sp)
+                    Text(if (preset.source.isBlank()) stringResource(R.string.eq_legacy_curve)
+                        else "AutoEq · ${preset.source} · %.1f dB".format(preset.preampDb) +
+                            if (preset.scaled) stringResource(R.string.eq_scaled_curve) else "",
+                        color = TextSecondary, fontSize = 12.sp)
+                }
+            }
+        }
     }
 }

@@ -8,7 +8,8 @@ internal val eqCentersHz = listOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000,
 internal data class ToneConfig(
     val gains: List<Float> = List(eqCentersHz.size) { 0f },
     val room: V3ReverbPreset = V3ReverbPreset.NONE,
-    val scene: SceneEffect = SceneEffect.NONE
+    val scene: SceneEffect = SceneEffect.NONE,
+    val preampDb: Float = 0f
 ) {
     val effectiveRoom: V3ReverbPreset get() = if (room != V3ReverbPreset.NONE) room else scene.room()
 }
@@ -24,7 +25,7 @@ internal fun SceneEffect.room() = when (this) {
 internal class ToneEngine(private val rate: Int, private val channels: Int, initial: ToneConfig) {
     private val ramp = (rate / 50).coerceAtLeast(1)
     private var config = initial
-    private var eq = Equalization(rate, channels, initial.gains)
+    private var eq = Equalization(rate, channels, initial.gains, initial.preampDb)
     private var room = roomFor(initial.effectiveRoom)
     private var oldEq: Equalization? = null
     private var oldRoom: Ambience? = null
@@ -37,11 +38,11 @@ internal class ToneEngine(private val rate: Int, private val channels: Int, init
     // Coalesce rapid slider changes while a transition is in flight. A new EQ must
     // never erase a running reverb tail, and changing rooms must not reset the EQ.
     private fun update(next: ToneConfig) {
-        if (eqLeft == 0 && config.gains != next.gains) {
+        if (eqLeft == 0 && (config.gains != next.gains || config.preampDb != next.preampDb)) {
             oldEq = eq
-            eq = Equalization(rate, channels, next.gains)
+            eq = Equalization(rate, channels, next.gains, next.preampDb)
             eqLeft = ramp
-            config = config.copy(gains = next.gains)
+            config = config.copy(gains = next.gains, preampDb = next.preampDb)
         }
         if (roomLeft == 0 && config.effectiveRoom != next.effectiveRoom) {
             oldRoom = room
@@ -81,15 +82,16 @@ internal class ToneEngine(private val rate: Int, private val channels: Int, init
     }
 }
 
-private class Equalization(rate: Int, channels: Int, gains: List<Float>) {
+private class Equalization(rate: Int, channels: Int, gains: List<Float>, preampDb: Float) {
+    private val scale = 10.0.pow(preampDb / 20.0)
     private val filters = eqCentersHz.mapIndexedNotNull { i, hz ->
         val gain = gains.getOrNull(i) ?: 0f
         if (gain == 0f || hz * 2 >= rate) null else Peak(hz, gain, rate, channels)
     }.toTypedArray()
-    val flat = filters.isEmpty()
+    val flat = filters.isEmpty() && scale == 1.0
 
     fun sample(input: Float, channel: Int): Float {
-        var value = input.toDouble()
+        var value = input * scale
         for (filter in filters) value = filter.process(value, channel)
         return value.toFloat()
     }
@@ -99,7 +101,7 @@ private class Equalization(rate: Int, channels: Int, gains: List<Float>) {
 private class Peak(hz: Int, gain: Float, rate: Int, channels: Int) {
     private val w = 2 * PI * hz / rate
     private val a = 10.0.pow(gain / 40.0)
-    private val alpha = sin(w) / (2 * sqrt(2.0))
+    private val alpha = sin(w) / (2 * 1.41)
     private val norm = 1.0 / (1 + alpha / a)
     private val b0 = (1 + alpha * a) * norm
     private val b1 = -2 * cos(w) * norm

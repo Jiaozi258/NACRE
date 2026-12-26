@@ -8,8 +8,9 @@ import org.junit.Test
 
 class StudioTest {
     @Test fun layoutRestoresMissingToolsAndIgnoresDuplicates() {
-        assertEquals(listOf(2 to false, 1 to true, 0 to true, 3 to true),
+        assertEquals(listOf(2 to false, 1 to true, 0 to true, 3 to true, 4 to false, 5 to false),
             layoutOrder("!2,1,2,999,err", true))
+        assertEquals(listOf(5 to true, 4 to true), layoutOrder("5,4,!0,!1,!2,!3", true).filter { it.second })
         assertEquals((0..10).map { it to true }, layoutOrder("", false))
     }
 

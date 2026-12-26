@@ -15,7 +15,8 @@ import javax.inject.Singleton
 data class EqPreset(
     val name: String,
     val values: List<Float>, // 10 个频段的 dB 值
-    @StringRes val nameRes: Int = 0
+    @StringRes val nameRes: Int = 0,
+    val preampDb: Float = 0f
 )
 
 @Singleton
@@ -47,6 +48,8 @@ class EqualizerController @Inject constructor(
         )
     }
 
+    private var preampDb = 0f
+
     fun setBandLevel(band: Int, levelDb: Float) {
         if (band !in bandFrequencies.indices || !levelDb.isFinite()) return
         val clamped = levelDb.coerceIn(-10f, 10f)
@@ -56,7 +59,7 @@ class EqualizerController @Inject constructor(
             }
         }
         _currentPreset.value = context.getString(R.string.eq_custom)
-        tone.setGains(_bandLevels.value)
+        tone.setGains(_bandLevels.value, preampDb)
     }
 
     /** 应用预设 */
@@ -64,7 +67,8 @@ class EqualizerController @Inject constructor(
         if (preset.values.size != bandFrequencies.size || preset.values.any { !it.isFinite() }) return
         _bandLevels.value = preset.values.map { it.coerceIn(-10f, 10f) }
         _currentPreset.value = preset.name
-        tone.setGains(_bandLevels.value)
+        preampDb = preset.preampDb
+        tone.setGains(_bandLevels.value, preampDb)
     }
 
     /** 保存当前设置为自定义预设 */
@@ -73,6 +77,7 @@ class EqualizerController @Inject constructor(
         val arr = org.json.JSONArray()
         values.forEach { arr.put(it.toDouble()) }
         prefs.edit()
+            .putFloat("custom_preamp", preampDb)
             .putString("custom_preset_name", name)
             .putString("custom_preset_values", arr.toString())
             .apply()
@@ -86,7 +91,7 @@ class EqualizerController @Inject constructor(
         return try {
             val arr = org.json.JSONArray(valuesJson)
             val values = (0 until arr.length()).map { arr.getDouble(it).toFloat().coerceIn(-10f, 10f) }
-            EqPreset(name, values).takeIf { values.size == bandFrequencies.size && values.all(Float::isFinite) }
+            EqPreset(name, values, preampDb = prefs.getFloat("custom_preamp", 0f)).takeIf { values.size == bandFrequencies.size && values.all(Float::isFinite) }
         } catch (_: Exception) { null }
     }
 

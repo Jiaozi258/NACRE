@@ -71,6 +71,20 @@ class PlayerManager @Inject constructor(
         mixer.apply(layers, resource)
     }
 
+    internal val books by lazy {
+        com.asmrhelper.ui.studio.XimaPlayback(context, scope) {
+            pendingTrack?.cancel()
+            resumeMainOnFocus = false
+            pausedByDeviceDisconnect = false
+            cancelMainTransition()
+            mainPlayer.pause()
+            output = focusGain
+            startMediaServiceIfNeeded()
+        }
+    }
+
+    internal fun mediaState() = books.session.value ?: state.value
+
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
@@ -267,6 +281,7 @@ class PlayerManager @Inject constructor(
     /** Resume the last-played audio. Called by the service after process-death restart.
      *  Does NOT re-start the service (caller is already the service). */
     fun resumeLastPlayback() {
+        if (books.session.value != null) return
         val audio = restoreSavedQueue() ?: return
         pendingTrack?.cancel()
         pendingTrack = scope.launch {
@@ -352,6 +367,7 @@ class PlayerManager @Inject constructor(
 
         // ── 设备接入/移除：断开设备停止播放，连接耳机续播 ──
         audioDeviceMonitor.onDeviceDisconnected = {
+            if (books.session.value != null) books.pause()
             resumeLayers = false
             mixer.stop(true)
             if (mainPlayer.playWhenReady || backgroundPlayer.playWhenReady) {
@@ -479,8 +495,19 @@ class PlayerManager @Inject constructor(
 
         // 更新进度（200ms 节流），并周期保存播放位置（每 5 秒一次）
         var lastPosSave = 0L
+        val garden=context.getSharedPreferences("pearl_town_v1",Context.MODE_PRIVATE)
+        var tick=android.os.SystemClock.elapsedRealtime()
+        var pendingTime=0L
         scope.launch {
             while (true) {
+                val elapsed=android.os.SystemClock.elapsedRealtime()
+                val playing=mainPlayer.isPlaying || backgroundPlayer.isPlaying
+                if(playing)pendingTime+=(elapsed-tick).coerceIn(0L,1000L)
+                tick=elapsed
+                if(pendingTime>=15000 || (!playing && pendingTime>0)){
+                    garden.edit().putLong("leisure",garden.getLong("leisure",0)+pendingTime).apply()
+                    pendingTime=0
+                }
                 val current = mainPlayer.currentPosition
                 val dur = mainPlayer.duration
                 if (current >= 0 || dur > 0) {
@@ -521,9 +548,8 @@ class PlayerManager @Inject constructor(
 
         // Notify external listeners of state changes
         scope.launch {
-            _state.collect { state ->
-                onStateChanged?.invoke(state)
-            }
+            kotlinx.coroutines.flow.combine(_state, books.session) { state, book -> book ?: state }
+                .collect { state -> onStateChanged?.invoke(state) }
         }
     }
 
@@ -600,6 +626,8 @@ class PlayerManager @Inject constructor(
     }
 
     fun handleEvent(event: PlayerEvent) {
+        if (event is PlayerEvent.Play || event is PlayerEvent.PlayRadio || event == PlayerEvent.Resume ||
+            event == PlayerEvent.Next || event == PlayerEvent.Previous) books.relinquish()
         when (event) {
             is PlayerEvent.Play -> play(event.audio, event.playlist, event.index)
             is PlayerEvent.PlayRadio -> playRadio(event.audio, event.playlist)
@@ -732,6 +760,30 @@ class PlayerManager @Inject constructor(
         }
     }
 
+    // Keep the user's queue. A late resolution must never take over a new playback session.
+    internal suspend fun alignParty(songId: String, explicit: Boolean, target: () -> Long): Boolean {
+        val before = state.value
+        if (!explicit && !before.isPlaying) return false
+        fun Audio.matches() = sourceId == "netease" && (sourceSongId ?: id.toString()) == songId
+        if (before.currentAudio?.matches() == true) {
+            val position = target()
+            if (explicit || kotlin.math.abs(mainPlayer.currentPosition - position) > 1500L)
+                mainPlayer.seekTo(position)
+            if (explicit && !before.isPlaying) handleEvent(PlayerEvent.Resume)
+            return true
+        }
+        val index = before.playlist.indexOfFirst { it.matches() }
+        if (index < 0) return false
+        val resolved = resolveRemoteUrlOrNull(before.playlist[index]) ?: return false
+        if (!kotlinx.coroutines.currentCoroutineContext().isActive ||
+            state.value.currentAudio != before.currentAudio || state.value.playlist !== before.playlist ||
+            (before.isPlaying && !state.value.isPlaying) || pendingTrack?.isActive == true) return false
+        books.relinquish()
+        isRadioQueue = false
+        playResolved(resolved, before.playlist, index, target())
+        return true
+    }
+
     private fun play(audio: Audio, playlist: List<Audio>, index: Int) {
         isRadioQueue = false
         playInternal(audio, playlist, index)
@@ -803,7 +855,7 @@ class PlayerManager @Inject constructor(
         savePlaylistState()
     }
 
-    private fun playResolved(audio: Audio, playlist: List<Audio>, matchedIndex: Int) {
+    private fun playResolved(audio: Audio, playlist: List<Audio>, matchedIndex: Int, partyStart: Long? = null) {
         if (audio.filePath != state.value.currentAudio?.filePath) clearSlice()
         remoteRetryCount = 0
         cancelMainTransition()
@@ -825,7 +877,7 @@ class PlayerManager @Inject constructor(
         }
 
         val crossfadeMs = _state.value.crossfadeDurationMs
-        if (crossfadeMs > 0 && mainPlayer.isPlaying) {
+        if (partyStart == null && crossfadeMs > 0 && mainPlayer.isPlaying) {
             // Fade out current, then switch
             crossfadeJob = scope.launch {
                 val steps = 10
@@ -845,7 +897,7 @@ class PlayerManager @Inject constructor(
             }
         } else {
             val mediaItem = MediaItem.fromUri(audio.filePath)
-            mainPlayer.setMediaItem(mediaItem)
+            mainPlayer.setMediaItem(mediaItem, partyStart ?: 0L)
             mainPlayer.prepare()
             mainPlayer.play()
         }
@@ -1068,6 +1120,7 @@ class PlayerManager @Inject constructor(
 
     /** 停止播放并释放背景音轨（但不释放 ExoPlayer 实例） */
     fun stop() {
+        books.relinquish()
         pendingTrack?.cancel()
         resumeLayers = false
         mixer.stop(true)

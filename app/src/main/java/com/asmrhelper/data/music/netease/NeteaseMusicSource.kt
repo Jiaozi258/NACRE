@@ -68,6 +68,18 @@ class NeteaseMusicSource(
 
     override val isLoggedIn: StateFlow<Boolean> = session.isLoggedIn
 
+    internal val partyUid get() = session.login.uid.takeIf { isLoggedIn.value } ?: ""
+
+    internal suspend fun partyRequest(action: String, payload: JSONObject): JSONObject {
+        require(action in setOf("room/create", "match/ack", "match/status/get", "match/heartbeat", "match/exit"))
+        val account = session.login.loginTime
+        check(isLoggedIn.value) { "请先登录网易云音乐" }
+        val result = eapiPost("/api/listen/together/multi/" + action, payload)
+        check(account == session.login.loginTime && isLoggedIn.value) { "账号已变更，请重新连接" }
+        check(result.isNotBlank()) { "网易云房间连接失败，请检查网络或登录状态" }
+        return JSONObject(result)
+    }
+
     override suspend fun checkConnection() = session.verify()
     suspend fun refreshIfDue() = session.refreshIfDue()
 

@@ -69,7 +69,16 @@ fun rememberEmbeddedArt(filePath: String?): Bitmap? {
                 val mmr = MediaMetadataRetriever()
                 try {
                     mmr.setDataSource(filePath)
-                    mmr.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                    mmr.embeddedPicture?.let { data ->
+                        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(data, 0, data.size, opts)
+                        opts.inJustDecodeBounds = false
+                        opts.inSampleSize = 1
+                        while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize > 1536) {
+                            opts.inSampleSize *= 2
+                        }
+                        BitmapFactory.decodeByteArray(data, 0, data.size, opts)
+                    }
                 } finally {
                     runCatching { mmr.release() }
                 }

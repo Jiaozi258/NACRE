@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
         handleShortcutIntent(intent)
 
         // 「自动播放」：打开软件后（非旋转等重建）自动续播上次的歌曲（默认关闭）
-        if (savedInstanceState == null) {
+        if (savedInstanceState == null && playerManager.books.session.value == null && !playerManager.books.openRequested) {
             playerManager.autoPlayIfEnabled()
         }
 
@@ -182,13 +182,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleShareIntent(intent: Intent) {
+        if (intent.action == "nacre.open.book") {
+            playerManager.books.openRequested = true
+            intent.action = null
+        }
         // Accept ACTION_SEND with text content. Some apps (e.g. Bilibili) may set
         // type to "text/plain", "text/html", or leave it null — be lenient.
         if (Intent.ACTION_SEND == intent.action) {
             val type = intent.type
             if (type != null && !type.startsWith("text/")) return
             val sharedUrl = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
-            if (sharedUrl.startsWith("http") || com.asmrhelper.data.music.bilibili.BiliLink.recognizes(sharedUrl)) {
+            if (com.asmrhelper.ui.studio.XimaId.link(sharedUrl) != null || sharedUrl.startsWith("http") || com.asmrhelper.data.music.bilibili.BiliLink.recognizes(sharedUrl)) {
                 // Use reactive StateFlow so Compose auto-navigates to video tab
                 ShareReceiver.receive(sharedUrl)
             }

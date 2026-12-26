@@ -549,6 +549,13 @@ private fun MusicEqualizer(viewModel: PlayViewModel) {
     val eqLevels by viewModel.eqBandLevels.collectAsStateWithLifecycle()
     val eqCurrentPreset by viewModel.eqCurrentPreset.collectAsStateWithLifecycle()
     var savedRevision by remember { mutableIntStateOf(0) }
+    var choosingHeadphones by remember { mutableStateOf(false) }
+    TextButton(onClick = { choosingHeadphones = !choosingHeadphones }) {
+        Text(stringResource(R.string.eq_headphone_presets) + " · " + eqCurrentPreset)
+    }
+    if (choosingHeadphones) {
+        HeadphonePicker(eqCurrentPreset) { viewModel.applyEqPreset(it.toEqPreset()) }
+    }
     if (!eqEnabled) {
         Text(stringResource(R.string.settings_eq_not_ready), color = TextHint, fontSize = 13.sp)
     } else {

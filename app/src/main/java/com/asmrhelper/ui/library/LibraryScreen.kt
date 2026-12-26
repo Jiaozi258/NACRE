@@ -131,7 +131,7 @@ fun LibraryScreen(
     // Observe share intents from external apps (reactive StateFlow)
     val shareUrl by ShareReceiver.pendingUrl.collectAsStateWithLifecycle()
     LaunchedEffect(shareUrl) {
-        if (shareUrl.isNotEmpty()) {
+        if (shareUrl.isNotEmpty() && com.asmrhelper.ui.studio.XimaId.link(shareUrl) == null) {
             videoAudioViewModel.resetDownload()
             downloadUrl = shareUrl
             showDownloadDialog = true

@@ -130,6 +130,16 @@ private data class BrState(
 internal fun BuckshotRouletteScreen(onClose: () -> Unit) {
     var difficulty by rememberSaveable { mutableStateOf(AiDifficulty.CASUAL) }
     var state by rememberSaveable { mutableStateOf(initialBrState()) }
+    val local=townPrefs()
+    var moon by remember{mutableStateOf(local.getBoolean("gift7",false)&&local.getBoolean("skin7",true))}
+    androidx.compose.runtime.DisposableEffect(local){
+        val watch=android.content.SharedPreferences.OnSharedPreferenceChangeListener { pref,k->
+            if(k=="skin7")moon=pref.getBoolean("skin7",true)
+        }
+        local.registerOnSharedPreferenceChangeListener(watch)
+        onDispose {local.unregisterOnSharedPreferenceChangeListener(watch)}
+    }
+    TownResult(7,state.phase==BrPhase.OVER,if(state.winner==PLAYER)1 else -1)
     var showRules by remember { mutableStateOf(false) }
     val accent = LocalAccentColor.current
 
@@ -283,7 +293,7 @@ internal fun BuckshotRouletteScreen(onClose: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkSurface)
+            .background(if(moon) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xff281339),Color(0xff3f204b),Color(0xff100f25))) else androidx.compose.ui.graphics.SolidColor(DarkSurface))
             .statusBarsPadding()
             .padding(horizontal = 20.dp)
     ) {
@@ -298,9 +308,9 @@ internal fun BuckshotRouletteScreen(onClose: () -> Unit) {
 
         if (state.phase==BrPhase.PLAYING || state.phase==BrPhase.OVER) {
             val player=state.currentTurn==PLAYER
-            val tone=if(player) Color(0xFF96E6D6) else Color(0xFFFFC294)
+            val tone=if(moon&&player)Color(0xffffde88) else if(moon)Color(0xffedb3ff) else if(player) Color(0xFF96E6D6) else Color(0xFFFFC294)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                .background(if(player) Color(0xFF142F38) else Color(0xFF382338))
+                .background(if(moon&&player)Color(0xff5f3047) else if(moon)Color(0xff372256) else if(player) Color(0xFF142F38) else Color(0xFF382338))
                 .clickable { history=true }.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
                 Canvas(Modifier.size(46.dp)) {
                     drawCircle(tone.copy(.25f),style=Stroke(1.dp.toPx()))
@@ -331,6 +341,10 @@ internal fun BuckshotRouletteScreen(onClose: () -> Unit) {
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+            gameSkin(7)
+            if(moon)Text("☾     ✦     月牙剧场     ✦     ☽",color=Color(0xffffdd95),modifier=Modifier.fillMaxWidth().background(Color(0xff422052)).padding(10.dp))
+            Sideline(7,when{state.phase==BrPhase.OVER->3;state.phase!=BrPhase.PLAYING->-1;state.aiHp==1->2;state.playerHp==1->1;else->0},
+                "别急着动，想想还剩几发。","~喂喂，给小恶魔留点面子！","呼……这回连尾巴都紧张了。")
         when (state.phase) {
             BrPhase.SETUP -> {
                 DifficultySelector(difficulty) { difficulty = it }

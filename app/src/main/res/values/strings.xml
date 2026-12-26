@@ -308,7 +308,10 @@
     <string name="play_play">播放</string>
     <string name="play_toggle_style">切换播放界面</string>
     <string name="play_switch_immersive">切回沉浸模式</string>
-    <string name="eq_curve_note">按听感估算的十段曲线，非厂商实测校准。选择型号会替换当前均衡器设置。</string>
+    <string name="eq_curve_note">按型号和降噪模式选择。AutoEq 显示测量来源和前级增益，超出 ±10 dB 的曲线等比缩放。</string>
+    <string name="eq_search_model">搜索品牌或型号</string>
+    <string name="eq_legacy_curve">旧版估算曲线</string>
+    <string name="eq_scaled_curve"> · 已缩放</string>
     <string name="eq_scene_room">跟随场景 · %1$s</string>
     <string name="eq_headphone_presets">耳机适配</string>
     <string name="eq_reverb">混响</string>
@@ -853,22 +856,23 @@
     <string name="video_extract_download_stream_empty">下载流为空</string>
 
     <!-- 一起听 -->
+    <string name="listen_together_create_room">用当前歌曲创建好友房间</string>
+    <string name="listen_together_join_room">加入并跟播</string>
+    <string name="listen_together_room_id">房间</string>
+    <string name="listen_together_join_hint">跟播当前队列中的网易云歌曲。暂停只影响本机。</string>
+    <string name="listen_together_enter_code">网易云多人邀请链接</string>
+    <string name="listen_together_room_hint">未跟播，请确认歌曲在当前队列中且可播放。</string>
+    <string name="listen_together_sync">重新同步播放</string>
+    <string name="listen_together_restore">恢复房间</string>
+    <string name="listen_together_clipboard">粘贴</string>
+    <string name="listen_together_working">正在连接…</string>
+    <string name="listen_together_service">网易云音乐 · 多人一起听</string>
+    <string name="listen_together_next">接下来</string>
     <string name="listen_together_title">一起听</string>
-    <string name="listen_together_create_room">创建房间</string>
-    <string name="listen_together_join_room">加入房间</string>
-    <string name="listen_together_nickname_hint">输入昵称</string>
-    <string name="listen_together_default_nickname">听众</string>
-    <string name="listen_together_room_id">房间号</string>
-    <string name="listen_together_role_host">房主</string>
-    <string name="listen_together_role_member">成员</string>
     <string name="listen_together_copy_invite">复制邀请</string>
     <string name="listen_together_share_invite">分享邀请</string>
     <string name="listen_together_leave_room">离开房间</string>
-    <string name="listen_together_join_hint">本机预览，暂不支持跨设备同步播放。可粘贴房间号。</string>
-    <string name="listen_together_enter_code">输入房间号</string>
-    <string name="listen_together_room_hint">房间信息只保存在本机，暂不支持跨设备同步播放。</string>
     <string name="listen_together_invite_copied">邀请已复制</string>
-    <string name="listen_together_join_failed">未找到有效房间号，请检查剪贴板或手动输入</string>
 
     <!-- 小游戏 -->
     <string name="play_mini_game">小游戏</string>
@@ -1116,4 +1120,5 @@
     <string name="asmr_spatial_off">空间音效已关闭</string>
     <string name="asmr_spatial_on">空间音效 · %1$s</string>
     <string name="pure_hint">双击画面或按返回键退出</string>
+    <string name="lyric_stage">演出</string>
 </resources>

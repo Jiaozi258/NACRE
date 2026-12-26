@@ -45,14 +45,14 @@ import kotlin.math.roundToInt
 internal val asmrTools = listOf(R.string.play_ambient,R.string.play_breathing,R.string.play_binaural,
     R.string.play_noise_off,R.string.play_spatial_off,R.string.play_haptic,R.string.play_mini_game,
     R.string.play_scene,R.string.play_bookmark,R.string.play_fade_out,R.string.play_fast_forward)
-private val musicTools = listOf(R.string.menu_timer,R.string.menu_quality,R.string.menu_effects,R.string.menu_share)
+private val musicTools = listOf(R.string.menu_timer,R.string.menu_quality,R.string.menu_effects,R.string.menu_share,R.string.menu_toolbox,R.string.menu_song_info)
 
 internal fun layoutOrder(raw: String,music: Boolean): List<Pair<Int,Boolean>> {
     val ids = if (music) musicTools.indices else asmrTools.indices
     val ordered = raw.split(",").mapNotNull { entry ->
         entry.removePrefix("!").toIntOrNull()?.takeIf { it in ids }?.let { it to !entry.startsWith("!") }
     }.distinctBy { it.first }
-    return ordered + ids.filter { id -> ordered.none { it.first == id } }.map { it to true }
+    return ordered + ids.filter { id -> ordered.none { it.first == id } }.map { it to (!music || it < 4) }
 }
 internal fun musicVisible(s: Studio,id: Int) = layoutOrder(s.musicOrder,true).any { it.first == id && it.second }
 

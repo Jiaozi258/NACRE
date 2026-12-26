@@ -111,16 +111,20 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
         scope.launch { pagerState.scrollToPage(2) }
     }
 
-    // Observe share intents and auto-navigate to video audio tab
+    val playViewModel: PlayViewModel = hiltViewModel()
+
+    // Route Ximalaya separately so a shared book never reaches the video downloader.
     val shareUrl by ShareReceiver.pendingUrl.collectAsStateWithLifecycle()
     LaunchedEffect(shareUrl) {
-        if (shareUrl.isNotEmpty()) {
+        if (com.asmrhelper.ui.studio.XimaId.link(shareUrl) != null) {
+            playViewModel.studio.bookShare = shareUrl.take(8192)
+            playViewModel.studio.panel = com.asmrhelper.ui.studio.Panel.BOOKS
+            ShareReceiver.consume()
+        } else if (shareUrl.isNotEmpty()) {
             libraryInitialTab = 3
             openSubScreen(SubScreen.Library)
         }
     }
-
-    val playViewModel: PlayViewModel = hiltViewModel()
 
     // Observe app shortcut actions and auto-navigate
     val shortcutAction by ShortcutReceiver.pendingAction.collectAsStateWithLifecycle()

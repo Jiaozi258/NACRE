@@ -113,10 +113,23 @@ class AsmrMediaService : Service() {
         // for ALL foreground services — there's no way to run without one.
         // The user's "show_notification" pref only controls lock-screen
         // visibility, not whether the service runs.
+        val books = playerManager.books
+        if (intent?.action?.startsWith("nacre.book.") == true) {
+            if (books.session.value == null) return START_NOT_STICKY
+            when (intent.action) {
+                "nacre.book.play" -> books.play()
+                "nacre.book.pause" -> books.pause()
+                "nacre.book.forward" -> books.skip(15000)
+                "nacre.book.back" -> books.skip(-15000)
+            }
+        }
         MediaButtonReceiver.handleIntent(mediaSession, intent)
-        val state = playerManager.state.value
+        val state = playerManager.mediaState()
+        lastState = state
         val notification = buildNotification(state)
 
+        updateMediaSessionState(state, force = true)
+        manageWakeLock(state.isPlaying || state.isBackgroundPlaying)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 startForeground(
@@ -178,6 +191,7 @@ class AsmrMediaService : Service() {
     }
 
     override fun onDestroy() {
+        playerManager.books.relinquish()
         releaseWakeLock()
         coverScope.cancel()
         mediaSession.isActive = false
@@ -208,7 +222,11 @@ class AsmrMediaService : Service() {
 
     /** Build the full MediaStyle notification — called only when content
      *  actually changes, NOT every 200ms progress tick. */
+    private fun bookButton(action: String) = PendingIntent.getService(this, 0,
+        Intent(this, AsmrMediaService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+
     private fun buildNotification(state: PlayerState): android.app.Notification {
+        val book = state.currentAudio?.sourceId == "xima"
         val prefs = getSharedPreferences("asmr_settings", MODE_PRIVATE)
         val showOnLockScreen = prefs.getBoolean("show_on_lockscreen", false)
         val loopLabel = when (state.loopMode) {
@@ -225,30 +243,39 @@ class AsmrMediaService : Service() {
             .setContentTitle(title)
             .setContentText(subtitle)
             .setSmallIcon(com.asmrhelper.R.drawable.ic_notification)
-            .setLargeIcon(coverBitmap)
+            .setLargeIcon(coverBitmap.takeUnless { book })
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(android.app.Notification.CATEGORY_TRANSPORT)
             .setOnlyAlertOnce(true)           // no sound/vibration on updates
             .setContentIntent(
                 PendingIntent.getActivity(
-                    this, 0, Intent(this, MainActivity::class.java),
+                    this, if (book) 71 else 0, Intent(this, MainActivity::class.java).apply {
+                        if (book) {
+                            action = "nacre.open.book"
+                            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                    },
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
             )
+            .apply {
+                if (book) addAction(android.R.drawable.ic_media_rew, "−15 s", bookButton("nacre.book.back"))
+            }
             .addAction(
                 if (state.isPlaying) android.R.drawable.ic_media_pause
                 else android.R.drawable.ic_media_play,
                 if (state.isPlaying) getString(R.string.play_pause) else getString(R.string.play_play),
-                MediaButtonReceiver.buildMediaButtonPendingIntent(
+                if (book) bookButton(if (state.isPlaying) "nacre.book.pause" else "nacre.book.play")
+                else MediaButtonReceiver.buildMediaButtonPendingIntent(
                     this,
                     if (state.isPlaying) PlaybackStateCompat.ACTION_PAUSE
                     else PlaybackStateCompat.ACTION_PLAY
                 )
             )
             .addAction(
-                android.R.drawable.ic_media_next,
-                getString(R.string.play_next),
-                MediaButtonReceiver.buildMediaButtonPendingIntent(
+                if (book) android.R.drawable.ic_media_ff else android.R.drawable.ic_media_next,
+                if (book) "+15 s" else getString(R.string.play_next),
+                if (book) bookButton("nacre.book.forward") else MediaButtonReceiver.buildMediaButtonPendingIntent(
                     this, PlaybackStateCompat.ACTION_SKIP_TO_NEXT
                 )
             )
@@ -390,21 +417,30 @@ class AsmrMediaService : Service() {
             )
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
+                    if (playerManager.books.session.value != null) return playerManager.books.play()
                     android.util.Log.d("AsmrMedia", "Headset: PLAY received")
                     playerManager.handleEvent(PlayerEvent.Resume)
                 }
                 override fun onPause() {
+                    if (playerManager.books.session.value != null) return playerManager.books.pause()
                     android.util.Log.d("AsmrMedia", "Headset: PAUSE received")
                     playerManager.handleEvent(PlayerEvent.Pause)
                 }
                 override fun onSkipToNext() {
+                    if (playerManager.books.session.value != null) return playerManager.books.skip(15000)
                     android.util.Log.d("AsmrMedia", "Headset: SKIP_NEXT received")
                     playerManager.handleEvent(PlayerEvent.Next)
                 }
                 override fun onSkipToPrevious() {
+                    if (playerManager.books.session.value != null) return playerManager.books.skip(-15000)
                     android.util.Log.d("AsmrMedia", "Headset: SKIP_PREV received")
                     playerManager.handleEvent(PlayerEvent.Previous)
                 }
+                override fun onSeekTo(pos: Long) {
+                    if (playerManager.books.session.value != null) playerManager.books.seek(pos)
+                }
+                override fun onFastForward() { playerManager.books.skip(15000) }
+                override fun onRewind() { playerManager.books.skip(-15000) }
                 override fun onStop() {
                     // "停止"（蓝牙/耳机/语音助手）应停止播放，而不是只杀服务
                     // 让播放器继续出声（僵尸播放）。playerManager.stop() 会暂停
@@ -417,6 +453,7 @@ class AsmrMediaService : Service() {
     }
 
     private fun updateMediaSessionState(state: PlayerState, force: Boolean = false) {
+        val book = state.currentAudio?.sourceId == "xima"
         val playing = state.isPlaying
         val title = state.currentAudio?.title
         val artist = state.currentAudio?.artist
@@ -440,19 +477,21 @@ class AsmrMediaService : Service() {
                 .setState(
                     if (playing) PlaybackStateCompat.STATE_PLAYING
                     else PlaybackStateCompat.STATE_PAUSED,
-                    state.progressMs, 1.0f
+                    state.progressMs, if (!playing) 0f else if (book) playerManager.books.rate else 1f
                 )
                 .setActions(
                     PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
-                    PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
-                    PlaybackStateCompat.ACTION_STOP
+                    PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP or
+                    (if (book) PlaybackStateCompat.ACTION_SEEK_TO or PlaybackStateCompat.ACTION_REWIND or
+                        PlaybackStateCompat.ACTION_FAST_FORWARD
+                    else PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS)
                 ).build()
         )
         val meta = android.support.v4.media.MediaMetadataCompat.Builder()
             .putString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_TITLE, title)
             .putString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
             .putLong(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_DURATION, duration)
-        coverBitmap?.let { bmp ->
+        if (!book) coverBitmap?.let { bmp ->
             meta.putBitmap(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bmp)
             meta.putBitmap(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_ART, bmp)
             meta.putBitmap(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, bmp)

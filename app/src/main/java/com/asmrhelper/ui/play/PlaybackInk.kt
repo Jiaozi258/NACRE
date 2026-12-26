@@ -43,13 +43,30 @@ internal fun AppColors.forBackdrop(dark: Boolean): AppColors {
     else surfaces.copy(textPrimary = Color(0xFF101A23), textSecondary = Color(0xFF17232D), textHint = Color(0xFF26363C))
 }
 
-internal fun ThemeStyle.playbackAccent(dark: Boolean) = when {
-    !dark -> Color(0xFF123653)
-    this == ThemeStyle.GLASS -> Color(0xFF91F9E7)
-    this == ThemeStyle.FRESH -> Color(0xFFB9E6FF)
-    this == ThemeStyle.VAPOR -> Color(0xFFFFC9F0)
-    this == ThemeStyle.CLASSIC || this == ThemeStyle.PEARL -> Color(0xFFD1E3FF)
-    else -> accent()
+@Composable
+internal fun ThemeStyle.selectedPlaybackAccent(dark: Boolean): Color {
+    val selection = if (this == ThemeStyle.CLASSIC || LocalAppearance.current.tint >= 0)
+        LocalThemeAccent.current else null
+    return playbackAccent(dark, selection)
+}
+
+internal fun ThemeStyle.playbackAccent(dark: Boolean, chosen: Color? = null): Color {
+    if (chosen != null) {
+        val ink = if (dark) Color.White else Color.Black
+        for (step in 0..10) {
+            val color = androidx.compose.ui.graphics.lerp(chosen, ink, step / 10f)
+            if (if (dark) color.luminance() >= .55f else color.luminance() <= .18f) return color
+        }
+        return ink
+    }
+    return when {
+        !dark -> Color(0xFF123653)
+        this == ThemeStyle.GLASS -> Color(0xFF91F9E7)
+        this == ThemeStyle.FRESH -> Color(0xFFB9E6FF)
+        this == ThemeStyle.VAPOR -> Color(0xFFFFC9F0)
+        this == ThemeStyle.CLASSIC || this == ThemeStyle.PEARL -> Color(0xFFD1E3FF)
+        else -> accent()
+    }
 }
 
 @Composable

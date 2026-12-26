@@ -59,6 +59,7 @@ internal fun GomokuScreen(onClose: () -> Unit) {
     var board by remember { mutableStateOf(newGomokuBoard()) }
     var currentTurn by remember { mutableIntStateOf(BLACK) }
     var winner by remember { mutableIntStateOf(NONE) }
+    TownResult(1,winner!=NONE,when(winner){BLACK->1;WHITE->-1;else->0})
     val accent = LocalAccentColor.current
 
     fun reset() {
@@ -109,6 +110,7 @@ internal fun GomokuScreen(onClose: () -> Unit) {
             onClose = onClose
         )
         DifficultySelector(difficulty, ::setDifficulty)
+        val bamboo=gameSkin(1)
 
         Spacer(Modifier.height(6.dp))
 
@@ -151,7 +153,7 @@ internal fun GomokuScreen(onClose: () -> Unit) {
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(12.dp))
-                .background(DarkSurfaceVariant)
+                .background(if(bamboo) Color(0xffb9c8a2) else DarkSurfaceVariant)
                 .pointerInput(Unit) {
                     val sz = size
                     detectTapGestures { offset ->
@@ -168,7 +170,7 @@ internal fun GomokuScreen(onClose: () -> Unit) {
             Canvas(Modifier.fillMaxSize()) {
                 val cell = size.width / BOARD_SIZE
                 val pad = cell / 2f
-                val lineColor = Color(0xFF56565F)
+                val lineColor = if(bamboo)Color(0xff46644a) else Color(0xFF56565F)
                 for (i in 0 until BOARD_SIZE) {
                     val p = pad + i * cell
                     drawLine(lineColor, Offset(p, pad), Offset(p, size.height - pad), 1.2f)
@@ -196,6 +198,9 @@ internal fun GomokuScreen(onClose: () -> Unit) {
             color = TextHint,
             fontSize = 12.sp
         )
+        val stones=board.sumOf { row -> row.count { it!=EMPTY } }
+        Sideline(1,when{ stones==0->-1;winner==BLACK->2;winner==WHITE->3;stones>=14->1;else->0},
+            "等一下……我数数斜着的。","你连上了！我一直在看另一边。","这回我先到五。还下吗？")
     }
 }
 

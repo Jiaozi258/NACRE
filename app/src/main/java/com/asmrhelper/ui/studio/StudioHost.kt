@@ -65,6 +65,7 @@ import coil.compose.AsyncImage
     if (LocalConfiguration.current.locales[0].language == "zh") zh else en
 
 @Composable internal fun Panel.title() = when(this) {
+    Panel.BOOKS -> tr("喜马拉雅听书", "Ximalaya")
     Panel.PURE -> tr("纯净模式","Pure mode")
     Panel.BACKDROP -> tr("纯净模式背景","Pure mode background")
     Panel.LAYOUT -> tr("编辑布局","Edit layout")
@@ -121,7 +122,14 @@ import coil.compose.AsyncImage
 
 @Composable internal fun StudioHost(s: Studio) {
     DeviceWatcher(s)
+    LaunchedEffect(s.player.books.openRequested) {
+        if (s.player.books.openRequested) s.panel = Panel.BOOKS
+    }
     val panel = s.panel ?: return
+    if (panel == Panel.BOOKS) {
+        XimaShelf(s)
+        return
+    }
     if (panel == Panel.PURE) {
         PureWindow(s)
         return
@@ -157,7 +165,7 @@ import coil.compose.AsyncImage
 
 // Paint into system bar and cutout areas. Only the editor controls consume safe insets.
 @Suppress("DEPRECATION")
-@Composable private fun EditorWindow() {
+@Composable internal fun EditorWindow() {
     val view = LocalView.current
     val light = DarkBackground.luminance() > 0.5f
     DisposableEffect(view, light) {

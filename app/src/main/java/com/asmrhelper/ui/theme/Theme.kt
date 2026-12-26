@@ -55,7 +55,9 @@ fun ASMRHelperTheme(
 ) {
     val style = appearance.style
     val soft = appearance.soft
-    val baseAccent = if (style.illustrated) style.accent() else if (soft) ThemePreset.entries.getOrNull(appearance.tint)?.accent ?: Iris else preset.accent
+    val baseAccent = if (style.illustrated || soft) {
+        ThemePreset.entries.getOrNull(appearance.tint)?.accent ?: if (soft) Iris else style.accent()
+    } else preset.accent
     val accent = if (soft && darkTheme) androidx.compose.ui.graphics.lerp(baseAccent, Color.White, .5f) else baseAccent
     val appColors = style.colors(darkTheme)
 
@@ -90,7 +92,7 @@ fun ASMRHelperTheme(
     }
 
     val scheme = if (style.illustrated) colorScheme.copy(
-        secondary = style.secondary(), tertiary = accent, surfaceTint = appColors.surface,
+        secondary = ThemePreset.entries.getOrNull(appearance.tint)?.accentVariant ?: style.secondary(), tertiary = accent, surfaceTint = appColors.surface,
         primaryContainer = appColors.surfaceVariant, onPrimaryContainer = appColors.textPrimary,
         secondaryContainer = appColors.surfaceVariant, onSecondaryContainer = appColors.textPrimary,
         tertiaryContainer = appColors.surfaceVariant, onTertiaryContainer = appColors.textPrimary,

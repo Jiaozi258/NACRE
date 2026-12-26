@@ -309,7 +309,10 @@
     <string name="play_play">Play</string>
     <string name="play_toggle_style">Toggle player style</string>
     <string name="play_switch_immersive">Switch to immersive</string>
-    <string name="eq_curve_note">Approximate ten-band tuning, not measured calibration. Selecting a model replaces the current EQ.</string>
+    <string name="eq_curve_note">Match model and ANC mode. AutoEq lists measurement source and preamp. Curves exceeding ±10 dB are scaled.</string>
+    <string name="eq_search_model">Search brand or model</string>
+    <string name="eq_legacy_curve">Legacy estimate</string>
+    <string name="eq_scaled_curve"> · scaled</string>
     <string name="eq_scene_room">Use scene · %1$s</string>
     <string name="eq_headphone_presets">Headphone presets</string>
     <string name="eq_reverb">Reverb</string>
@@ -863,22 +866,23 @@
     <string name="video_extract_download_stream_empty">Download stream is empty</string>
 
     <!-- Listen together -->
+    <string name="listen_together_create_room">Create a room with current track</string>
+    <string name="listen_together_join_room">Join and sync</string>
+    <string name="listen_together_room_id">Room</string>
+    <string name="listen_together_join_hint">Sync NetEase songs in your current queue. Pausing only affects this device.</string>
+    <string name="listen_together_enter_code">NetEase group invitation link</string>
+    <string name="listen_together_room_hint">Not synced. Check that the track is playable and in your queue.</string>
+    <string name="listen_together_sync">Sync again</string>
+    <string name="listen_together_restore">Reconnect</string>
+    <string name="listen_together_clipboard">Paste</string>
+    <string name="listen_together_working">Connecting…</string>
+    <string name="listen_together_service">NetEase Music · Group listening</string>
+    <string name="listen_together_next">Up next</string>
     <string name="listen_together_title">Listen Together</string>
-    <string name="listen_together_create_room">Create room</string>
-    <string name="listen_together_join_room">Join room</string>
-    <string name="listen_together_nickname_hint">Enter nickname</string>
-    <string name="listen_together_default_nickname">Listener</string>
-    <string name="listen_together_room_id">Room ID</string>
-    <string name="listen_together_role_host">Host</string>
-    <string name="listen_together_role_member">Member</string>
     <string name="listen_together_copy_invite">Copy invite</string>
     <string name="listen_together_share_invite">Share invite</string>
     <string name="listen_together_leave_room">Leave room</string>
-    <string name="listen_together_join_hint">Local preview only. Paste a room ID to try it. Playback is not synced.</string>
-    <string name="listen_together_enter_code">Enter room ID</string>
-    <string name="listen_together_room_hint">This room is stored locally. Playback is not synced across devices.</string>
     <string name="listen_together_invite_copied">Invite copied</string>
-    <string name="listen_together_join_failed">No valid room ID found. Check the clipboard or enter it manually.</string>
 
     <!-- Mini games -->
     <string name="play_mini_game">Mini games</string>
@@ -1127,4 +1131,5 @@
     <string name="asmr_spatial_off">Spatial audio off</string>
     <string name="asmr_spatial_on">Spatial audio · %1$s</string>
     <string name="pure_hint">Double-tap or go back to exit</string>
+    <string name="lyric_stage">Stage</string>
 </resources>

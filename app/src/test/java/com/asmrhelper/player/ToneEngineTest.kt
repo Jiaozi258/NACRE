@@ -21,6 +21,22 @@ class ToneEngineTest {
         return ShortArray(samples.size) { output.short }
     }
 
+    @Test fun preampAlsoWorksWithFlatBands() {
+        val output = render(ShortArray(80) { 10000 }, dry.copy(preampDb = -6f))
+        assertTrue(output.all { it.toInt() in 5009..5014 })
+    }
+
+    @Test fun bundledHeadphonesAreValidAndMatchTheReference() {
+        val rows = java.io.File("src/main/assets/autoeq/profiles.tsv").readLines().map(HeadphonePresets::parse)
+        assertTrue(rows.size >= 500)
+        assertEquals(rows.size, rows.distinctBy { it.model }.size)
+        assertTrue(rows.all { it.values.size == 10 && it.values.all { v -> v in -10f..10f } && it.preampDb <= 0f })
+        val hd = rows.single { it.model == "Sennheiser HD 600" }
+        assertEquals(-7.5f, hd.preampDb, .001f)
+        assertEquals(6.9f, hd.values.first(), .001f)
+        assertEquals(-6.5f, hd.values.last(), .001f)
+    }
+
     private fun sine(hz: Int) = ShortArray(rate) { (3000 * sin(2 * PI * it * hz / rate)).roundToInt().toShort() }
     private fun power(data: ShortArray, from: Int = 0, end: Int = data.size): Double {
         var sum = 0.0
@@ -50,13 +66,17 @@ class ToneEngineTest {
 
     @Test fun everyHeadphoneCurveProcessesRealSamples() {
         val signal = ShortArray(6000) { i -> (1800 * sin(.008 * i) + 1200 * cos(.87 * i)).roundToInt().toShort() }
-        for (headphone in HeadphonePresets.ALL) {
+        val models = HeadphonePresets.withLegacy(
+            java.io.File("src/main/assets/autoeq/profiles.tsv").readLines().map(HeadphonePresets::parse)
+        )
+        assertEquals(models.size, models.map { it.model }.distinct().size)
+        for (headphone in models) {
             val eq = headphone.toEqPreset()
             assertEquals(10, eq.values.size)
-            val result = render(signal, ToneConfig(eq.values))
+            val result = render(signal, ToneConfig(eq.values, preampDb = eq.preampDb))
             assertFalse(eq.name, result.contentEquals(signal))
         }
-        println("Models=" + HeadphonePresets.ALL.size + ", distinct curves=" + HeadphonePresets.ALL.map { it.values }.distinct().size)
+        println("Models=" + models.size + ", distinct curves=" + models.map { it.values }.distinct().size)
     }
 
     @Test fun roomsHaveDifferentTailsAndNoPreEcho() {

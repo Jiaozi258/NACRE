@@ -1,20 +1,44 @@
 package com.asmrhelper.player
 
-/**
- * 耳机适配预设：按品牌分组的耳机型号 + 对应 10 段均衡器增益曲线。
- * 曲线为各耳机常见声学取向的近似补偿值（非厂商官方数据），
- * 通过 [EqualizerController.applyPreset] 作用到 31Hz~16kHz 十段。
- */
+import kotlin.math.abs
+
 data class HeadphonePreset(
     val brand: String,
     val model: String,
-    val values: List<Float>
+    val values: List<Float>,
+    val source: String = "",
+    val preampDb: Float = 0f,
+    val scaled: Boolean = false
 ) {
-    fun toEqPreset(): EqPreset = EqPreset(model, values)
+    fun toEqPreset() = EqPreset(model, values, preampDb = preampDb)
 }
 
 object HeadphonePresets {
-    val ALL: List<HeadphonePreset> = listOf(
+    internal fun parse(row: String): HeadphonePreset {
+        val fields = row.split('\t')
+        require(fields.size == 15)
+        val gains = fields.subList(4, 14).map { it.toFloat() }
+        val peak = gains.maxOf { abs(it) }
+        // Preserve the curve shape within the same limits as the manual sliders.
+        val factor = if (peak > 10f) 10f / peak else 1f
+        return HeadphonePreset(fields[0], fields[1], gains.map { (it * factor).coerceIn(-10f, 10f) },
+            fields[2], fields[3].toFloat() * factor, peak > 10f)
+    }
+
+    fun load(assets: android.content.res.AssetManager): List<HeadphonePreset> {
+        val profiles = assets.open("autoeq/profiles.tsv").bufferedReader().useLines { lines ->
+            lines.map(::parse).toList()
+        }
+        return withLegacy(profiles)
+    }
+
+    internal fun withLegacy(profiles: List<HeadphonePreset>): List<HeadphonePreset> {
+        val names = profiles.map { it.model.lowercase() }.toSet()
+        val fallback = legacy.filterNot { "${it.brand} ${it.model}".lowercase() in names }
+        return (profiles + fallback).sortedBy { it.brand.lowercase() }
+    }
+
+    private val legacy = listOf(
         HeadphonePreset("AKG", "K240 MKII", listOf(2f, 2f, 1f, 0f, 0f, 0f, 1f, 1f, 2f, 3f)),
 
         HeadphonePreset("Apple", "AirPods", listOf(1f, 2f, 1f, 0f, -1f, 0f, 1f, 2f, 2f, 2f)),
@@ -51,7 +75,4 @@ object HeadphonePresets {
         HeadphonePreset("Sony", "WH-H910N", listOf(2f, 3f, 2f, 1f, 0f, 0f, 1f, 1f, 2f, 2f))
     )
 
-    val BRANDS: List<String> = ALL.map { it.brand }.distinct()
-
-    fun byBrand(brand: String): List<HeadphonePreset> = ALL.filter { it.brand == brand }
 }

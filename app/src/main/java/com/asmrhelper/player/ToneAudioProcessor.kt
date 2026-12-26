@@ -18,10 +18,11 @@ class ToneAudioProcessor @Inject constructor(private val meter: AudioVisualizerC
     val ready = receiving.asStateFlow()
     private var engine: ToneEngine? = null
 
-    fun setGains(values: List<Float>) {
+    fun setGains(values: List<Float>, preampDb: Float = 0f) {
+        require(preampDb.isFinite() && preampDb <= 0f)
         require(values.size == eqCentersHz.size && values.all { it.isFinite() && it in -10f..10f })
         val snapshot = values.toList()
-        config.update { it.copy(gains = snapshot) }
+        config.update { it.copy(gains = snapshot, preampDb = preampDb) }
     }
 
     fun setReverb(room: V3ReverbPreset) = config.update { it.copy(room = room) }
