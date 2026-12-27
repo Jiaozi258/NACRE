@@ -151,7 +151,8 @@ internal fun TownChoices(launch:(MiniGame)->Unit) {
             Text("要跟我去珍珠小镇逛逛吗？",color=TextPrimary,fontWeight=FontWeight.Bold)
             Text("直接玩也可以，只会错过镇里的部分对话和剧情。以后随时都能进镇。",color=TextSecondary,
                 modifier=Modifier.padding(vertical=12.dp))
-            Button(onClick={launch(MiniGame.TOWN)}){Text("进入珍珠小镇")}
+            if (Ios) com.asmrhelper.ui.components.AppButton(onClick={launch(MiniGame.TOWN)}) { Text("进入珍珠小镇") }
+            else Button(onClick={launch(MiniGame.TOWN)}){Text("进入珍珠小镇")}
             TextButton(onClick={invite=false}){Text("直接玩游戏")}
         }
     } else Column{

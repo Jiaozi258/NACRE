@@ -1,5 +1,24 @@
 package com.asmrhelper.ui.play.folia
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.draw.clip
 
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.text.style.LineBreak
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.isActive
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import kotlin.math.roundToInt
+import com.asmrhelper.ui.play.expandIsland
 import androidx.compose.foundation.gestures.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
@@ -8,25 +27,15 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.FiniteAnimationSpec
 import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppSlider as Slider
 import com.asmrhelper.ui.components.TransportGlyph
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -95,7 +104,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -122,8 +130,7 @@ import kotlinx.coroutines.delay
 internal fun rememberPlaybackColors(coverModel: Any?, contrastMode: Boolean): Pair<Color, Color> {
     val accent = LocalAccentColor.current
     val fallbackPrimary = accent.toArgb().toLong() and 0xFFFFFFFFL
-    // 次调做红蓝交换（而非同色加深），保证双色调永不塌成纯色
-    val fallbackSecondary = Duotone.swapRedBlue(fallbackPrimary)
+    val fallbackSecondary = Duotone.darken(fallbackPrimary,55)
     val original = rememberCoverPalette(coverModel, fallbackPrimary, fallbackSecondary)
     val (primaryLong, secondaryLong) = Duotone.palette(original.first, original.second, contrastMode)
     val primary = Color(primaryLong.toInt())
@@ -145,46 +152,49 @@ fun AudioReactiveBackground(
     lyricLayer: Boolean = false,
     normalPlayer: Boolean = false,
     palette: Pair<Color, Color>? = null,
-    blurCustomImage: Boolean = false
+    blurCustomImage: Boolean = false,
+    motionActive: Boolean = true
 ) {
     // 封面源统一：在线 coverUrl 优先，否则本地文件的内嵌图（保证背景模糊图与真实封面一致）
     val embeddedArt = rememberEmbeddedArt(coverFilePath)
     val coverModel: Any? = existingArt ?: coverUrl?.takeIf { it.isNotBlank() } ?: embeddedArt
     val (primary, secondary) = palette ?: rememberPlaybackColors(coverModel, contrastMode)
 
-    val transition = rememberInfiniteTransition(label = "coverBg")
-    val scale by if (LowMotion) remember { androidx.compose.runtime.mutableFloatStateOf(1f) } else transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.18f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "coverScale"
-    )
-    // Use a continuous cycle for the two color fields.
-    val drift by if (LowMotion) remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) } else transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 11500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "flowDrift"
-    )
-    val breathe by if (LowMotion) remember { androidx.compose.runtime.mutableFloatStateOf(1f) } else transition.animateFloat(
-        initialValue = 0.8f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "breathe"
-    )
+    val plain = Styled && LocalAppearance.current.musicBase
+    val albumFlow = Ios && plain && glassPrefs.background > 0
+    val quiet = LowMotion || (Ios && !glassPrefs.motion)
+    val elapsed = remember { mutableLongStateOf(0L) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val animate = motionActive && !quiet && !com.asmrhelper.ui.theme.modalVisible && (albumFlow || !plain && when (mode) {
+        PlaybackBackgroundMode.SYSTEM_SOLID -> false
+        PlaybackBackgroundMode.CUSTOM_IMAGE -> customImagePath != null
+        else -> true
+    })
+    LaunchedEffect(animate,lifecycle,albumFlow) {
+        if (animate) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var previous = withFrameMillis { it }
+            while (isActive) {
+                kotlinx.coroutines.delay(25L)
+                withFrameMillis {
+                    elapsed.longValue += (it-previous).coerceIn(0L,80L)
+                    previous = it
+                }
+            }
+        }
+    }
+    // Read the clock only in draw/layer blocks. Pauses retain the current phase.
+    fun zoom() = if (quiet) 1f else 1.09f - .09f*kotlin.math.cos(
+        (elapsed.longValue % 32000L) * (kotlin.math.PI.toFloat() / 16000f))
+    fun pulse() = if (quiet) 1f else .9f - .1f*kotlin.math.cos(
+        (elapsed.longValue % 5200L) * (kotlin.math.PI.toFloat() / 2600f))
 
     Box(modifier = modifier.clipToBounds()) {
-        val plain = Styled && LocalAppearance.current.musicBase
-        if (plain) Box(Modifier.fillMaxSize().sceneBackdrop(beat=bassMotion(visualSource)))
+        if (albumFlow) AlbumFlow(primary,secondary,glassPrefs.background==2,elapsed)
+        else if (plain) {
+            val active = motionActive && !quiet && !modalVisible
+            Box(Modifier.fillMaxSize().sceneBackdrop(
+                beat=if (active) bassMotion(visualSource) else null,running=active))
+        }
         else when (mode) {
             PlaybackBackgroundMode.BLURRED_COVER -> {
                 Box(modifier = Modifier.fillMaxSize().background(primary)) {
@@ -195,25 +205,15 @@ fun AudioReactiveBackground(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { scaleX = scale; scaleY = scale }
-                                .blur(40.dp)
+                                .graphicsLayer { scaleX = zoom(); scaleY = scaleX }
+                                .backdropBlur(40.dp)
                                 .alpha(0.62f)
                         )
                     }
-                    // 双色调渐变（真实主/次色，降低覆盖度让封面透出来）
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        primary.copy(alpha = 0.58f),
-                                        secondary.copy(alpha = 0.35f * breathe),
-                                        primary.copy(alpha = 0.50f)
-                                    )
-                                )
-                            )
-                    )
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawRect(Brush.linearGradient(listOf(primary.copy(alpha = .58f),
+                            secondary.copy(alpha = .35f * pulse()), primary.copy(alpha = .50f))))
+                    }
                     // Confine the dimming to generated cover blur. User photos keep their exposure.
                     val shade = remember(primary, secondary) {
                         val peak = maxOf(primary.luminance(), secondary.luminance())
@@ -226,20 +226,25 @@ fun AudioReactiveBackground(
                 val (a, b) = remember(primary, secondary) {
                     com.asmrhelper.ui.play.flowColors(primary, secondary)
                 }
-                Canvas(Modifier.fillMaxSize()) {
-                    if (size.minDimension <= 0f) return@Canvas
-                    val angle = drift * 2f * kotlin.math.PI.toFloat()
-                    val x = kotlin.math.cos(angle)
-                    val y = kotlin.math.sin(angle)
-                    val reach = size.maxDimension * .73f
-                    val axis = Offset(size.width * .38f * x, size.height * .34f * y)
-                    drawRect(Brush.linearGradient(listOf(a,b), center - axis, center + axis))
-                    val curl = Offset(size.width * .38f * y, -size.height * .36f * x)
-                    drawRect(Brush.radialGradient(listOf(b, b.copy(alpha=.55f), b.copy(alpha=0f)),
-                        center + curl, reach * breathe))
-                    drawRect(Brush.radialGradient(listOf(a, a.copy(alpha=.65f), a.copy(alpha=0f)),
-                        center - curl, reach * (1.8f - breathe)))
-                }
+                Box(Modifier.fillMaxSize().drawWithCache {
+                    val r = size.maxDimension.coerceAtLeast(1f)
+                    val c = Offset(size.width/2f,size.height/2f)
+                    val axis = Offset(.36f*r,0f)
+                    val wash = Brush.linearGradient(listOf(a,b),c-axis,c+axis)
+                    fun pool(color:Color) = Brush.radialGradient(
+                        listOf(color,color.copy(.57f),color.copy(0f)),c,r*.71f)
+                    val left = pool(a)
+                    val right = pool(b)
+                    onDrawBehind {
+                        val drift = if (quiet) .5f else (elapsed.longValue % 19500L)/19500f
+                        val angle = drift*2f*kotlin.math.PI.toFloat()
+                        val x = size.width*.38f*kotlin.math.sin(angle)
+                        val y = -size.height*.36f*kotlin.math.cos(angle)
+                        rotate(drift*360f) { drawCircle(wash,r,c) }
+                        translate(x,y) { drawCircle(right,r*.71f,c,pulse()) }
+                        translate(-x,-y) { drawCircle(left,r*.71f,c,1.8f-pulse()) }
+                    }
+                })
             }
             PlaybackBackgroundMode.SYSTEM_SOLID -> {
                 val solid = if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
@@ -254,8 +259,8 @@ fun AudioReactiveBackground(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { scaleX = scale; scaleY = scale }
-                            .then(if (blurCustomImage) Modifier.blur(40.dp) else Modifier)
+                            .graphicsLayer { scaleX = zoom(); scaleY = scaleX }
+                            .then(if (blurCustomImage) Modifier.backdropBlur(40.dp) else Modifier)
                     )
                 } else {
                     val solid = if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
@@ -294,12 +299,22 @@ fun CenteredLyrics(
         if (lines.isEmpty() || currentLine == null) {
             Text(stringResource(R.string.no_lyrics), color = TextSecondary, fontSize = 15.sp)
         } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.layout { child, bounds ->
+                val p = child.measure(bounds.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                val ratio = minOf(1f, bounds.maxHeight.toFloat() / p.height.coerceAtLeast(1))
+                layout(p.width, minOf(bounds.maxHeight, p.height)) {
+                    p.placeWithLayer(0,0) {
+                        transformOrigin = TransformOrigin(.5f,0f)
+                        scaleX = ratio
+                        scaleY = ratio
+                    }
+                }
+            }, horizontalAlignment = Alignment.CenterHorizontally) {
                 // key(currentIndex) 让换句时重启动画：整句从 0.92 弹到 1
                 key(currentIndex) {
                     var popped by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) { popped = true }
-                    val scale by animateFloatAsState(
+                    val scale = animateFloatAsState(
                         targetValue = if (popped) 1f else 0.92f,
                         animationSpec = if (LowMotion || Illustrated) tween(Style.motion(LowMotion)) else spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -313,13 +328,12 @@ fun CenteredLyrics(
                         fontSize = fontSize.sp,
                         fontWeight = themeWeight(FontWeight.Bold),
                         textAlign = lyricTextAlign(alignment),
-                        style = if (shadowEnabled) TextStyle(
-                            shadow = Shadow(color = accent.copy(alpha = 0.6f), blurRadius = 14f)
-                        ) else TextStyle(),
+                        style = androidx.compose.material3.LocalTextStyle.current.copy(lineBreak = LineBreak.Heading,
+                            shadow = if (shadowEnabled) Shadow(color = accent.copy(alpha = .6f), blurRadius = 14f) else null),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp)
-                            .graphicsLayer { scaleX = scale; scaleY = scale }
+                            .graphicsLayer { scaleX = scale.value; scaleY = scaleX }
                     )
                 }
                 // 副文本（翻译/谐音）：紧贴当前句下方，小一号、弱化颜色
@@ -360,8 +374,6 @@ private fun LyricCaption(caption: String?, fontSize: Int, alignment: Int) {
         fontSize = (fontSize - 3).coerceAtLeast(10).sp,
         fontWeight = FontWeight.Normal,
         textAlign = lyricTextAlign(alignment),
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 2.dp)
@@ -398,11 +410,13 @@ fun FoliaCommandBar(
     modifier: Modifier = Modifier,
     onBluetoothDevices: () -> Unit = {},
     onMore: () -> Unit,
-    onPerformance: () -> Unit,
+    holdOpen: Boolean,
+    reveal: Int,
     onAddToPlaylist: (() -> Unit)? = null,
     onToggleMusicStyle: (() -> Unit)? = null,
     timerActive: Boolean = false,
     timerRemainingMs: Long = 0L,
+    artwork: Any? = null,
 ) {
     val accent = LocalAccentColor.current
     val loopIcon = when (loopMode) {
@@ -426,23 +440,45 @@ fun FoliaCommandBar(
 
     val timeout = com.asmrhelper.ui.studio.LocalStudio.current.collapseSeconds
     var touching by remember { mutableStateOf(false) }
-    var dragY by remember { mutableFloatStateOf(0f) }
+    val spring = remember { Animatable(0f) }
+    var fraction by remember { mutableFloatStateOf(0f) }
+    var releaseSpeed by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     var direction by remember { androidx.compose.runtime.mutableIntStateOf(1) }
     val quiet = LowMotion
     val density = LocalDensity.current
-    val threshold = with(density) { 30.dp.toPx() }
-    val offset by animateFloatAsState(dragY, if (quiet || dragging) androidx.compose.animation.core.snap()
-        else spring(.68f, 480f), label = "capsuleDrag")
-    LaunchedEffect(expanded, interactionTick, dragValue != null, touching, timeout) {
-        if (expanded && !touching && dragValue == null && timeout > 0) {
+    val ios = Ios
+    val travel = with(density) { 166.dp.toPx() }
+    val amount = { if (dragging) fraction else spring.value }
+    val hasHeight by remember { androidx.compose.runtime.derivedStateOf { spring.value > .001f } }
+    LaunchedEffect(reveal) {
+        if (reveal > 0) {
+            expanded = true
+            interactionTick++
+        }
+    }
+    LaunchedEffect(expanded, dragging, quiet) {
+        if (dragging) return@LaunchedEffect
+        val target = if (expanded) 1f else 0f
+        if (quiet) spring.snapTo(target) else {
+            val velocity = releaseSpeed
+            releaseSpeed = 0f
+            spring.animateTo(target, androidx.compose.animation.core.spring(if(ios) .68f else .74f, if(ios) 365f else 410f), initialVelocity = velocity)
+        }
+    }
+    LaunchedEffect(expanded, interactionTick, dragValue != null, touching, timeout, holdOpen, dragging) {
+        if (expanded && !holdOpen && !dragging && !touching && dragValue == null && timeout > 0) {
             delay(timeout * 1000L)
             expanded = false
         }
     }
-    val springSpec = spring<IntSize>(dampingRatio = .72f, stiffness = 500f)
-    val motion = Modifier.graphicsLayer {
-        translationY = offset
+    val motion = Modifier.layout { child, bounds ->
+        val width = (bounds.maxWidth * (.68f + .32f * amount().coerceIn(0f,1f))).roundToInt()
+        val p = child.measure(bounds.copy(minWidth = width, maxWidth = width))
+        layout(bounds.maxWidth, p.height) { p.placeRelative((bounds.maxWidth - p.width)/2,0) }
+    }.graphicsLayer {
+        val value = amount()
+        translationY = (value.coerceIn(0f,1f) - value) * travel
         scaleX = if (!quiet && touching) .992f else 1f
     }.pointerInput(Unit) {
         awaitEachGesture {
@@ -461,13 +497,13 @@ fun FoliaCommandBar(
 
     // 磨砂玻璃：半透明渐变底 + 细高光描边，透过它看到已模糊的背景 → 磨砂质感
     Surface(
-        modifier = modifier.then(motion).panel(),
-        shape = themeShape(24.dp),
+        modifier = modifier.then(motion).then(if (ios) Modifier.panel(34.dp,control=true) else Modifier.panel()),
+        shape = themeShape(if (ios) 34.dp else 24.dp),
         color = Color.Transparent,
-        border = HairlineBorder
+        border = if (ios) null else HairlineBorder
     ) {
         Box(
-            modifier = Modifier.background(if (Illustrated) Color.Transparent else if (Soft) LocalThemeColors.current.surface else GlassSurface)
+            modifier = Modifier.background(if (ios || Illustrated) Color.Transparent else if (Soft) LocalThemeColors.current.surface else GlassSurface)
         ) {
             Column {
                 // 标题行始终显示：折叠时只有歌名，点按整条切换
@@ -475,18 +511,27 @@ fun FoliaCommandBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .draggable(rememberDraggableState { dy ->
-                            dragY = (dragY + dy).coerceIn(-threshold * 2, threshold * 2)
-                        }, Orientation.Vertical, onDragStarted = { dragging = true },
-                            onDragStopped = { velocity ->
-                                val projected = dragY + velocity * .08f
-                                if (kotlin.math.abs(projected) >= threshold) expanded = projected < 0
-                                dragging = false
-                                dragY = 0f
-                            })
+                            fraction = (fraction - dy / travel).coerceIn(-.085f,1.085f)
+                        }, Orientation.Vertical, onDragStarted = {
+                            fraction = spring.value
+                            dragging = true
+                            spring.stop()
+                        }, onDragStopped = { velocity ->
+                            releaseSpeed = (-velocity / travel).coerceIn(-6f,6f)
+                            expanded = expandIsland(fraction, releaseSpeed)
+                            spring.snapTo(fraction)
+                            dragging = false
+                            interactionTick++
+                        })
                         .clickable { interactionTick++; expanded = !expanded }
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                        .padding(horizontal = if (ios) 12.dp else 18.dp, vertical = if (ios) 9.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (ios && artwork!=null) {
+                        AsyncImage(artwork,null,modifier=Modifier.size(32.dp).clip(CircleShape),
+                            contentScale=ContentScale.Crop)
+                        Spacer(Modifier.width(9.dp))
+                    }
                     AnimatedContent(title, modifier = Modifier.weight(1f), label = "capsuleTitle",
                         transitionSpec = {
                             val ms = if (quiet) 0 else 170
@@ -496,11 +541,6 @@ fun FoliaCommandBar(
                         Text(name, color = TextPrimary, fontSize = if (expanded) 16.sp else 14.sp,
                             fontWeight = if (expanded) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (expanded) {
-                        Text(stringResource(R.string.lyric_stage), color = accent, fontSize = 13.sp,
-                            modifier = Modifier.clickable { interactionTick++; onPerformance() }
-                                .padding(horizontal = 10.dp, vertical = 5.dp))
                     }
                     if (timerActive) {
                         val min = timerRemainingMs / 60000
@@ -512,15 +552,24 @@ fun FoliaCommandBar(
                             modifier = Modifier.padding(end = 8.dp)
                         )
                     }
-                    Text(if (expanded) "▾" else "▴", color = TextSecondary, fontSize = 12.sp)
+                    if (ios && !expanded) {
+                        IconButton(onClick = { interactionTick++;onPlayPause() },modifier=Modifier.size(40.dp)) {
+                            TransportGlyph(isPlaying,stringResource(if(isPlaying) R.string.play_pause else R.string.play_play),
+                                TextPrimary,Modifier.size(21.dp))
+                        }
+                    } else Text("▴", color = TextSecondary, fontSize = 12.sp,
+                        modifier = Modifier.graphicsLayer { rotationZ = amount() * 180f })
                 }
-                // 展开区：弹性展开/收缩
-                AnimatedVisibility(
-                    visible = expanded,
-                    enter = if (LowMotion) androidx.compose.animation.EnterTransition.None else expandVertically(animationSpec = springSpec) + fadeIn(),
-                    exit = if (LowMotion) androidx.compose.animation.ExitTransition.None else shrinkVertically(animationSpec = springSpec) + fadeOut()
-                ) {
-                    Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
+                // Measure the controls at their natural width, reveal them from the top.
+                // The title row stays under the finger even when reversing a spring.
+                if (dragging || expanded || hasHeight) {
+                    Column(Modifier.clipToBounds().layout { child, bounds ->
+                        val p = child.measure(bounds.copy(minHeight = 0))
+                        val shown = (p.height * amount().coerceIn(0f,1f)).roundToInt()
+                        layout(p.width, shown) { p.placeRelative(0,0) }
+                    }.graphicsLayer { alpha = ((amount() - .25f) / .75f).coerceIn(0f,1f) }
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
                         if (artist?.isNotBlank() == true) {
                             Text(
                                 text = artist,

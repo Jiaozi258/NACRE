@@ -18,8 +18,8 @@ android {
         applicationId = "com.asmrhelper"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.29.4"
+        versionCode = 26
+        versionName = "0.29.7"
     }
 
     // Keep both languages available when switching language offline in a split APK.

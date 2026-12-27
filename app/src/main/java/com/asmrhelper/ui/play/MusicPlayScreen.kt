@@ -1,5 +1,12 @@
 package com.asmrhelper.ui.play
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -8,7 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.*
-import com.asmrhelper.ui.components.PearlIcon
 import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppField as OutlinedTextField
 import com.asmrhelper.ui.components.AppSwitch as Switch
@@ -17,7 +23,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,7 +72,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -81,15 +85,11 @@ import com.asmrhelper.data.music.isRemoteSong
 import com.asmrhelper.domain.model.PlaybackMode
 import com.asmrhelper.domain.model.PlaybackBackgroundMode
 import com.asmrhelper.domain.model.PlaybackQuality
-import com.asmrhelper.ui.components.AsmrDropdownMenu
 import com.asmrhelper.ui.components.FrostedAlertDialog
 import com.asmrhelper.ui.components.HeartbeatEcgOverlay
-import com.asmrhelper.ui.components.MenuItem
 import com.asmrhelper.ui.components.ModeToggleButton
 import com.asmrhelper.ui.play.folia.AudioReactiveBackground
-import com.asmrhelper.ui.play.folia.CenteredLyrics
 import com.asmrhelper.ui.play.folia.FoliaCommandBar
-import com.asmrhelper.ui.play.folia.ScrollLyrics
 import com.asmrhelper.ui.playlist.PlaylistViewModel
 import com.asmrhelper.ui.theme.DarkSurfaceVariant
 import com.asmrhelper.ui.theme.FrostedSurface
@@ -102,8 +102,6 @@ import com.asmrhelper.ui.theme.appleClickable
 import com.asmrhelper.util.LyricMode
 import com.asmrhelper.util.LyricCaptionMode
 import com.asmrhelper.util.ShareHelper
-import com.asmrhelper.util.captionFor
-import com.asmrhelper.util.currentLineIndex
 import kotlinx.coroutines.delay
 
 /**
@@ -115,6 +113,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun MusicPlayScreen(
+    pageVisible: Boolean = true,
     onNavigateToPlaylist: () -> Unit = {},
     onNavigateToLibrary: (Int) -> Unit = {},
     onNavigateToBackground: () -> Unit = {},
@@ -143,7 +142,7 @@ fun MusicPlayScreen(
     val favoritePulse by viewModel.favoritePulse.collectAsStateWithLifecycle()
     val effectsEnabled by viewModel.ambianceEffectsEnabled.collectAsStateWithLifecycle()
     val visualizerEnabled by viewModel.visualizerEnabled.collectAsStateWithLifecycle()
-    val lyricsMode by viewModel.lyricsMode.collectAsStateWithLifecycle()
+    val storedLyricsMode by viewModel.lyricsMode.collectAsStateWithLifecycle()
     val lyricsFontSize by viewModel.lyricsFontSizeImmersive.collectAsStateWithLifecycle()
     val lyricsShadowEnabled by viewModel.lyricsShadowEnabled.collectAsStateWithLifecycle()
     val lyricsLineSpacing by viewModel.lyricsLineSpacingImmersive.collectAsStateWithLifecycle()
@@ -191,24 +190,31 @@ fun MusicPlayScreen(
     val currentAudio = state.playerState.currentAudio
     val context = LocalContext.current
     val performance = rememberStageSettings()
+    val lyricsMode = if (performance.jumpFallback) LyricMode.JUMP else storedLyricsMode
+    var reveal by remember { mutableIntStateOf(0) }
+    val dockHeight = remember { mutableIntStateOf(0) }
     val speed by viewModel.playbackSpeed.collectAsStateWithLifecycle()
     val coverUrl = currentAudio?.coverUrl
     // 本地文件无 coverUrl 时用内嵌图做背景模糊，避免与真实封面"匹配不上"
     val coverFilePath = currentAudio?.takeIf { !it.isRemoteSong() }?.filePath
     val artwork = coverUrl?.takeIf { it.isNotBlank() } ?: com.asmrhelper.ui.play.folia.rememberEmbeddedArt(coverFilePath)
+    val palette = com.asmrhelper.ui.play.folia.rememberPlaybackColors(artwork, backgroundContrastMode)
     val progressMs = state.playerState.progressMs
     val durationMs = state.playerState.durationMs
 
-    val custom = !Styled || !look.musicBase
-    val darkBackdrop = custom && musicBackdropDark(backgroundMode, state.backgroundImagePath)
+    val flowing = Ios && look.musicBase && look.glass.background > 0
+    val custom = flowing || !Styled || !look.musicBase
+    val darkBackdrop = flowing || custom && musicBackdropDark(backgroundMode, state.backgroundImagePath)
     val playerColors = if (custom) LocalAppColors.current.forBackdrop(darkBackdrop) else LocalAppColors.current
-    val playerAccent = if (custom) Style.selectedPlaybackAccent(darkBackdrop) else LocalAccentColor.current
+    PlayerBars(pageVisible,playerColors.textPrimary)
+    val playerAccent = if (flowing) Color.White else if (custom) Style.selectedPlaybackAccent(darkBackdrop) else LocalAccentColor.current
     PlayerLens(
         modifier = Modifier
             .fillMaxSize()
-            .pureGesture { interactionTick++ }
+            .pureGesture { interactionTick++; reveal++ }
     ) {
-        AudioReactiveBackground(coverUrl, viewModel, Modifier.fillMaxSize().lensSource(), backgroundMode, contrastMode = backgroundContrastMode, existingArt = artwork, customImagePath = state.backgroundImagePath, blurCustomImage = blurBackgroundImage, visualizerEnabled = visualizerEnabled && look.motion["music_layer"] != 3, lyricLayer = true)
+        AudioReactiveBackground(coverUrl, viewModel, Modifier.fillMaxSize().lensSource(), backgroundMode, contrastMode = backgroundContrastMode, existingArt = artwork, customImagePath = state.backgroundImagePath, blurCustomImage = blurBackgroundImage, visualizerEnabled = visualizerEnabled && look.motion["music_layer"] != 3, lyricLayer = true, palette = palette,
+            motionActive = pageVisible && state.playerState.isPlaying)
 
         // 收藏歌曲时闪过的心率图心跳指示符（播放界面特效）
         HeartbeatEcgOverlay(
@@ -218,98 +224,87 @@ fun MusicPlayScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(horizontal = 20.dp)
-        ) {
-            // 顶部留白给状态栏 + 模式按钮
-            Spacer(Modifier.height(40.dp))
-
-            // 歌词：跳转=逐词蹦出（单行）；滑动=多行带上下文
-            CompositionLocalProvider(LocalAppColors provides playerColors, LocalAccentColor provides playerAccent) {
-                val lyricProgress = (progressMs + lyricOffsetMs).coerceAtLeast(0L)
-                // 副文本（翻译/谐音）：按模式选源，取与当前行时间戳对齐的一行，二者不同时显示
-                val captions = when (lyricCaptionMode) {
-                    LyricCaptionMode.TRANSLATION -> translatedLyrics
-                    LyricCaptionMode.ROMANIZATION -> romanizedLyrics
-                    LyricCaptionMode.OFF -> emptyList()
-                }
-                val caption = if (performance.style == Performance.ORIGINAL && captions.isNotEmpty())
-                    lyrics.getOrNull(lyrics.currentLineIndex(lyricProgress))?.let { captions.captionFor(it) } else null
-                if (performance.style != Performance.ORIGINAL && lyrics.isNotEmpty()) {
-                    androidx.compose.runtime.key(currentAudio?.filePath, performance.style) {
-                        PerformanceStage(performance, viewModel, lyrics,
-                            lyricProgress, state.playerState.isPlaying, speed, lyricsFontSize, lyricsLineSpacing,
-                            lyricsShadowEnabled, lyricsAlignment, captions, artwork, Modifier.fillMaxWidth().weight(1f)) {
-                            viewModel.seekTo(lyricSeekMs(it, lyricOffsetMs.toLong()))
-                        }
-                    }
-                } else if (lyricsMode == LyricMode.SCROLL) {
-                    ScrollLyrics(
-                        lines = lyrics,
-                        progressMs = lyricProgress,
-                        fontSize = lyricsFontSize,
-                        lineSpacing = lyricsLineSpacing,
-                        shadowEnabled = lyricsShadowEnabled,
-                        alignment = lyricsAlignment,
-                        style = lyricsScrollStyle,
-                        caption = caption,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                } else {
-                    CenteredLyrics(
-                        lines = lyrics,
-                        progressMs = lyricProgress,
-                        fontSize = lyricsFontSize,
-                        shadowEnabled = lyricsShadowEnabled,
-                        alignment = lyricsAlignment,
-                        caption = caption,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                }
-
+        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+            .padding(horizontal = 20.dp)) {
+            val available = maxHeight
+            val captions = remember(lyrics, lyricCaptionMode, translatedLyrics, romanizedLyrics) {
+                com.asmrhelper.util.alignCaptions(lyrics, lyricCaptionMode, translatedLyrics, romanizedLyrics)
             }
-
-
-            // 底部悬浮命令条：折叠只显歌名，点击展开完整控制
-            if (performance.open) StageControls(performance,
-                background = { showBackgroundDialog = true }, subtitles = { showLyricCaptionDialog = true })
-            else FoliaCommandBar(
-                title = state.displayTitle.ifEmpty { stringResource(R.string.play_not_playing) },
-                artist = state.playerState.currentAudio?.artist,
-                isPlaying = state.playerState.isPlaying,
-                progress = if (durationMs > 0) progressMs.toFloat() / durationMs else 0f,
-                durationMs = durationMs,
-                isFavorite = currentFavorite,
-                loopMode = state.playerState.loopMode,
-                onPlayPause = { viewModel.togglePlayPause() },
-                onPrevious = { viewModel.previous() },
-                onNext = { viewModel.next() },
-                onSeek = { viewModel.seekTo(it) },
-                onToggleFavorite = { viewModel.toggleFavorite() },
-                onCycleLoopMode = { viewModel.cycleLoopMode() },
-                onBluetoothDevices = { showBluetoothDialog = true },
-                onMore = { showMoreDialog = true },
-                onPerformance = { performance.open = true },
-                onAddToPlaylist = { showPlaylistDialog = true },
-                onToggleMusicStyle = onToggleMusicStyle,
-                timerActive = state.timerActive,
-                timerRemainingMs = state.timerRemainingMs,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp)
-            )
+            CompositionLocalProvider(LocalAppColors provides playerColors, LocalAccentColor provides playerAccent) {
+                // Keep line breaks and animation state stable while the island moves.
+                val stage = Modifier.fillMaxSize().padding(top = 34.dp, bottom = 82.dp).graphicsLayer {
+                    val overlap = (dockHeight.intValue - 82.dp.toPx()).coerceAtLeast(0f)
+                    val fraction = (overlap / size.height.coerceAtLeast(1f)).coerceIn(0f, .76f)
+                    // Leave the reading position alone until controls approach the main line.
+                    val compact = performance.style == Performance.CLOCK || performance.style == Performance.POSTER
+                    val shift = if (compact) fraction else (fraction-.17f).coerceAtLeast(0f)
+                    translationY = -size.height * shift * .5f
+                    scaleX = 1f - shift * if (compact) .96f else .60f
+                    scaleY = scaleX
+                    clip = true
+                }
+                if (lyrics.isNotEmpty()) androidx.compose.runtime.key(currentAudio?.sourceId,
+                    currentAudio?.sourceSongId, currentAudio?.filePath, currentAudio?.id) {
+                    PerformanceStage(performance, viewModel, lyrics, progressMs, lyricOffsetMs.toLong(),
+                        pageVisible && state.playerState.isPlaying, speed, lyricsFontSize, lyricsLineSpacing,
+                        lyricsShadowEnabled, lyricsAlignment, captions, artwork, stage, lyricsMode, lyricsScrollStyle,
+                        state.displayTitle, currentAudio?.artist.orEmpty(), durationMs, palette.first,
+                        onBlank = { interactionTick++; reveal++ }) {
+                        viewModel.seekTo(lyricSeekMs(it, lyricOffsetMs.toLong()))
+                    }
+                }
+            }
+            if (performance.open) Box(Modifier.matchParentSize().pointerInput(Unit) {
+                detectTapGestures { performance.open = false }
+            })
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged {
+                dockHeight.intValue = it.height
+            }, horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = performance.open, modifier = Modifier.weight(1f, fill = false),
+                    enter = androidx.compose.animation.fadeIn(tween(Style.motion(LowMotion, 160))) +
+                        androidx.compose.animation.expandVertically(tween(Style.motion(LowMotion, 200)), Alignment.Bottom),
+                    exit = androidx.compose.animation.fadeOut(tween(Style.motion(LowMotion, 130))) +
+                        androidx.compose.animation.shrinkVertically(tween(Style.motion(LowMotion, 175)), Alignment.Bottom)
+                ) {
+                    StageControls(performance, background = { showBackgroundDialog = true },
+                        subtitles = { showLyricCaptionDialog = true })
+                }
+                FoliaCommandBar(
+                    title = state.displayTitle.ifEmpty { stringResource(R.string.play_not_playing) },
+                    artist = state.playerState.currentAudio?.artist,
+                    isPlaying = state.playerState.isPlaying,
+                    progress = if (durationMs > 0) progressMs.toFloat() / durationMs else 0f,
+                    durationMs = durationMs,
+                    isFavorite = currentFavorite,
+                    loopMode = state.playerState.loopMode,
+                    onPlayPause = { viewModel.togglePlayPause() },
+                    onPrevious = { viewModel.previous() },
+                    onNext = { viewModel.next() },
+                    onSeek = { viewModel.seekTo(it) },
+                    onToggleFavorite = { viewModel.toggleFavorite() },
+                    onCycleLoopMode = { viewModel.cycleLoopMode() },
+                    onBluetoothDevices = { showBluetoothDialog = true },
+                    onMore = { showMoreDialog = true },
+                    holdOpen = performance.open || showMoreDialog || showBackgroundDialog || showLyricCaptionDialog,
+                    reveal = reveal,
+                    onAddToPlaylist = { showPlaylistDialog = true },
+                    onToggleMusicStyle = onToggleMusicStyle,
+                    timerActive = state.timerActive,
+                    timerRemainingMs = state.timerRemainingMs,
+                    artwork = artwork,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = available * if (performance.open) .39f else .67f)
+                        .padding(bottom = 12.dp)
+                )
+            }
         }
 
 
 
         // 左上角模式切换按钮（2 秒淡出，触摸恢复）
+        CompositionLocalProvider(LocalAppColors provides (if (Ios) playerColors else LocalAppColors.current)) {
         ModeToggleButton(
             mode = PlaybackMode.MUSIC,
             onToggle = { if (controlsVisible) onToggleMode() else interactionTick++ },
@@ -320,36 +315,6 @@ fun MusicPlayScreen(
                 .alpha(modeButtonAlpha)
         )
 
-        // 右上角导航菜单
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(top = 4.dp, end = 16.dp)
-        ) {
-            if (Styled) PearlIcon(Icons.Filled.MoreHoriz, stringResource(R.string.menu_title), { showMoreDialog = true })
-            else AsmrDropdownMenu(
-                items = listOf(
-                    MenuItem("more", stringResource(R.string.menu_effects)),
-                    MenuItem("library", stringResource(R.string.library_title)),
-                    MenuItem("playlist", stringResource(R.string.play_menu_playlist)),
-                    MenuItem("slideshow", stringResource(R.string.play_menu_images)),
-                    MenuItem("background", stringResource(R.string.play_menu_background)),
-                    MenuItem("trigger_pad", stringResource(R.string.play_menu_trigger_pad)),
-                    MenuItem("sleep_journal", stringResource(R.string.play_menu_sleep_journal))
-                ),
-                onItemClick = { item ->
-                    when (item.id) {
-                        "more" -> showMoreDialog = true
-                        "library" -> onNavigateToLibrary(0)
-                        "playlist" -> onNavigateToPlaylist()
-                        "slideshow" -> onNavigateToSlideshow()
-                        "background" -> onNavigateToBackground()
-                        "trigger_pad" -> onNavigateToTriggerPad()
-                        "sleep_journal" -> onNavigateToSleepJournal()
-                    }
-                }
-            )
         }
     }
 
@@ -359,13 +324,13 @@ fun MusicPlayScreen(
     }
     if (showMoreDialog) {
         FrostedAlertDialog(
+            playerMenu = true,
             sheet = true,
             onDismissRequest = { showMoreDialog = false },
             title = { Text(state.displayTitle.ifEmpty { stringResource(R.string.play_not_playing) }, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(
-                    modifier = Modifier
-                        .height(520.dp)
+                    modifier = if (Ios) Modifier else Modifier.height(520.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
                     if (Styled || studio.musicOrder.isNotEmpty()) {
@@ -403,6 +368,7 @@ fun MusicPlayScreen(
                             when (lyricCaptionMode) {
                                 LyricCaptionMode.TRANSLATION -> R.string.lyric_caption_translation
                                 LyricCaptionMode.ROMANIZATION -> R.string.lyric_caption_romanization
+                                LyricCaptionMode.BOTH -> R.string.lyric_caption_both
                                 LyricCaptionMode.OFF -> R.string.lyric_caption_off
                             }
                         ),
@@ -416,6 +382,7 @@ fun MusicPlayScreen(
                         Icons.AutoMirrored.Filled.Notes
                     ) {
                         performance.style = Performance.ORIGINAL
+                        performance.jumpFallback = false
                         performance.save()
                         viewModel.setLyricsMode(if (lyricsMode == LyricMode.SCROLL) LyricMode.JUMP else LyricMode.SCROLL)
                     }
@@ -431,14 +398,14 @@ fun MusicPlayScreen(
                     if (!musicVisible(studio,4)) MoreRow(stringResource(R.string.menu_toolbox), "", Icons.Filled.Build) { showMoreDialog = false; showToolboxDialog = true }
                     if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,2)) MoreRow(stringResource(R.string.menu_effects), "", Icons.Filled.GraphicEq) { showMoreDialog = false; showEffectsDialog = true }
                     MoreRow(stringResource(R.string.menu_slice), "", Icons.Filled.ContentCut) { showMoreDialog = false; showSliceDialog = true }
-                    if (Styled) {
+                    run {
                         MoreRow(stringResource(R.string.library_title), "", Icons.Filled.LibraryMusic) { showMoreDialog = false; onNavigateToLibrary(0) }
                         MoreRow(stringResource(R.string.play_menu_playlist), "", Icons.AutoMirrored.Filled.QueueMusic) { showMoreDialog = false; onNavigateToPlaylist() }
                         MoreRow(stringResource(R.string.play_menu_images), "", Icons.Filled.Slideshow) { showMoreDialog = false; onNavigateToSlideshow() }
                         MoreRow(stringResource(R.string.play_menu_background), "", Icons.Filled.Image) { showMoreDialog = false; onNavigateToBackground() }
                         MoreRow(stringResource(R.string.play_menu_trigger_pad), "", Icons.Filled.GraphicEq) { showMoreDialog = false; onNavigateToTriggerPad() }
                         MoreRow(stringResource(R.string.play_menu_sleep_journal), "", Icons.Filled.Bedtime) { showMoreDialog = false; onNavigateToSleepJournal() }
-                        MoreRow(stringResource(R.string.settings_title), "", Icons.Filled.Settings) { showMoreDialog = false; onNavigateToSettings() }
+                        if (!Ios) MoreRow(stringResource(R.string.settings_title), "", Icons.Filled.Settings) { showMoreDialog = false; onNavigateToSettings() }
                     }
                 }
             },
@@ -462,7 +429,8 @@ fun MusicPlayScreen(
                     val options = listOf(
                         LyricCaptionMode.OFF to R.string.lyric_caption_off,
                         LyricCaptionMode.TRANSLATION to R.string.lyric_caption_translation,
-                        LyricCaptionMode.ROMANIZATION to R.string.lyric_caption_romanization
+                        LyricCaptionMode.ROMANIZATION to R.string.lyric_caption_romanization,
+                        LyricCaptionMode.BOTH to R.string.lyric_caption_both
                     )
                     options.forEach { (mode, labelRes) ->
                         val selected = lyricCaptionMode == mode
@@ -530,7 +498,8 @@ fun MusicPlayScreen(
                 Column {
                     CoverOptions()
                     if (visualizerEnabled) SpectrumEntry(viewModel, Modifier.fillMaxWidth())
-                    if (Styled) TextButton(
+                    if (Ios) com.asmrhelper.ui.components.ScenePicker { showBackgroundDialog=false }
+                    else if (Styled) TextButton(
                         onClick = { look.musicDefault(true); showBackgroundDialog = false },
                         modifier = Modifier.fillMaxWidth()
                     ) {

@@ -41,8 +41,8 @@ fun ModeToggleButton(
     val description = if (mode == PlaybackMode.ASMR) stringResource(R.string.mode_toggle_to_music) else stringResource(R.string.mode_toggle_to_asmr)
     Box(
         modifier = modifier
-            .size(34.dp)
-            .then(if (Illustrated || Soft && mode == PlaybackMode.ASMR) Modifier else if (Styled) Modifier.panel(17.dp, 3.dp) else Modifier.background(DarkSurfaceVariant, CircleShape))
+            .size(if (Ios) 44.dp else 34.dp)
+            .then(if (Ios || Illustrated || Soft && mode == PlaybackMode.ASMR) Modifier else if (Styled) Modifier.panel(17.dp, 3.dp) else Modifier.background(DarkSurfaceVariant, CircleShape))
             .semantics {
                 role = Role.Button
                 contentDescription = description
@@ -52,7 +52,14 @@ fun ModeToggleButton(
         contentAlignment = Alignment.Center
     ) {
         Crossfade(targetState = mode, animationSpec = androidx.compose.animation.core.tween(Style.motion(LowMotion, 220)), label = "mode_toggle") { target ->
-            Icon(
+            if (Ios) {
+                val ink = TextPrimary
+                androidx.compose.foundation.Canvas(Modifier.size(19.dp)) {
+                    val w=1.7.dp.toPx()
+                    drawCircle(ink, size.width/2-w/2, style=androidx.compose.ui.graphics.drawscope.Stroke(w))
+                    if (target==PlaybackMode.MUSIC) drawArc(ink,90f,180f,true)
+                }
+            } else Icon(
                 imageVector = if (target == PlaybackMode.ASMR)
                     Icons.Filled.RadioButtonChecked
                 else

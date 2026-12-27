@@ -1,4 +1,5 @@
 package com.asmrhelper.ui.settings
+import androidx.compose.material.icons.filled.Check
 
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.asmrhelper.ui.theme.*
@@ -64,7 +65,7 @@ fun MusicSourceSettingsScreen(
     Scaffold(
         modifier = Modifier.pageBackground(),
         topBar = {
-            TopAppBar(
+            com.asmrhelper.ui.components.PageHeader(
                 title = { Text(stringResource(R.string.music_source_settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -72,13 +73,13 @@ fun MusicSourceSettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
-                    scrolledContainerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    containerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    scrolledContainerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
                     titleContentColor = TextPrimary
                 )
             )
         },
-        containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
+        containerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
     ) { padding ->
         Column(
             modifier = Modifier
@@ -94,6 +95,8 @@ fun MusicSourceSettingsScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
             )
 
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.asmrhelper.ui.components.LocalGroupedSettings provides Ios) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -118,6 +121,7 @@ fun MusicSourceSettingsScreen(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -135,6 +139,11 @@ private fun SourceRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (Ios) {
+            Text(stringResource(config.displayNameRes),Modifier.weight(1f),color=TextPrimary,fontSize=16.sp)
+            if (isActive) Icon(Icons.Filled.Check,null,Modifier.size(20.dp),tint=LocalAccentColor.current)
+            return@Row
+        }
         Box(
             modifier = Modifier
                 .size(20.dp)

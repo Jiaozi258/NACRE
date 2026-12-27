@@ -6,8 +6,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -41,7 +39,12 @@ class AsmrMediaService : Service() {
     private var channelReady = false
 
     // ── 封面异步加载（通知栏 / 锁屏专辑封面）─────────────
-    private val coverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val coverScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var coverJob: kotlinx.coroutines.Job? = null
+    private val prefs by lazy { getSharedPreferences("asmr_settings", MODE_PRIVATE) }
+    private val visibilityChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "show_on_lockscreen") refreshNotificationAndSession()
+    }
     private var lastState: PlayerState? = null
     private var artworkKey: String? = null
     private var coverBitmap: Bitmap? = null
@@ -53,16 +56,17 @@ class AsmrMediaService : Service() {
     private var lastNotifTitle: String? = null
     private var lastNotifArtist: String? = null
     private var lastNotifPlaying: Boolean? = null
-    private var lastNotifTime: Long = 0L
-    private var lastPostedProgress: Long = -10000L
-    private val minNotifInterval = 1000L  // rebuild at most once per second
+    private var lastLoop: LoopMode? = null
+    private var lastBook = false
+    private val timing = SessionTiming()
 
     // ── MediaSession throttle: avoid setPlaybackState/setMetadata spam ──
     private var lastSessionPlaying: Boolean? = null
     private var lastSessionTitle: String? = null
     private var lastSessionArtist: String? = null
     private var lastSessionDuration: Long = -1L
-    private var lastSessionTime: Long = 0L
+    private var lastSessionAlbum: String? = null
+    private var lastSessionBook = false
 
     // ── Widget throttle: only notify on actual state changes ──
     private var lastWidgetPlaying: Boolean? = null
@@ -83,10 +87,13 @@ class AsmrMediaService : Service() {
         )
 
         setupMediaSession()
+        prefs.registerOnSharedPreferenceChangeListener(visibilityChanged)
         playerManager.setStateListener { state ->
             lastState = state
-            updateNotification(state)
-            updateMediaSessionState(state)
+            WallpaperTrack.post(state)
+            val changed = maybeRefreshArtwork(state.currentAudio)
+            updateNotification(state,changed)
+            updateMediaSessionState(state,changed)
             manageWakeLock(state.isPlaying || state.isBackgroundPlaying)
             // Notify widget only on actual play/pause or title changes (not
             // on every 200ms progress tick — avoids excessive broadcasts).
@@ -98,7 +105,6 @@ class AsmrMediaService : Service() {
                     this, state.isPlaying, currentTitle
                 )
             }
-            maybeRefreshArtwork(state.currentAudio)
         }
     }
 
@@ -126,6 +132,8 @@ class AsmrMediaService : Service() {
         MediaButtonReceiver.handleIntent(mediaSession, intent)
         val state = playerManager.mediaState()
         lastState = state
+        WallpaperTrack.post(state)
+        maybeRefreshArtwork(state.currentAudio)
         val notification = buildNotification(state)
 
         updateMediaSessionState(state, force = true)
@@ -193,10 +201,12 @@ class AsmrMediaService : Service() {
     override fun onDestroy() {
         playerManager.books.relinquish()
         releaseWakeLock()
+        prefs.unregisterOnSharedPreferenceChangeListener(visibilityChanged)
         coverScope.cancel()
         mediaSession.isActive = false
         mediaSession.release()
         playerManager.setStateListener(null)
+        WallpaperTrack.post(null)
         super.onDestroy()
     }
 
@@ -227,7 +237,6 @@ class AsmrMediaService : Service() {
 
     private fun buildNotification(state: PlayerState): android.app.Notification {
         val book = state.currentAudio?.sourceId == "xima"
-        val prefs = getSharedPreferences("asmr_settings", MODE_PRIVATE)
         val showOnLockScreen = prefs.getBoolean("show_on_lockscreen", false)
         val loopLabel = when (state.loopMode) {
             LoopMode.NONE -> ""
@@ -307,7 +316,7 @@ class AsmrMediaService : Service() {
     }
 
     /** Smart notification update — only rebuilds when content changes.
-     *  Progress-only ticks are skipped (throttled to once per second). */
+     *  The system media session owns progress. */
     private fun updateNotification(state: PlayerState, force: Boolean = false) {
         // Always show a notification — Android requires it for foreground
         // services. The pref only controls lock-screen visibility, not whether
@@ -322,19 +331,16 @@ class AsmrMediaService : Service() {
             || artist != lastNotifArtist
             || isPlaying != lastNotifPlaying
 
-        val now = System.currentTimeMillis()
-        val timeSinceLast = now - lastNotifTime
-        val needsThrottle = timeSinceLast < minNotifInterval
-
-        if (force || contentChanged || (!needsThrottle && now - lastPostedProgress >= minNotifInterval)) {
+        val book = state.currentAudio?.sourceId == "xima"
+        if (force || contentChanged || lastLoop != state.loopMode || lastBook != book) {
             try {
                 val nm = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager ?: return
                 nm.notify(Constants.NOTIFICATION_ID, buildNotification(state))
                 lastNotifTitle = title
                 lastNotifArtist = artist
                 lastNotifPlaying = isPlaying
-                lastNotifTime = now
-                lastPostedProgress = now
+                lastLoop = state.loopMode
+                lastBook = book
             } catch (_: Exception) { }
         }
     }
@@ -343,51 +349,49 @@ class AsmrMediaService : Service() {
     // 切歌时异步读取封面（在线封面 URL / 本地内嵌图），完成后强制刷新通知与
     // MediaSession 元数据，让下拉状态栏和锁屏显示专辑封面。
 
-    private fun artworkKeyFor(audio: Audio?): String? {
-        if (audio == null) return null
-        val cover = audio.coverUrl
-        if (!cover.isNullOrBlank()) return cover
-        return if (audio.sourceId.isBlank() && audio.filePath.isNotBlank()) "file:${audio.filePath}" else null
-    }
-
-    private fun maybeRefreshArtwork(audio: Audio?) {
-        val key = artworkKeyFor(audio)
-        if (key == artworkKey) return
+    private fun maybeRefreshArtwork(audio: Audio?): Boolean {
+        val key = audio?.takeUnless { it.sourceId == "xima" }?.let {
+            it.coverUrl?.takeIf(String::isNotBlank) ?: it.filePath.takeUnless { path ->
+                path.isBlank() || path.startsWith("http",ignoreCase=true)
+            }
+        }
+        if (key == artworkKey) return false
+        coverJob?.cancel()
         artworkKey = key
         coverBitmap = null
-        if (key == null) {
-            refreshNotificationAndSession()
-            return
+        if (key != null && audio != null) coverJob = coverScope.launch {
+            val image = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                val first = loadCoverBitmap(audio)
+                if (first==null && audio.coverUrl?.startsWith("http",ignoreCase=true)==true) {
+                    kotlinx.coroutines.delay(2400)
+                    loadCoverBitmap(audio)
+                } else first
+            }
+            if (key == artworkKey && image != null) {
+                coverBitmap = image
+                refreshNotificationAndSession()
+            }
         }
-        coverScope.launch {
-            val bmp = loadCoverBitmap(audio)
-            coverBitmap = bmp
-            refreshNotificationAndSession()
-        }
+        return true
     }
 
-    private suspend fun loadCoverBitmap(audio: Audio?): Bitmap? {
-        if (audio == null) return null
-        return try {
-            val cover = audio.coverUrl
-            if (!cover.isNullOrBlank()) {
-                val request = ImageRequest.Builder(this)
-                    .data(cover)
-                    .allowHardware(false)
-                    .build()
+    private suspend fun loadCoverBitmap(audio: Audio): Bitmap? {
+        val url = audio.coverUrl
+        if (!url.isNullOrBlank()) {
+            val result = try {
+                val request = ImageRequest.Builder(this).data(url).size(384)
+                    .scale(coil.size.Scale.FIT).allowHardware(false).build()
                 Coil.imageLoader(this).execute(request).drawable?.toBitmap()
-            } else if (audio.sourceId.isBlank() && audio.filePath.isNotBlank()) {
-                val mmr = MediaMetadataRetriever()
-                try {
-                    mmr.setDataSource(audio.filePath)
-                    mmr.embeddedPicture?.let { pic ->
-                        BitmapFactory.decodeByteArray(pic, 0, pic.size)
-                    }
-                } finally {
-                    runCatching { mmr.release() }
-                }
-            } else null
-        } catch (_: Exception) { null }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+              catch (_: Exception) { null }
+            if (result != null) {
+                val max = maxOf(result.width,result.height)
+                if (max <= 384) return result
+                return Bitmap.createScaledBitmap(result,(result.width*384/max).coerceAtLeast(1),
+                    (result.height*384/max).coerceAtLeast(1),true)
+            }
+        }
+        return runCatching { com.asmrhelper.util.embeddedArtwork(this,audio.filePath,384) }.getOrNull()
     }
 
     private fun refreshNotificationAndSession() {
@@ -458,26 +462,25 @@ class AsmrMediaService : Service() {
         val title = state.currentAudio?.title
         val artist = state.currentAudio?.artist
         val duration = state.durationMs
-        val now = System.currentTimeMillis()
-
-        // 仅在实际状态/元数据变化、或进度节流到期时才重建，避免 200ms 一刷。
-        val stateChanged = playing != lastSessionPlaying
-        val metaChanged = title != lastSessionTitle || artist != lastSessionArtist || duration != lastSessionDuration
-        val progressDue = now - lastSessionTime >= minNotifInterval
-        if (!force && !stateChanged && !metaChanged && !progressDue) return
+        val rate = if (!playing) 0f else if (book) playerManager.books.rate else playerManager.mediaSpeed
+        val metaChanged = force || title != lastSessionTitle || artist != lastSessionArtist ||
+            duration != lastSessionDuration || book != lastSessionBook || state.currentAudio?.album != lastSessionAlbum
+        if (!timing.update(android.os.SystemClock.elapsedRealtime(),state.progressMs,rate,
+                metaChanged || playing!=lastSessionPlaying)) return
 
         lastSessionPlaying = playing
         lastSessionTitle = title
         lastSessionArtist = artist
         lastSessionDuration = duration
-        lastSessionTime = now
+        lastSessionAlbum = state.currentAudio?.album
+        lastSessionBook = book
 
         mediaSession.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setState(
                     if (playing) PlaybackStateCompat.STATE_PLAYING
                     else PlaybackStateCompat.STATE_PAUSED,
-                    state.progressMs, if (!playing) 0f else if (book) playerManager.books.rate else 1f
+                    state.progressMs, rate
                 )
                 .setActions(
                     PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
@@ -487,14 +490,14 @@ class AsmrMediaService : Service() {
                     else PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS)
                 ).build()
         )
+        if (!metaChanged) return
         val meta = android.support.v4.media.MediaMetadataCompat.Builder()
+            .putString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_ALBUM, state.currentAudio?.album)
             .putString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_TITLE, title)
             .putString(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
             .putLong(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_DURATION, duration)
         if (!book) coverBitmap?.let { bmp ->
             meta.putBitmap(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bmp)
-            meta.putBitmap(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_ART, bmp)
-            meta.putBitmap(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, bmp)
         }
         mediaSession.setMetadata(meta.build())
     }

@@ -73,7 +73,7 @@ internal fun TowerScreen(close:()->Unit){
     }
     LaunchedEffect(book,phase,f){scroll.scrollTo(0)}
     Column(Modifier.fillMaxSize().background(Color(0xff201a31)).systemBarsPadding().verticalScroll(scroll).padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Row(verticalAlignment=Alignment.CenterVertically){
+        Row(if (Ios) Modifier.iosGlass(22.dp,inset=true).padding(horizontal=10.dp) else Modifier,verticalAlignment=Alignment.CenterVertically){
             Text(if(f==0)"灰烬之塔" else "${regions[area]} · 第 $f 层",color=gold,fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
             TextButton(onClick={update{};close()}){Text("保存离开",color=gold)}
         }

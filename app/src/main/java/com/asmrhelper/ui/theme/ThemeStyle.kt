@@ -28,7 +28,7 @@ enum class ThemeStyle(val label: Int, val dark: Boolean?, val duration: Int, val
 }
 
 internal val Style: ThemeStyle @Composable @ReadOnlyComposable get() = LocalAppearance.current.style
-internal val Styled: Boolean @Composable @ReadOnlyComposable get() = Style != ThemeStyle.CLASSIC
+internal val Styled: Boolean @Composable @ReadOnlyComposable get() = Ios || Style != ThemeStyle.CLASSIC
 internal val Illustrated: Boolean @Composable @ReadOnlyComposable get() = Style.illustrated
 internal val LocalThemeColors = staticCompositionLocalOf { DarkAppColors }
 internal val LocalThemeAccent = staticCompositionLocalOf { AppleBlue }

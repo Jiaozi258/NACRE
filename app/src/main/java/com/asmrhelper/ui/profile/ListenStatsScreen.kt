@@ -67,7 +67,7 @@ fun ListenStatsScreen(
     Scaffold(
         modifier = Modifier.pageBackground(),
         topBar = {
-            TopAppBar(
+            com.asmrhelper.ui.components.PageHeader(
                 title = { Text(stringResource(R.string.stats_title), color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -75,13 +75,13 @@ fun ListenStatsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
-                    scrolledContainerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    containerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    scrolledContainerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
                     titleContentColor = TextPrimary
                 )
             )
         },
-        containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
+        containerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
     ) { padding ->
         Column(
             modifier = Modifier

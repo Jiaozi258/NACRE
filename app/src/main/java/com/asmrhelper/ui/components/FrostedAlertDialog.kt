@@ -1,5 +1,7 @@
 package com.asmrhelper.ui.components
 
+import com.asmrhelper.ui.studio.KeepScreenOn
+import com.asmrhelper.ui.studio.LocalDialogAwake
 import com.asmrhelper.ui.theme.*
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
@@ -38,15 +40,20 @@ fun FrostedAlertDialog(
     tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
     sheet: Boolean = false,
     scroll: Boolean = false,
-    properties: DialogProperties = DialogProperties()
+    properties: DialogProperties = DialogProperties(),
+    playerMenu: Boolean = false
 ) {
+    if (playerMenu && com.asmrhelper.ui.theme.Ios) {
+        PlayerMenuWindow(onDismissRequest) { text?.invoke() }
+        return
+    }
     if (Styled) {
         SoftDialog(onDismissRequest, sheet, modifier, icon, title, text, dismissButton, confirmButton, scroll, properties)
         return
     }
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        confirmButton = { FrostedContent { confirmButton() } },
+        confirmButton = { KeepScreenOn(LocalDialogAwake.current); FrostedContent { confirmButton() } },
         modifier = modifier,
         dismissButton = dismissButton?.let { db -> { FrostedContent { db() } } },
         icon = icon?.let { ic -> { FrostedContent { ic() } } },

@@ -151,6 +151,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MusicNormalScreen(
     onLyricsVisible: (Boolean) -> Unit,
+    pageVisible: Boolean = true,
     onToggleMode: () -> Unit = {},
     onToggleMusicStyle: () -> Unit = {},
     onNavigateToLibrary: (Int) -> Unit = {},
@@ -182,10 +183,8 @@ fun MusicNormalScreen(
     val listenTogetherState by listenTogetherViewModel.state.collectAsStateWithLifecycle()
     val lyricsMode by viewModel.lyricsMode.collectAsStateWithLifecycle()
     val lyricCaptionMode by viewModel.lyricCaptionMode.collectAsStateWithLifecycle()
-    val captionLines = when (lyricCaptionMode) {
-        LyricCaptionMode.TRANSLATION -> translatedLyrics
-        LyricCaptionMode.ROMANIZATION -> romanizedLyrics
-        LyricCaptionMode.OFF -> emptyList()
+    val captionLines = remember(lyrics, lyricCaptionMode, translatedLyrics, romanizedLyrics) {
+        com.asmrhelper.util.alignCaptions(lyrics, lyricCaptionMode, translatedLyrics, romanizedLyrics)
     }
     val rawLyricsText by viewModel.rawLyricsText.collectAsStateWithLifecycle()
     val studio = LocalStudio.current
@@ -256,10 +255,12 @@ fun MusicNormalScreen(
     var showAmbientDialog by remember { mutableStateOf(false) }
     var showListenTogetherDialog by remember { mutableStateOf(false) }
 
-    val custom = !Styled || !look.musicBase
-    val darkBackdrop = custom && musicBackdropDark(backgroundMode, state.backgroundImagePath)
+    val flowing = Ios && look.musicBase && look.glass.background > 0
+    val custom = flowing || !Styled || !look.musicBase
+    val darkBackdrop = flowing || custom && musicBackdropDark(backgroundMode, state.backgroundImagePath)
     val playerColors = if (custom) LocalAppColors.current.forBackdrop(darkBackdrop) else LocalAppColors.current
-    val playerAccent = if (custom) Style.selectedPlaybackAccent(darkBackdrop) else LocalAccentColor.current
+    PlayerBars(pageVisible,playerColors.textPrimary)
+    val playerAccent = if (flowing) Color.White else if (custom) Style.selectedPlaybackAccent(darkBackdrop) else LocalAccentColor.current
     PlayerLens(
         modifier = Modifier
             .pureGesture().fillMaxSize()
@@ -276,6 +277,7 @@ fun MusicNormalScreen(
             existingArt = model,
             palette = palette,
             normalPlayer = true,
+            motionActive = pageVisible && state.playerState.isPlaying,
             customImagePath = state.backgroundImagePath,
             blurCustomImage = blurBackgroundImage,
             visualizerEnabled = showMeter && (lyricPage || (!linked && form!=1)),
@@ -383,6 +385,7 @@ fun MusicNormalScreen(
             Box(Modifier.fillMaxSize().revealCover(reveal,if(form==1).24f else .32f)) { lyricContent() }
         }
         // 左上角 ASMR↔MUSIC 模式切换（与沉浸模式同源，三页常显）
+        CompositionLocalProvider(LocalAppColors provides (if (Ios) playerColors else LocalAppColors.current)) {
         ModeToggleButton(
             mode = PlaybackMode.MUSIC,
             onToggle = onToggleMode,
@@ -395,19 +398,20 @@ fun MusicNormalScreen(
         // 一起听与其他播放功能共用更多菜单。
         if (Styled) PearlIcon(Icons.Filled.MoreHoriz, stringResource(R.string.menu_title), { showMenuDialog = true },
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 6.dp, end = 14.dp))
+        }
 
     }
 
     // ── 更多菜单（与沉浸模式一致 + 写歌评）─────────────────
     if (showMenuDialog) {
         FrostedAlertDialog(
+            playerMenu = true,
             sheet = true,
             onDismissRequest = { showMenuDialog = false },
             title = { Text(title, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(
-                    modifier = Modifier
-                        .height(520.dp)
+                    modifier = if (Ios) Modifier else Modifier.height(520.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
                     if (Styled || studio.musicOrder.isNotEmpty()) MusicShortcuts(
@@ -440,6 +444,7 @@ fun MusicNormalScreen(
                             when (lyricCaptionMode) {
                                 LyricCaptionMode.TRANSLATION -> R.string.lyric_caption_translation
                                 LyricCaptionMode.ROMANIZATION -> R.string.lyric_caption_romanization
+                                LyricCaptionMode.BOTH -> R.string.lyric_caption_both
                                 LyricCaptionMode.OFF -> R.string.lyric_caption_off
                             }
                         ),
@@ -470,7 +475,7 @@ fun MusicNormalScreen(
                         MenuRow(stringResource(R.string.play_menu_background), "", Icons.Filled.Image) { showMenuDialog = false; onNavigateToBackground() }
                         MenuRow(stringResource(R.string.play_menu_trigger_pad), "", Icons.Filled.GraphicEq) { showMenuDialog = false; onNavigateToTriggerPad() }
                         MenuRow(stringResource(R.string.play_menu_sleep_journal), "", Icons.Filled.Bedtime) { showMenuDialog = false; onNavigateToSleepJournal() }
-                        MenuRow(stringResource(R.string.settings_title), "", Icons.Filled.Settings) { showMenuDialog = false; onNavigateToSettings() }
+                        if (!Ios) MenuRow(stringResource(R.string.settings_title), "", Icons.Filled.Settings) { showMenuDialog = false; onNavigateToSettings() }
                     }
                 }
             },
@@ -658,7 +663,8 @@ fun MusicNormalScreen(
                     val options = listOf(
                         LyricCaptionMode.OFF to R.string.lyric_caption_off,
                         LyricCaptionMode.TRANSLATION to R.string.lyric_caption_translation,
-                        LyricCaptionMode.ROMANIZATION to R.string.lyric_caption_romanization
+                        LyricCaptionMode.ROMANIZATION to R.string.lyric_caption_romanization,
+                        LyricCaptionMode.BOTH to R.string.lyric_caption_both
                     )
                     options.forEach { (mode, labelRes) ->
                         val selected = lyricCaptionMode == mode
@@ -691,7 +697,8 @@ fun MusicNormalScreen(
                 Column {
                     CoverOptions()
                     if (visualizerEnabled) SpectrumEntry(viewModel, Modifier.fillMaxWidth())
-                    if (Styled) TextButton(
+                    if (Ios) com.asmrhelper.ui.components.ScenePicker { showBackgroundDialog=false }
+                    else if (Styled) TextButton(
                         onClick = { look.musicDefault(true); showBackgroundDialog = false },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1041,7 +1048,7 @@ private fun FullScreenLyrics(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, DarkSurface)))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, if(Ios) DarkSurface.copy(.24f) else DarkSurface)))
         ) {
             NormalControls(
                 isPlaying = isPlaying,
@@ -1123,7 +1130,7 @@ private fun NormalModeContent(
                     fontWeight = themeWeight(FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
+                    textAlign = if(Ios) TextAlign.Start else TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
                 artist?.takeIf { it.isNotBlank() }?.let {
@@ -1133,7 +1140,7 @@ private fun NormalModeContent(
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
+                        textAlign = if(Ios) TextAlign.Start else TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 2.dp)
@@ -1159,12 +1166,12 @@ private fun NormalModeContent(
             }
             if (!Styled && form==1) heading()
             if (Styled) Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.width(48.dp))
+                Spacer(Modifier.width(if(Ios) 9.dp else 48.dp))
                 Column(Modifier.weight(1f)) { heading() }
                 IconButton(onClick = onToggleFavorite) {
                     Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         stringResource(if (isFavorite) R.string.library_remove_favorite else R.string.library_add_favorite),
-                        tint = if (isFavorite) accent else TextSecondary)
+                        tint = if (Ios && isFavorite) Color(0xFFFF6386) else if (isFavorite) accent else TextSecondary)
                 }
             }
 
@@ -1557,7 +1564,8 @@ private fun NormalControls(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp),
+                .padding(top = 4.dp)
+                .then(if(Ios) Modifier.panel(48.dp,control=true).padding(vertical=10.dp) else Modifier),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {

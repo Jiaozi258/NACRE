@@ -38,6 +38,8 @@ internal val DarkPearlColors = AppColors(
 @Stable
 class Appearance(context: Context) {
     private val prefs = context.getSharedPreferences("asmr_settings", Context.MODE_PRIVATE)
+    internal val glass = GlassPreferences(prefs)
+    internal var playerDark by mutableStateOf<Boolean?>(null)
     var style by mutableStateOf(ThemeStyle.restore(prefs.getString("ui_style", null), prefs.getBoolean("ui_soft", false)))
         private set
     val motion = PlaybackOptions(prefs)
@@ -50,6 +52,13 @@ class Appearance(context: Context) {
         private set
     var tint by mutableIntStateOf(prefs.getInt("soft_accent", -1))
         private set
+
+    var pageMotion by mutableIntStateOf(prefs.getInt("page_motion",0).coerceIn(0,2))
+        private set
+    fun changePageMotion(value:Int) {
+        pageMotion=value.coerceIn(0,2)
+        prefs.edit().putInt("page_motion",pageMotion).apply()
+    }
 
     var animatedScenes by mutableStateOf(prefs.getBoolean("animated_scenes", true))
         private set
@@ -66,6 +75,7 @@ class Appearance(context: Context) {
 
     fun select(value: ThemeStyle) {
         style = value
+        if (glass.enabled && musicBase) glass.scene(0)
         prefs.edit().putString("ui_style", value.name).putBoolean("ui_soft", soft).apply()
     }
     fun reduce(value: Boolean) { reduced = value; prefs.edit().putBoolean("reduce_motion", value).apply() }
@@ -151,14 +161,14 @@ fun Modifier.reliefSurface(
 
 @Composable
 fun Modifier.softSurface(radius: Dp = 24.dp, depth: Dp = 5.dp, inset: Boolean = false): Modifier =
-    if (Soft) reliefSurface(radius, depth, inset) else this
+    if (Ios) iosGlass(radius, inset) else if (Soft) reliefSurface(radius, depth, inset) else this
 
 @Composable
 fun Modifier.softAction(
     radius: Dp = 16.dp, selected: Boolean = false, enabled: Boolean = true,
     onClick: () -> Unit
 ): Modifier {
-    if (Illustrated) return themeAction(radius, enabled, selected, onClick = onClick)
+    if (Ios || Illustrated) return themeAction(radius, enabled, selected, onClick = onClick)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val amount = animateFloatAsState(if (pressed || selected) 1f else 0f,

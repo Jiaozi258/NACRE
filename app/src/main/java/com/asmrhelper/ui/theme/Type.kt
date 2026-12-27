@@ -107,4 +107,17 @@ internal fun ThemeStyle.typography(font: FontFamily?): Typography {
 @Composable
 @ReadOnlyComposable
 internal fun themeWeight(weight: FontWeight): FontWeight =
-    if (Style == ThemeStyle.FRESH) FontWeight.Light else weight
+    if (!Ios && Style == ThemeStyle.FRESH) FontWeight.Light else weight
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+internal fun interFamily() = FontFamily(
+    listOf(FontWeight.Light,FontWeight.Normal,FontWeight.Medium,FontWeight.SemiBold,
+        FontWeight.Bold,FontWeight.ExtraBold,FontWeight.Black).map { weight ->
+        androidx.compose.ui.text.font.Font(
+            resId = com.asmrhelper.R.font.inter_variable, weight = weight,
+            variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(
+                androidx.compose.ui.text.font.FontVariation.weight(weight.weight)
+            )
+        )
+    }
+)

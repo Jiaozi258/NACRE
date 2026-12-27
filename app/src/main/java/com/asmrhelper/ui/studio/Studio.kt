@@ -50,12 +50,13 @@ internal class Studio(
     var gesture by mutableStateOf(prefs.getBoolean("doubleTap",true))
     var asmrOrder by mutableStateOf(prefs.getString("asmr","").orEmpty())
     var musicOrder by mutableStateOf(prefs.getString("music","").orEmpty())
-    var awakePages by mutableIntStateOf(prefs.getInt("awakePages", 0))
+    var awakePages by mutableIntStateOf(restoreAwake(
+        prefs.getInt("awakePages", 0), prefs.getBoolean("awakeIndependent", false)))
         private set
 
     fun changeAwake(page: AwakePage, on: Boolean) {
         awakePages = page.update(awakePages, on)
-        prefs.edit().putInt("awakePages", awakePages).apply()
+        prefs.edit().putInt("awakePages", awakePages).putBoolean("awakeIndependent", true).apply()
     }
 
     var lyricsEntry by mutableStateOf(prefs.getString("lyricsEntry", "both") ?: "both")

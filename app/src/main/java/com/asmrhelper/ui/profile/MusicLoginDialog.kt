@@ -1,4 +1,5 @@
 package com.asmrhelper.ui.profile
+import com.asmrhelper.ui.theme.*
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
@@ -7,7 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.window.Dialog
+import com.asmrhelper.ui.theme.AppWindow as Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.asmrhelper.domain.music.QrLogin
 import com.asmrhelper.domain.music.QrStep
@@ -73,8 +74,8 @@ fun MusicLoginDialog(source: MusicSource, onDismiss: () -> Unit) {
     )) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(8.dp),
             contentAlignment = Alignment.Center) {
-            Surface(Modifier.widthIn(max = 540.dp).fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp), color = DarkSurface) {
+            Surface(Modifier.widthIn(max = 540.dp).fillMaxWidth().iosEntrance().iosGlass(24.dp,opaque=true),
+                shape = RoundedCornerShape(24.dp), color = if (Ios) Color.Transparent else DarkSurface) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(source.displayNameRes), Modifier.weight(1f), color = TextPrimary)

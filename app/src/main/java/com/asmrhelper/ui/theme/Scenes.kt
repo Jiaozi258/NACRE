@@ -18,10 +18,10 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun Modifier.sceneBackdrop(style: ThemeStyle=Style, subdued:Boolean=false, preview:Boolean=false,
-                                    water:Boolean=false, beat:State<Float>?=null):Modifier {
+                                    water:Boolean=false, beat:State<Float>?=null, running:Boolean=true):Modifier {
     if(!style.illustrated)return background(if(style==ThemeStyle.PEARL) LocalThemeColors.current.background else DarkBackground)
     val look=LocalAppearance.current
-    val clock=if(!preview&&!LowMotion&&look.animatedScenes)sceneTime() else null
+    val clock=if(!preview&&!LowMotion&&look.animatedScenes)sceneTime(running && !modalVisible) else null
     val image=when(style) {
         ThemeStyle.GLASS->ImageBitmap.imageResource(R.drawable.jelly)
         ThemeStyle.ACID->null
@@ -228,14 +228,15 @@ private class AcidModel {
 
 @Composable
 internal fun Modifier.pageBackground(): Modifier =
-    if (Illustrated) themeEntrance().sceneBackdrop(subdued = true) else background(DarkBackground)
+    if (Ios) iosPage() else if (Illustrated) background(DarkBackground).sceneBackdrop(subdued = true) else background(DarkBackground)
 
 // Read only in the draw pass so artwork and cached paths stay intact.
 @Composable
-private fun sceneTime(): FloatState {
+private fun sceneTime(running:Boolean): FloatState {
     val time = remember { mutableFloatStateOf(0f) }
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner) {
+    LaunchedEffect(owner,running) {
+        if (!running) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var last = withFrameNanos { it }
             while (true) {

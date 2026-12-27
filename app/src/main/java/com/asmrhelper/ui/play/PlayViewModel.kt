@@ -1,5 +1,6 @@
 package com.asmrhelper.ui.play
 
+import kotlinx.coroutines.flow.collectLatest
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -613,8 +614,8 @@ class PlayViewModel @Inject constructor(
         viewModelScope.launch {
             playerManager.state
                 .map { it.currentAudio }
-                .distinctUntilChanged()
-                .collect { audio -> loadLyricsFor(audio) }
+                .distinctUntilChanged { old, new -> old?.let(::audioSongKey) == new?.let(::audioSongKey) }
+                .collectLatest { audio -> loadLyricsFor(audio) }
         }
 
         // 播放统计：每首新歌开始播放时记一次收听（暂停/续播不重复计数）。
@@ -635,43 +636,29 @@ class PlayViewModel @Inject constructor(
         }
     }
 
-    private fun loadLyricsFor(audio: Audio?) {
-        viewModelScope.launch {
-            if (audio == null) {
-                _lyrics.value = emptyList()
-                _hasLyrics.value = false
-                _rawLyricsText.value = ""
-                _translatedLyrics.value = emptyList()
-                _romanizedLyrics.value = emptyList()
-                return@launch
-            }
-            if (audio.isRemoteSong()) {
-                val source = musicSourceManager.sourceForId(audio.sourceId)
-                if (source == null) {
-                    _lyrics.value = emptyList()
-                    _hasLyrics.value = false
-                    _rawLyricsText.value = ""
-                    _translatedLyrics.value = emptyList()
-                    _romanizedLyrics.value = emptyList()
-                } else {
-                    source.getLyric(audio.sourceSongId ?: audio.id.toString()).collect { remote ->
-                        val lines = remote.toWordLyricLines()
-                        _lyrics.value = lines
-                        _hasLyrics.value = lines.isNotEmpty()
-                        _rawLyricsText.value = remote.rawText
-                        _translatedLyrics.value = remote.translatedLines.toSecondaryWordLines()
-                        _romanizedLyrics.value = remote.romanizedLines.toSecondaryWordLines()
-                    }
-                }
-            } else {
-                val text = withContext(Dispatchers.IO) { LyricsStore.loadLyrics(context, audio.filePath) }
-                val lines = if (text.isNullOrBlank()) emptyList() else LrcParser.parse(text).toWordLyricLines()
+    private suspend fun loadLyricsFor(audio: Audio?) {
+        _lyrics.value = emptyList()
+        _hasLyrics.value = false
+        _rawLyricsText.value = ""
+        _translatedLyrics.value = emptyList()
+        _romanizedLyrics.value = emptyList()
+        if (audio == null) return
+        if (audio.isRemoteSong()) {
+            val source = musicSourceManager.sourceForId(audio.sourceId) ?: return
+            source.getLyric(audio.sourceSongId ?: audio.id.toString()).collect { remote ->
+                val lines = remote.toWordLyricLines().sortedBy { it.startMs }
                 _lyrics.value = lines
                 _hasLyrics.value = lines.isNotEmpty()
-                _rawLyricsText.value = text ?: ""
-                _translatedLyrics.value = emptyList()
-                _romanizedLyrics.value = emptyList()
+                _rawLyricsText.value = remote.rawText
+                _translatedLyrics.value = remote.translatedLines.toSecondaryWordLines()
+                _romanizedLyrics.value = remote.romanizedLines.toSecondaryWordLines()
             }
+        } else {
+            val text = withContext(Dispatchers.IO) { LyricsStore.loadLyrics(context, audio.filePath) }
+            val lines = if (text.isNullOrBlank()) emptyList() else LrcParser.parse(text).toWordLyricLines()
+            _lyrics.value = lines
+            _hasLyrics.value = lines.isNotEmpty()
+            _rawLyricsText.value = text ?: ""
         }
     }
 
@@ -680,6 +667,7 @@ class PlayViewModel @Inject constructor(
         val audio = uiState.value.playerState.currentAudio ?: return
         viewModelScope.launch {
             withContext(Dispatchers.IO) { LyricsStore.saveLyrics(context, audio.filePath, text) }
+            if (playerManager.state.value.currentAudio?.let(::audioSongKey) != audioSongKey(audio)) return@launch
             val lines = LrcParser.parse(text).toWordLyricLines()
             _lyrics.value = lines
             _hasLyrics.value = lines.isNotEmpty()

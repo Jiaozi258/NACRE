@@ -1,4 +1,5 @@
 package com.asmrhelper.ui.games
+import com.asmrhelper.ui.theme.*
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -99,7 +100,7 @@ internal fun GomokuScreen(onClose: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkSurface)
+            .then(if (Ios) Modifier.iosPage() else Modifier.background(DarkSurface))
             .statusBarsPadding()
             .padding(horizontal = 20.dp)
     ) {

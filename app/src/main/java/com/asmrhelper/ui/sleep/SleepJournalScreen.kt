@@ -1,4 +1,5 @@
 package com.asmrhelper.ui.sleep
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.studio.*
@@ -42,7 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.asmrhelper.ui.theme.AppWindow as Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.asmrhelper.R
@@ -70,7 +71,7 @@ fun SleepJournalScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .pageBackground()
+            .pageBackground().navigationBarsPadding()
     ) {
         // Header
         Row(
@@ -172,7 +173,8 @@ fun SleepJournalScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start=12.dp,end=12.dp,top=4.dp,
+                    bottom=if (com.asmrhelper.ui.discover.LocalFloatingPlayer.current) 102.dp else 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(state.entries, key = { it.id }) { entry ->

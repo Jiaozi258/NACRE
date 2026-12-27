@@ -91,7 +91,7 @@ import coil.compose.AsyncImage
 }
 @Composable internal fun Group(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).panel()
-        .then(if (Illustrated) Modifier else Modifier.background(DarkSurface,RoundedCornerShape(22.dp))).padding(15.dp), content = content)
+        .then(if (Ios || Illustrated) Modifier else Modifier.background(DarkSurface,RoundedCornerShape(22.dp))).padding(15.dp), content = content)
 }
 @Composable internal fun Hint(text: String) {
     Text(text, color = TextSecondary, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 6.dp))
@@ -291,7 +291,7 @@ private fun PureWindow(s: Studio) {
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             mode == PlaybackMode.MUSIC.ordinal -> AudioReactiveBackground(
                 audio?.coverUrl,s.vm,Modifier.fillMaxSize(),bg,s.vm.visualizerEnabled.collectAsStateWithLifecycle().value && LocalAppearance.current.motion["music_layer"] < 2,contrast,
-                audio?.filePath?.takeUnless { it.startsWith("http") }, state.backgroundImagePath,blurCustomImage = blur)
+                audio?.filePath?.takeUnless { it.startsWith("http") }, state.backgroundImagePath,blurCustomImage = blur, motionActive = !Ios || state.playerState.isPlaying)
             state.hypnosisEnabled -> HypnosisBackground(HypnosisBgType.fromIndex(state.hypnosisBgType),Modifier.fillMaxSize())
             state.backgroundImagePath != null -> AsyncImage(model=state.backgroundImagePath,contentDescription=null,
                 onSuccess = { ready() }, onError = { ready() },

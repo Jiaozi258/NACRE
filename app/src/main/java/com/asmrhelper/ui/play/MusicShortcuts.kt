@@ -33,6 +33,38 @@ internal fun MusicShortcuts(timer: () -> Unit, quality: () -> Unit, effects: () 
             Triple(Icons.Filled.Info, R.string.menu_song_info, info)
         )
         val pinned = layoutOrder(LocalStudio.current.musicOrder,true).filter { it.second }
+        if (Ios) {
+            // Labels wrap without removing hit targets on small screens or enlarged text.
+            val fontScale=androidx.compose.ui.platform.LocalDensity.current.fontScale
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns=when {
+                    maxWidth.value/fontScale < 215f -> 2
+                    maxWidth.value/fontScale < 300f || pinned.size>4 -> if (pinned.size==4) 2 else 3
+                    else -> 4
+                }
+                Column {
+                    pinned.chunked(columns).forEach { group ->
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            group.forEach { (id,_) ->
+                                val (icon,name,action)=actions[id]
+                                Column(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                    .clickable(onClick=action).padding(vertical=8.dp),
+                                    horizontalAlignment=Alignment.CenterHorizontally) {
+                                    Box(Modifier.size(42.dp).iosGlass(21.dp,inset=true),contentAlignment=Alignment.Center) {
+                                        Icon(icon,null,Modifier.size(21.dp),tint=TextPrimary)
+                                    }
+                                    Text(stringResource(name),Modifier.padding(top=6.dp),fontSize=12.sp,
+                                        lineHeight=16.sp,textAlign=TextAlign.Center,color=TextPrimary)
+                                }
+                            }
+                        }
+                    }
+                    if (pinned.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical=6.dp),
+                        thickness=.5.dp,color=TextPrimary.copy(.16f))
+                }
+            }
+            return@Column
+        }
         pinned.chunked(if (pinned.size > 4) 3 else 4).forEach { group ->
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                 group.forEach { (id,_) ->

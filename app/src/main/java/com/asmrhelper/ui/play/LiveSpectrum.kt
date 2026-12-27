@@ -197,7 +197,7 @@ internal fun SpectrumEntry(vm: PlayViewModel, modifier: Modifier) {
     }
     if (expanded) Dialog(onDismissRequest = { expanded = false },
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(DarkBackground).safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize().then(if (Ios) Modifier.pageBackground() else Modifier.background(DarkBackground)).safeDrawingPadding()) {
             TextButton({ expanded = false }) {
                 Text(stringResource(R.string.common_back), color = TextPrimary)
             }

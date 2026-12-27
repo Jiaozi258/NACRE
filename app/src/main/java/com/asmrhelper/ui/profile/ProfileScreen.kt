@@ -121,7 +121,7 @@ fun ProfileScreen(
     Scaffold(
         modifier = modifier.pageBackground(),
         topBar = {
-            TopAppBar(
+            com.asmrhelper.ui.components.PageHeader(
                 title = { Text(stringResource(R.string.profile_title)) },
                 actions = {
                     if (Styled) PearlIcon(Icons.Filled.Settings, stringResource(R.string.settings_title),
@@ -131,13 +131,13 @@ fun ProfileScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
-                    scrolledContainerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    containerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    scrolledContainerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
                     titleContentColor = TextPrimary
                 )
             )
         },
-        containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
+        containerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
     ) { padding ->
         if (Styled) Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {

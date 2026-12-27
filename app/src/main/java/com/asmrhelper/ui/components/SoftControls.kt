@@ -1,6 +1,9 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package com.asmrhelper.ui.components
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.MoreHoriz
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -35,6 +38,15 @@ fun PearlIcon(
     icon: ImageVector, label: String, onClick: () -> Unit,
     modifier: Modifier = Modifier, primary: Boolean = false
 ) {
+    if (Ios) {
+        val more = icon === Icons.Filled.MoreHoriz || icon === Icons.Filled.Settings || icon === Icons.Filled.Tune
+        val surface = if (primary || more) Modifier.themeAction(50.dp,true,false,main=primary,
+            control=more,onClick=onClick) else Modifier.clickable(role=Role.Button,onClick=onClick)
+        Box(modifier.size(if(primary) 60.dp else 46.dp).then(surface),contentAlignment=Alignment.Center) {
+            PearlGlyph(icon,label,TextPrimary,Modifier.size(if(primary) 33.dp else 25.dp))
+        }
+        return
+    }
     if (Illustrated) {
         val button = if (primary || Style == ThemeStyle.GLASS) Modifier.themeAction(
             48.dp, enabled = true, selected = false, control = true, main = primary, onClick = onClick
@@ -68,6 +80,19 @@ private fun PearlGlyph(icon: ImageVector, label: String, tint: Color, modifier: 
 @Composable
 fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier,
               colors: SwitchColors = SwitchDefaults.colors()) {
+    if (Ios) {
+        val progress by animateFloatAsState(if (checked) 1f else 0f,
+            if(LowMotion) snap() else spring(.73f,580f),label="switch travel")
+        val track = androidx.compose.ui.graphics.lerp(TextPrimary.copy(.21f),Color(0xFF32C76B),progress.coerceIn(0f,1f))
+        Box(modifier.then(if(onCheckedChange==null) Modifier else Modifier.toggleable(
+            checked,role=Role.Switch,onValueChange=onCheckedChange)).size(52.dp,48.dp), contentAlignment=Alignment.Center) {
+            Box(Modifier.size(51.dp,31.dp).background(track,CircleShape).padding(2.dp)) {
+                Box(Modifier.offset { androidx.compose.ui.unit.IntOffset((20.dp.toPx()*progress).toInt(),0) }
+                    .size(27.dp).background(Color.White,CircleShape))
+            }
+        }
+        return
+    }
     if (!Styled) {
         Switch(checked, onCheckedChange, modifier, colors = colors)
         return
@@ -84,6 +109,8 @@ fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
     }
 }
 
+internal val LocalGroupedSettings = staticCompositionLocalOf { false }
+
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -92,7 +119,10 @@ fun AppCard(
     border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    if (Styled) {
+    if (LocalGroupedSettings.current) {
+        Column(modifier.padding(vertical=4.dp).clip(RoundedCornerShape(18.dp))
+            .background(DarkSurface.copy(.94f)),content=content)
+    } else if (Styled) {
         Column(modifier.padding(vertical = 5.dp).panel(24.dp, 4.dp)
             .clip(themeShape(24.dp)), content = content)
     } else Card(modifier = modifier, shape = shape, colors = colors, border = border, content = content)
@@ -137,7 +167,7 @@ fun AppField(
         textStyle = textStyle, label = label, placeholder = placeholder, leadingIcon = leadingIcon,
         trailingIcon = trailingIcon, singleLine = singleLine, maxLines = maxLines, minLines = minLines,
         visualTransformation = visualTransformation, shape = if (Styled) themeShape(16.dp) else shape,
-        colors = if (!Soft) colors else OutlinedTextFieldDefaults.colors(
+        colors = if (!Ios && !Soft) colors else OutlinedTextFieldDefaults.colors(
             focusedBorderColor = LocalAccentColor.current.copy(alpha = 0.35f),
             unfocusedBorderColor = Color.Transparent, focusedContainerColor = Color.Transparent,
             unfocusedContainerColor = Color.Transparent, cursorColor = LocalAccentColor.current,
@@ -148,7 +178,12 @@ fun AppField(
 
 @Composable
 fun AppMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    if (Illustrated) DropdownMenu(expanded, onDismissRequest, shape = themeShape(20.dp),
+    if (Ios) {
+        if (expanded) TrackModal()
+        DropdownMenu(expanded,onDismissRequest,shape=RoundedCornerShape(21.dp),
+            containerColor=Color.Transparent,tonalElevation=0.dp,shadowElevation=0.dp,
+            modifier=Modifier.iosGlass(21.dp,opaque=true).iosTaps(),content=content)
+    } else if (Illustrated) DropdownMenu(expanded, onDismissRequest, shape = themeShape(20.dp),
         containerColor = DarkSurface, tonalElevation = 0.dp, shadowElevation = 0.dp,
         modifier = Modifier.themeEntrance().panel(20.dp, opaque = true), content = content)
     else if (Soft) DropdownMenu(expanded, onDismissRequest, shape = RoundedCornerShape(20.dp),
@@ -180,23 +215,23 @@ fun AppSlider(
             onValueChangeFinished = onValueChangeFinished, colors = colors)
         return
     }
-    val accent = LocalAccentColor.current
+    val accent = if (Ios && scrubbing!=null) TextPrimary else LocalAccentColor.current
     Slider(value, onValueChange, modifier, valueRange = valueRange, steps = steps,
         onValueChangeFinished = onValueChangeFinished,
         thumb = {
-            val thumb = Modifier.size(16.dp)
+            val thumb = Modifier.size(if(Ios && scrubbing!=null) 11.dp else if(Ios) 21.dp else 16.dp)
             val animated = if (scrubbing == null || LowMotion) thumb else {
                 val scale by animateFloatAsState(if (scrubbing) 1.27f else 1f,
                     tween(if (scrubbing) 85 else 155), label = "seek thumb")
                 thumb.graphicsLayer { scaleX = scale; scaleY = scale }
             }
             Box(animated
-                .softSurface(12.dp, 2.dp).background(accent, themeShape(12.dp)))
+                .then(if(Ios) Modifier else Modifier.softSurface(12.dp, 2.dp)).background(if (Ios && scrubbing==null) Color.White else accent, themeShape(12.dp)))
         },
         track = {
             val fraction = ((it.value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
                 .coerceAtLeast(0.00001f)).coerceIn(0f, 1f)
-            Box(Modifier.fillMaxWidth().height(6.dp).softSurface(3.dp, 1.6.dp, true).clip(themeShape(3.dp)).then(if (Illustrated) Modifier.background(TextHint.copy(.25f)) else Modifier)) {
+            Box(Modifier.fillMaxWidth().height(if(Ios) 5.dp else 6.dp).then(if(Ios) Modifier.background(TextPrimary.copy(.22f),CircleShape) else Modifier.softSurface(3.dp, 1.6.dp, true)).clip(themeShape(3.dp)).then(if (Illustrated) Modifier.background(TextHint.copy(.25f)) else Modifier)) {
                 Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(accent.copy(alpha = 0.86f)))
             }
         })

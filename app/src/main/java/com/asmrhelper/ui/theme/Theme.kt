@@ -22,6 +22,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.font.FontFamily
 
 // Keep visible hardware-keyboard focus without drawing a touch target on pointer down.
+private object SilentFeedback : androidx.compose.ui.hapticfeedback.HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: androidx.compose.ui.hapticfeedback.HapticFeedbackType) = Unit
+}
+
 private object FocusOnly : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): androidx.compose.ui.node.DelegatableNode = object : Modifier.Node(), DrawModifierNode {
         private var focused = false
@@ -102,12 +106,15 @@ fun ASMRHelperTheme(
         outlineVariant = appColors.textSecondary.copy(alpha = .3f)
     ) else colorScheme
     val corner = style.panelRadius
-    val shapes = if (style.illustrated) Shapes(
+    val ios = appearance.glass.enabled
+    val inter = if (appearance.glass.inter) androidx.compose.runtime.remember { interFamily() } else customFontFamily
+    val shapes = if (ios) Shapes(RoundedCornerShape(10.dp), RoundedCornerShape(14.dp),
+        RoundedCornerShape(20.dp), RoundedCornerShape(25.dp), RoundedCornerShape(30.dp)) else if (style.illustrated) Shapes(
         RoundedCornerShape((corner / 4).dp), RoundedCornerShape((corner / 2).dp),
         RoundedCornerShape(corner.dp), RoundedCornerShape(corner.dp), RoundedCornerShape(corner.dp)
     ) else Shapes()
     CompositionLocalProvider(
-        LocalContentColor provides (if (style.illustrated) appColors.textPrimary else LocalContentColor.current),
+        LocalContentColor provides (if (ios || style.illustrated) appColors.textPrimary else LocalContentColor.current),
         LocalThemeColors provides appColors,
         LocalThemeAccent provides accent,
         LocalAppColors provides appColors,
@@ -117,12 +124,16 @@ fun ASMRHelperTheme(
         MaterialTheme(
             colorScheme = scheme,
             shapes = shapes,
-            typography = style.typography(customFontFamily),
+            typography = if (ios) appTypography(inter) else style.typography(inter),
             content = {
                 CompositionLocalProvider(
+                    androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.bodyLarge,
+                    androidx.compose.ui.platform.LocalHapticFeedback provides
+                        if (ios && !appearance.glass.feedback) SilentFeedback
+                        else androidx.compose.ui.platform.LocalHapticFeedback.current,
                     LocalIndication provides FocusOnly,
                     androidx.compose.material3.LocalRippleConfiguration provides null,
-                    content = content
+                    content = { GlassHost(content) }
                 )
             }
         )

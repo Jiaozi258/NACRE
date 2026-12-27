@@ -49,7 +49,7 @@ internal fun PigeonScreen(close:()->Unit) {
     Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false,
         dismissOnClickOutside=false)) {
         BackHandler { back() }
-        Column(Modifier.fillMaxSize().background(DarkBackground).safeDrawingPadding().imePadding()
+        Column(Modifier.fillMaxSize().then(if (Ios) Modifier.pageBackground() else Modifier.background(DarkBackground)).safeDrawingPadding().imePadding()
             .padding(horizontal=18.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 TextButton(onClick=::back) { Text(if(drawer.isEmpty()) "收起" else "返回",color=TextSecondary) }
@@ -93,6 +93,8 @@ internal fun PigeonScreen(close:()->Unit) {
                         drawer=="种子" -> {
                             Heading("输入数字种子")
                             OutlinedTextField(value=seed,onValueChange={seed=it.trim().take(20)},singleLine=true,
+                                modifier=Modifier.iosGlass(16.dp,inset=true),
+                                shape=if (Ios) themeShape(16.dp) else androidx.compose.material3.OutlinedTextFieldDefaults.shape,
                                 label={Text("种子")},isError=seed.isNotBlank() && seed.toLongOrNull()==null)
                             seed.toLongOrNull()?.let { value ->
                                 Option("沿旧路线出发","不继承遗物") { save(nest.start(value,choice,true)) }

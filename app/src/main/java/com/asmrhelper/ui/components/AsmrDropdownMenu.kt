@@ -1,4 +1,6 @@
 package com.asmrhelper.ui.components
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.foundation.layout.*
 
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.ui.graphics.TransformOrigin
@@ -71,6 +73,23 @@ fun AsmrDropdownMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
+    if (Ios) {
+        Box(modifier.padding(end=14.dp,top=6.dp)) {
+            PearlIcon(Icons.Filled.MoreHoriz,stringResource(R.string.menu_title),{ expanded=true })
+        }
+        if (expanded) PlayerMenuWindow({expanded=false}) {
+            Column {
+                items.filterNot { it.id=="settings" }.forEach { item ->
+                    Row(Modifier.fillMaxWidth().clickable { expanded=false;onItemClick(item) }
+                        .heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(item.label,Modifier.weight(1f),color=TextPrimary)
+                        Icon(Icons.Filled.ChevronRight,null,tint=TextSecondary,modifier=Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+        return
+    }
     if (Styled) {
         Box(modifier.padding(end = 14.dp, top = 6.dp)) {
             IconButton(onClick = { expanded = true }) {

@@ -118,6 +118,8 @@ import com.asmrhelper.ui.theme.TextSecondary
 @Composable
 fun PlayScreen(
     modifier: Modifier = Modifier,
+    pageVisible: Boolean = true,
+    onIosToggle: () -> Unit = {},
     viewModel: PlayViewModel = hiltViewModel(),
     onNavigateToPlaylist: () -> Unit = {},
     onNavigateToLibrary: (Int) -> Unit = {},
@@ -153,7 +155,7 @@ fun PlayScreen(
             .pureGesture()
     ) {
         val showUi = !state.hypnosisEnabled || state.hypnosisUiVisible
-        Box(Modifier.fillMaxSize().lensSource().then(if (base) Modifier.sceneBackdrop(water = true, beat = bassMotion(viewModel)) else Modifier.background(backdrop.brush))) {
+        Box(Modifier.fillMaxSize().lensSource().then(if (base) Modifier.sceneBackdrop(water = true, beat = if (pageVisible && !modalVisible) bassMotion(viewModel) else null, running = pageVisible) else Modifier.background(backdrop.brush))) {
             // Hypnosis background
             if (state.hypnosisEnabled) {
                 HypnosisBackground(
@@ -272,6 +274,10 @@ fun PlayScreen(
                 }
             }
         }
+        PlayerBars(pageVisible,ink.textPrimary)
+        if (Ios) com.asmrhelper.ui.components.ModeToggleButton(
+            com.asmrhelper.domain.model.PlaybackMode.ASMR,onIosToggle,
+            Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top=6.dp,start=16.dp))
         AsmrDropdownMenu(
             items = listOf(
                 MenuItem("library", stringResource(R.string.library_title)),
@@ -425,7 +431,8 @@ fun PlayScreen(
 
             // 播放控制行：上一首 | 播放/暂停 | 下一首
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = if (Ios) Modifier.align(Alignment.CenterHorizontally)
+                    .panel(48.dp,control=true).padding(horizontal=16.dp,vertical=9.dp) else Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {

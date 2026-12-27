@@ -76,30 +76,23 @@ internal fun musicBackdropDark(mode: PlaybackBackgroundMode, path: String?): Boo
     else -> true
 }
 
-/** Preserve cover hues when distinct. A monochrome cover needs a second hue.
- *  Bound brightness before compositing, so moving the colors never flashes behind lyrics. */
+/** Adjust lightness along the source RGB ray without synthesizing new hues. */
 internal fun flowColors(first: Color, second: Color): Pair<Color, Color> {
-    fun hue(c: Color): Float? {
-        val hi = maxOf(c.red,c.green,c.blue)
-        val span = hi - minOf(c.red,c.green,c.blue)
-        if (span < .065f) return null
-        val part = when (hi) {
-            c.red -> (c.green - c.blue) / span
-            c.green -> (c.blue - c.red) / span + 2
-            else -> (c.red - c.green) / span + 4
+    fun tone(c: Color, target: Float): Color {
+        val max = maxOf(c.red,c.green,c.blue)
+        val full = if (max < .015f) Color.White else Color(c.red/max,c.green/max,c.blue/max)
+        val lighten = full.luminance() < target
+        var low = 0f
+        var high = 1f
+        fun shade(x:Float) = if (lighten)
+            Color(full.red+(1-full.red)*x,full.green+(1-full.green)*x,full.blue+(1-full.blue)*x)
+            else Color(full.red*x,full.green*x,full.blue*x)
+        repeat(10) {
+            val mid = (low+high)*.5f
+            if (shade(mid).luminance() < target) low=mid else high=mid
         }
-        return (part * 60f + 360f) % 360f
+        return shade(low)
     }
-    fun tone(angle: Float, value: Float): Color {
-        var color = Color.hsv(angle, .74f, value)
-        while (color.luminance() > .105f) {
-            color = Color(color.red * .94f, color.green * .94f, color.blue * .94f)
-        }
-        return color
-    }
-    val h1 = hue(first) ?: hue(second)?.let { (it + 270f) % 360f }
-        ?: if (first.luminance() > .5f) 195f else 249f
-    val h2 = hue(second)?.takeIf { kotlin.math.abs(it - h1) in 46f..314f }
-        ?: (h1 + 98f) % 360f
-    return tone(h1, .58f) to tone(h2, .87f)
+    return if (first.luminance()>second.luminance()) tone(first,.098f) to tone(second,.023f)
+        else tone(first,.023f) to tone(second,.098f)
 }

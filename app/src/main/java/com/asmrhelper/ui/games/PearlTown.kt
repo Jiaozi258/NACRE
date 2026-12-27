@@ -22,7 +22,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.window.Dialog
+import com.asmrhelper.ui.theme.AppWindow as Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -66,7 +66,7 @@ internal fun PearlTown(close:()->Unit,play:(MiniGame)->Unit) {
         life.repeatOnLifecycle(Lifecycle.State.RESUMED){while(isActive){now=LocalDateTime.now();delay(30000)}}
     }
     Column(Modifier.fillMaxSize().background(navy).systemBarsPadding()){
-        Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.fillMaxWidth().padding(horizontal=8.dp).iosGlass(26.dp,inset=true),verticalAlignment=Alignment.CenterVertically){
             TextButton(onClick=close){Text("‹ 返回",color=sand)}
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
                 Text("珍珠小镇",color=sand,fontWeight=FontWeight.Bold,fontSize=18.sp)
@@ -112,7 +112,7 @@ internal fun PearlTown(close:()->Unit,play:(MiniGame)->Unit) {
             else speech=talk(prefs,id,LocalDateTime.now(),false)
         }
         Dialog(onDismissRequest={active=-1}){
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(sand)
+            Column(Modifier.fillMaxWidth().iosEntrance().clip(RoundedCornerShape(20.dp)).background(sand).iosGlass(20.dp,main=true)
                 .verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     TownPortrait(id,speech.mood,Modifier.size(108.dp))

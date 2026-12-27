@@ -7,7 +7,10 @@ import org.junit.Test
 
 class LyricPerformanceTest {
     @Test fun stylesAreStableAndOldPreferencesAreSafe() {
-        assertEquals(10, Performance.entries.size)
+        assertEquals(6, Performance.entries.size)
+        for (removed in listOf("WHISPER","STILL","VERSE","ORBIT")) {
+            assertSame(Performance.ORIGINAL,Performance.restore(removed))
+        }
         Performance.entries.forEach { assertSame(it,Performance.restore(it.name)) }
         assertSame(Performance.ORIGINAL,Performance.restore(null))
         assertSame(Performance.ORIGINAL,Performance.restore("missing"))
@@ -37,19 +40,65 @@ class LyricPerformanceTest {
     @Test fun wordsHoldThroughSilence() {
         val line = WordLyricLine(100,1200,"星 光",listOf(
             WordLyric(100,300,"星"),WordLyric(800,1200,"光")))
-        assertEquals(0f,sungOffset(line,99),.01f)
-        assertEquals(.5f,sungOffset(line,200),.01f)
-        assertEquals(1f,sungOffset(line,700),.01f)
-        assertEquals(2.5f,sungOffset(line,1000),.01f)
-        assertEquals(3f,sungOffset(line,1300),.01f)
+        assertEquals(0f,WordSweep(line).at(99),.01f)
+        assertEquals(.5f,WordSweep(line).at(200),.01f)
+        assertEquals(1f,WordSweep(line).at(700),.01f)
+        assertEquals(2.5f,WordSweep(line).at(1000),.01f)
+        assertEquals(3f,WordSweep(line).at(1300),.01f)
     }
 
-    @Test fun lineOnlyAndBrokenTimingStayBounded() {
+    @Test fun missingOrBrokenTimingSkipsWordSweep() {
         val line = WordLyricLine(100,500,"abcd")
-        assertEquals(2f,sungOffset(line,300),.01f)
-        assertEquals(4f,sungOffset(line,800),.01f)
-        assertEquals(0f,sungOffset(line,0),.01f)
-        val invalid = line.copy(endMs=100,words=listOf(WordLyric(0,0,"?")))
-        assertTrue(sungOffset(invalid,140).isFinite())
+        assertFalse(WordSweep(line).valid)
+        assertEquals(-1f, WordSweep(line).at(300), .01f)
+        assertFalse(WordSweep(line.copy(words=listOf(WordLyric(0,100,"?")))).valid)
+        assertFalse(WordSweep(line.copy(words=listOf(WordLyric(5,5,"a")))).valid)
+    }
+
+    @Test fun noPrematureLyricsAndNoFabricatedGaps() {
+        val lines = listOf(WordLyricLine(1500,2500,"one"), WordLyricLine(8000,14000,"two"),
+            WordLyricLine(14000,15000,"three"))
+        assertEquals(1500L, gapUntil(lines,0,1000))
+        assertNull(gapUntil(lines,0,1500))
+        assertNull(gapUntil(lines,0,2700))
+        assertEquals(8000L, gapUntil(lines,0,3000))
+        assertNull(gapUntil(lines,1,13000))
+        assertNull(gapUntil(lines,2,22000))
+    }
+
+    @Test fun timedPhrasesCanRepeat() {
+        val line = WordLyricLine(0,500,"ha ha", listOf(WordLyric(0,100,"ha"),WordLyric(300,500,"ha")))
+        val sweep = WordSweep(line)
+        assertEquals(2f,sweep.at(200),.001f)
+        assertEquals(4f,sweep.at(400),.001f)
+    }
+
+    @Test fun smallCorrectionsStayContinuous() {
+        val clock = StageClock()
+        clock.sample(1000,0,true,1f)
+        clock.sample(1160,200,true,1f)
+        assertEquals(1200L,clock.positionAt(200))
+        assertTrue(clock.positionAt(240) in 1201L..1239L)
+        clock.sample(500,300,true,.5f)
+        assertEquals(550L,clock.positionAt(400))
+    }
+
+    @Test fun islandRespondsToSlowDragsAndFlicks() {
+        assertTrue(expandIsland(.7f,0f))
+        assertFalse(expandIsland(.3f,0f))
+        assertTrue(expandIsland(.13f,5f))
+        assertFalse(expandIsland(.88f,-5f))
+    }
+
+    @Test fun captionsStayWithTheirOwnLine() {
+        val lines = listOf(WordLyricLine(100,900,"A"),WordLyricLine(900,1800,"B"))
+        val translation = listOf(WordLyricLine(110,900,"x"),WordLyricLine(100,900,"y"))
+        val romanization = listOf(WordLyricLine(110,120,"z"),WordLyricLine(9900,9999,"late"))
+        val both = com.asmrhelper.util.alignCaptions(lines,com.asmrhelper.util.LyricCaptionMode.BOTH,
+            translation,romanization)
+        assertEquals("y\nz", both[0].text)
+        assertEquals("", both[1].text)
+        assertTrue(com.asmrhelper.util.alignCaptions(lines,com.asmrhelper.util.LyricCaptionMode.OFF,
+            translation,romanization).isEmpty())
     }
 }

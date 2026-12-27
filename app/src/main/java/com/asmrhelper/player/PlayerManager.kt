@@ -421,8 +421,12 @@ class PlayerManager @Inject constructor(
             clearSavedPlayback()
         }
 
+        // UI state may optimistically report playing while a stream is buffering.
+        // Only a decoder callback should wake the suspended position clock.
+        val resumed = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
         mainPlayer.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) resumed.trySend(Unit)
                 if (isPlaying && _state.value.currentAudio?.sourceId == "bilibili") {
                     (musicSourceManager.sourceForId("bilibili") as? BilibiliMusicSource)
                         ?.report(R.string.bili_stream, context.getString(R.string.bili_playing))
@@ -435,6 +439,19 @@ class PlayerManager @Inject constructor(
                 // 持久化播放状态，供进程被杀后判断是否应续播
                 if (isRememberPlaybackEnabled()) {
                     prefs.edit().putBoolean("was_playing", isPlaying).apply()
+                }
+            }
+
+            // Also publish paused seeks and newly prepared durations while
+            // the periodic playback clock is suspended.
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
+                    events.contains(Player.EVENT_TIMELINE_CHANGED) ||
+                    events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
+                    events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)) {
+                    val position = player.currentPosition.coerceAtLeast(0)
+                    val duration = player.duration.takeIf { it > 0 }
+                    _state.update { it.copy(progressMs=position,durationMs=duration ?: it.durationMs) }
                 }
             }
 
@@ -489,6 +506,7 @@ class PlayerManager @Inject constructor(
         // Keep isBackgroundPlaying in sync with actual background player state
         backgroundPlayer.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) resumed.trySend(Unit)
                 _state.update { it.copy(isBackgroundPlaying = isPlaying) }
             }
         })
@@ -527,21 +545,15 @@ class PlayerManager @Inject constructor(
                         saveLastPosition(current)
                     }
                 }
-                delay(200L)
-            }
-        }
-
-        // ── 结尾淡出模式：歌曲接近结尾时渐出并停止 ──
-        scope.launch {
-            while (true) {
-                delay(200L)
-                if (pendingFadeOutAtEnd && mainPlayer.isPlaying) {
-                    val dur = mainPlayer.duration
-                    val pos = mainPlayer.currentPosition
-                    if (dur > 0L && dur - pos < fadeOutDurationMs) {
-                        pendingFadeOutAtEnd = false
-                        startPauseRamp((dur - pos).coerceAtLeast(1L))
-                    }
+                // Share one clock with the end-of-track fade. Don't keep polling
+                // either decoder five times a second when both are stopped.
+                if (pendingFadeOutAtEnd && mainPlayer.isPlaying && dur > 0L && dur-current < fadeOutDurationMs) {
+                    pendingFadeOutAtEnd = false
+                    startPauseRamp((dur-current).coerceAtLeast(1L))
+                }
+                if (playing) delay(200L) else {
+                    resumed.receive()
+                    tick=android.os.SystemClock.elapsedRealtime()
                 }
             }
         }
@@ -670,6 +682,8 @@ class PlayerManager @Inject constructor(
     private var sliceEndMs: Long = -1L
 
     /** 设置播放速度（保留当前音调） */
+    internal val mediaSpeed: Float get() = mainPlayer.playbackParameters.speed
+
     fun setPlaybackSpeed(speed: Float) {
         val p = mainPlayer.playbackParameters
         val pitch = p?.pitch ?: 1f

@@ -6,14 +6,10 @@ import kotlin.math.abs
 internal enum class Performance(val zh: String, val en: String, val description: String, val hint: String) {
     ORIGINAL("原生", "Original", "保留逐句弹出与滑动歌词", "Original pop or scroll"),
     DEPTH("景深", "Depth", "弹簧滚动，前后句渐隐虚化", "Spring scrolling with soft focus"),
-    GLOW("流光", "Glow", "字词依次旋转点亮，整句轻浮", "Rotating highlights and a gentle drift"),
-    WHISPER("倾诉", "Whisper", "散文式断行，斜体重音与缓慢推近", "Intimate lines with italic emphasis"),
-    STILL("静止", "Still", "三行居中，关闭歌词动效", "Three centered lines without motion"),
-    POSTER("莫奈", "Monet", "封面与歌词并排，底部跟随已有频谱", "Cover poster with live spectrum when enabled"),
+    GLOW("流光", "Glow", "随歌声点亮字词，长音轻轻上浮", "Timed highlights and a gentle lift"),
+    POSTER("莫奈", "Monet", "自适应音乐海报与实时频谱", "Cover poster with live spectrum when enabled"),
     CLOCK("时计", "Clock", "封面表盘与弧形歌词，拖动选句", "Cover dial with curved lines, drag to seek"),
-    SCATTER("心象", "Fragments", "散落的字词随歌声聚合", "Scattered letters gather in time"),
-    VERSE("商籁", "Sonnet", "镂空标题、短线与诗稿边框", "Outlined type and editorial rules"),
-    ORBIT("回环", "Orbit", "歌词沿倾斜的环轨推进", "Lines orbit a tilted ellipse");
+    SCATTER("心象", "Fragments", "短语交错入场，随歌声停驻", "Phrases drift into focus");
 
     fun label(english: Boolean) = if (english) en else zh
     companion object {
@@ -27,40 +23,78 @@ internal class StageClock {
     private var at = 0L
     private var running = false
     private var speed = 1f
+    private var correction = 0L
 
     fun sample(position: Long, now: Long, playing: Boolean, rate: Float) {
         val estimate = positionAt(now)
         val delta = position - estimate
-        base = if (!playing || !running || speed != rate || abs(delta) > 110) position
-            else estimate + delta / 4
+        val jump = !playing || !running || speed != rate || abs(delta) > 110
+        base = if (jump) position else estimate
+        correction = if (jump) 0L else delta.coerceIn(-32L,32L)
         at = now
         running = playing
         speed = rate
     }
-    fun positionAt(now: Long) = base + if (running) ((now - at).coerceIn(0L, 350L) * speed).toLong() else 0L
-}
-
-internal fun stageProgress(line: WordLyricLine, time: Long): Float {
-    if (time < line.startMs) return 0f
-    val span = (line.endMs - line.startMs).coerceAtLeast(1)
-    return ((time - line.startMs).toFloat() / span).coerceIn(0f, 1f)
-}
-
-// Return the fractional UTF-16 offset reached by the singer, including pauses between words.
-internal fun sungOffset(line: WordLyricLine, time: Long): Float {
-    val text = line.text
-    if (line.words.isEmpty()) return stageProgress(line, time) * text.length
-    var cursor = 0
-    for (word in line.words) {
-        if (time < word.startMs) return cursor.toFloat()
-        val start = text.indexOf(word.text, cursor)
-        if (start < 0) return stageProgress(line, time) * text.length
-        cursor = start + word.text.length
-        if (time < word.endMs) return start + word.text.length *
-            ((time - word.startMs).toFloat() / (word.endMs - word.startMs).coerceAtLeast(1))
+    fun positionAt(now: Long): Long {
+        if (!running) return base
+        val dt = (now - at).coerceIn(0L, 350L)
+        return base + (dt * speed + correction * dt.coerceAtMost(200) / 200f).toLong()
     }
-    return text.length.toFloat()
 }
+
+// Resolve timed words once per visible line. Invalid timings use a whole-line fade.
+internal class WordSweep(line: WordLyricLine) {
+    private val words = line.words
+    private val length = line.text.length
+    private val offsets = IntArray(words.size)
+    val valid: Boolean
+
+    init {
+        var cursor = 0
+        var last = Long.MIN_VALUE
+        var ok = words.isNotEmpty()
+        for (i in words.indices) {
+            val word = words[i]
+            val start = line.text.indexOf(word.text, cursor)
+            if (start < 0 || word.text.isEmpty() || word.endMs <= word.startMs || word.startMs < last) {
+                ok = false
+                break
+            }
+            offsets[i] = start
+            cursor = start + word.text.length
+            last = word.startMs
+        }
+        valid = ok
+    }
+
+    fun at(time: Long): Float {
+        if (!valid) return -1f
+        var lo = 0
+        var hi = words.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (words[mid].startMs <= time) lo = mid + 1 else hi = mid
+        }
+        if (lo == 0) return 0f
+        val i = lo - 1
+        val word = words[i]
+        if (time >= word.endMs && lo == words.size) return length.toFloat()
+        return offsets[i] + word.text.length *
+            ((time - word.startMs).toFloat() / (word.endMs - word.startMs)).coerceIn(0f, 1f)
+    }
+}
+
+internal fun gapUntil(lines: List<WordLyricLine>, i: Int, now: Long): Long? {
+    val line = lines.getOrNull(i) ?: return null
+    if (now < line.startMs) return line.startMs
+    val next = lines.getOrNull(i+1)?.startMs ?: return null
+    val end = line.words.lastOrNull()?.endMs ?: line.endMs
+    if (end <= line.startMs || next - end < 3200L || now < end + 400L || now >= next) return null
+    return next
+}
+
+internal fun expandIsland(fraction: Float, velocity: Float) =
+    fraction + velocity.coerceIn(-6f,6f) * .105f >= .5f
 
 // Upper bound also handles simultaneous lines (e.g. a duet) consistently with currentLineIndex.
 internal fun stageLine(lines: List<WordLyricLine>, position: Long): Int {

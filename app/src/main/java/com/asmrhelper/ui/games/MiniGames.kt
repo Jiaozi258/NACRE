@@ -1,4 +1,5 @@
 package com.asmrhelper.ui.games
+import com.asmrhelper.ui.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -220,7 +221,7 @@ private fun Game2048Screen(onClose: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkSurface)
+            .then(if (Ios) Modifier.iosPage() else Modifier.background(DarkSurface))
             .statusBarsPadding()
             .padding(horizontal = 20.dp)
     ) {
@@ -393,10 +394,11 @@ private fun MinesweeperScreen(onClose: () -> Unit) {
     TownResult(3,gameOver || won,if(won)1 else -1,if(won)mines else 0)
     if(choosing){
         var choice by remember { mutableIntStateOf(mines) }
-        androidx.compose.material3.AlertDialog(onDismissRequest={choosing=false},title={ Text("雷数 · $choice") },
+        com.asmrhelper.ui.components.AppAlertDialog(onDismissRequest={choosing=false},title={ Text("雷数 · $choice") },
             text={Column {
                 Text("9 × 9 棋盘，首格安全。确认后重新开局。")
-                androidx.compose.material3.Slider(choice.toFloat(),{choice=it.toInt()},valueRange=1f..80f,steps=78)
+                if (Ios) com.asmrhelper.ui.components.AppSlider(choice.toFloat(),{choice=it.toInt()},valueRange=1f..80f,steps=78)
+                else androidx.compose.material3.Slider(choice.toFloat(),{choice=it.toInt()},valueRange=1f..80f,steps=78)
             }},confirmButton={TextButton(onClick={
                 mines=choice;prefs.edit().putInt("mines",mines).apply();restart();choosing=false
             }){ Text("重新开局") }},dismissButton={TextButton(onClick={choosing=false}){Text("取消")}})
@@ -431,7 +433,7 @@ private fun MinesweeperScreen(onClose: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkSurface)
+            .then(if (Ios) Modifier.iosPage() else Modifier.background(DarkSurface))
             .statusBarsPadding()
             .padding(horizontal = 20.dp)
     ) {
@@ -541,7 +543,8 @@ internal fun GameTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 8.dp),
+            .padding(top = 8.dp, bottom = 8.dp)
+            .then(if (Ios) Modifier.iosGlass(24.dp).padding(horizontal=10.dp) else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(

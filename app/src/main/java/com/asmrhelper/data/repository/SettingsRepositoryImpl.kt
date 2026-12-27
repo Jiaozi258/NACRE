@@ -474,8 +474,9 @@ class SettingsRepositoryImpl @Inject constructor(
     private val _lyricCaptionMode = MutableStateFlow(prefs.getInt("lyric_caption_mode", 0))
     override fun getLyricCaptionMode(): Flow<Int> = _lyricCaptionMode
     override suspend fun setLyricCaptionMode(mode: Int) {
-        prefs.edit().putInt("lyric_caption_mode", mode.coerceIn(0, 2)).apply()
-        _lyricCaptionMode.value = mode.coerceIn(0, 2)
+        val value = mode.coerceIn(0, com.asmrhelper.util.LyricCaptionMode.entries.lastIndex)
+        prefs.edit().putInt("lyric_caption_mode", value).apply()
+        _lyricCaptionMode.value = value
     }
 
     private val _appFontPath = MutableStateFlow(prefs.getString("app_font_path", null))

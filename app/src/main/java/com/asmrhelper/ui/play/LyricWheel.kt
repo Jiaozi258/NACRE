@@ -1,5 +1,7 @@
 package com.asmrhelper.ui.play
 
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateTo
 import androidx.compose.foundation.gestures.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -41,7 +43,8 @@ internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Mod
     onSeek:((Long)->Unit)?=null,onExit:(()->Unit)?=null,shadow:Boolean=false,
     depth: Float? = null, wordClock: LongState? = null) {
     val state=rememberLazyListState()
-    val index=lines.currentLineIndex(progressMs).coerceAtLeast(0)
+    val momentum = remember(lines) { mutableFloatStateOf(0f) }
+    val index=stageLine(lines,progressMs)
     val dragged by state.interactionSource.collectIsDraggedAsState()
     val quiet=LowMotion
     val lens=style==LyricScrollStyle.FISHEYE
@@ -51,7 +54,10 @@ internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Mod
     val exit by rememberUpdatedState(onExit)
     var browsing by remember { mutableStateOf(false) }
     LaunchedEffect(dragged) {
-        if (dragged) browsing=true
+        if (dragged) {
+            browsing=true
+            momentum.floatValue=0f
+        }
         else if (browsing) {
             while(state.isScrollInProgress) delay(100)
             delay(3000)
@@ -64,14 +70,26 @@ internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Mod
         val height=with(density){maxHeight.toPx()}
         val linePx=with(density){(fontSize*lineSpacing).sp.toPx()+12.dp.toPx()}
         val pad=maxHeight*.5f
-        LaunchedEffect(index,browsing,lines,height,linePx,activeCaption) {
+        LaunchedEffect(index,browsing,lines,height,linePx,activeCaption,captions,quiet) {
             if(browsing || dragged || index !in lines.indices)return@LaunchedEffect
             val visible=state.layoutInfo.visibleItemsInfo.firstOrNull{it.index==index}
             val offset=visible?.size?.div(2) ?: (linePx/2).roundToInt()
-            if(quiet || visible==null) state.scrollToItem(index,offset)
-            else if (depth != null) state.animateScrollBy(visible.offset + visible.size*.5f,
-                spring(dampingRatio=.81f,stiffness=145f))
-            else state.animateScrollToItem(index,offset)
+            if (quiet || visible == null) {
+                momentum.floatValue = 0f
+                state.scrollToItem(index,offset)
+            } else if (depth != null) {
+                val target = visible.offset + visible.size*.5f
+                val speed = momentum.floatValue.takeIf { it*target > 0f } ?: 0f
+                state.scroll {
+                    var last = 0f
+                    AnimationState(0f, speed).animateTo(target, spring(.84f,166f)) {
+                        scrollBy(value-last)
+                        last = value
+                        momentum.floatValue = velocity
+                    }
+                }
+                momentum.floatValue = 0f
+            } else state.animateScrollToItem(index,offset)
             val current=state.layoutInfo.visibleItemsInfo.firstOrNull{it.index==index} ?: return@LaunchedEffect
             val adjust=current.offset+current.size*.5f
             if(abs(adjust)>1 && !dragged) {
@@ -82,19 +100,21 @@ internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Mod
             userScrollEnabled=onSeek!=null) {
             itemsIndexed(lines){ i,line ->
                 val current=i==index
-                val sub=if(captions.isNotEmpty())captions.captionFor(line) else if(current)activeCaption else null
+                val sub=captions.getOrNull(i)?.text ?: if(current)activeCaption else null
                 val seek=onSeek?.let { action -> { action(line.startMs) } }
                 val stage = depth != null && !browsing
                 val distance = if (stage) abs(i-index).coerceAtMost(4) else 0
                 val scale = if (stage && !quiet) animateFloatAsState(if(current) 1.06f else .92f,
                     spring(dampingRatio=.78f,stiffness=165f),label="stageDepth") else null
-                val softness = if (stage && !quiet && distance>0 && android.os.Build.VERSION.SDK_INT >= 31)
+                val opacity = if (stage && !quiet) animateFloatAsState(1f-.185f*distance,
+                    spring(dampingRatio=.92f,stiffness=if(current) 220f else 135f),label="lyricOpacity") else null
+                val softness = if (stage && !quiet && depth!! > 0 && distance>0 && android.os.Build.VERSION.SDK_INT >= 31)
                     Modifier.blur((distance*1.3f*depth!!).dp) else Modifier
                 Column(Modifier.fillMaxWidth().graphicsLayer {
                     if(stage) {
                         scaleX=scale?.value ?: 1f
                         scaleY=scaleX
-                        alpha=1f-.18f*distance
+                        alpha=opacity?.value ?: (1f-.18f*distance)
                     }
                     if(lens) {
                         val info=state.layoutInfo.visibleItemsInfo.firstOrNull{it.index==i}
@@ -117,6 +137,10 @@ internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Mod
                         }.pointerInput(text) {
                             detectTapGestures { pt ->
                                 val layout=geometry[0] ?: return@detectTapGestures
+                                if (pt.y < 0 || pt.y >= layout.size.height) {
+                                    exit?.invoke()
+                                    return@detectTapGestures
+                                }
                                 val row=layout.getLineForVerticalPosition(pt.y)
                                 val rect=layout.getBoundingBox(layout.getOffsetForPosition(pt).coerceIn(0,text.lastIndex))
                                 if(pt.x>=layout.getLineLeft(row) && pt.x<=layout.getLineRight(row) &&
@@ -127,11 +151,13 @@ internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Mod
                             }
                         }
                         val ink = LocalAccentColor.current
-                        val sweeping = current && !translation && stage && wordClock != null
+                        val timing = if (current && !translation && stage && wordClock != null)
+                            remember(line) { WordSweep(line) } else null
+                        val sweeping = timing?.valid == true
                         val light = if (!sweeping) Modifier else Modifier.drawWithContent {
                             drawContent()
                             val layout = geometry[0] ?: return@drawWithContent
-                            val progress = sungOffset(line,wordClock!!.longValue)
+                            val progress = timing!!.at(wordClock!!.longValue)
                             if (progress >= text.length) drawText(layout, color=ink)
                             else if (progress > 0f) {
                                 val pos = progress.toInt()
@@ -146,10 +172,11 @@ internal fun LyricWheel(lines:List<WordLyricLine>, progressMs:Long, modifier:Mod
                         }
                         if(text.isNotBlank())Text(text,
                             color=when{translation->TextSecondary;sweeping->TextPrimary.copy(alpha=.58f);current->ink;else->TextSecondary},
-                            fontSize=(fontSize-if(translation)4 else if(current || lens)0 else 2).coerceAtLeast(10).sp,
-                            fontWeight=if(current&&!translation)FontWeight.Bold else FontWeight.Normal,
+                            fontSize=(fontSize-if(translation)4 else if(current || lens || depth!=null)0 else 2).coerceAtLeast(10).sp,
+                            fontWeight=if((current || depth!=null)&&!translation)FontWeight.Bold else FontWeight.Normal,
                             textAlign=align,lineHeight=(fontSize*lineSpacing).sp, onTextLayout={geometry[0]=it},
                             style=androidx.compose.material3.LocalTextStyle.current.copy(
+                                lineBreak=androidx.compose.ui.text.style.LineBreak.Heading,
                                 shadow=if(shadow)Shadow(Color.Black.copy(.46f),blurRadius=6f) else null),
                             modifier=Modifier.fillMaxWidth().then(hit).then(light))
                     }

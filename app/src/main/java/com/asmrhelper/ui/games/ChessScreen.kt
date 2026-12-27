@@ -54,7 +54,7 @@ internal fun ChessScreen(east:Boolean, close:()->Unit) {
     val light=if(fancy) Color(0xFF436475) else Color(0xFFFFDEA2)
     val dark=if(fancy) Color(0xFF193342) else Color(0xFFAB663C)
     val w=pos.width
-    Column(Modifier.fillMaxSize().background(DarkSurface).systemBarsPadding().verticalScroll(rememberScrollState()).padding(15.dp),
+    Column(Modifier.fillMaxSize().then(if (Ios) Modifier.iosPage() else Modifier.background(DarkSurface)).systemBarsPadding().verticalScroll(rememberScrollState()).padding(15.dp),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
         GameTopBar(if(east)"中国象棋" else "国际象棋","",{history=listOf(Position.start(east));pick=-1},close)
         DifficultySelector(difficulty){difficulty=it}

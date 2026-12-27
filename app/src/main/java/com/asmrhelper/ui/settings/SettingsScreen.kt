@@ -1,4 +1,9 @@
 package com.asmrhelper.ui.settings
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.automirrored.filled.Subject
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material.icons.filled.*
 
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.layout.heightIn
@@ -171,6 +176,7 @@ fun SettingsScreen(
     onBack: () -> Unit = {}
 ) {
     var category by remember { mutableStateOf<SettingsCategory?>(null) }
+    androidx.activity.compose.BackHandler { if (category!=null) category=null else onBack() }
     when (category) {
         null -> SettingsHub(
             onOpen = { category = it },
@@ -190,6 +196,79 @@ fun SettingsScreen(
     }
 }
 
+private data class PreferenceLink(
+    val label: Int, val icon: ImageVector, val color: Color, val open: () -> Unit
+)
+
+@Composable
+private fun IosSettingsHub(
+    onOpen: (SettingsCategory) -> Unit, history: () -> Unit, sources: () -> Unit, back: () -> Unit
+) {
+    val groups = remember(onOpen,history,sources) {
+        fun link(category: SettingsCategory, color: Long, icon: ImageVector = category.icon) =
+            PreferenceLink(category.labelRes,icon,Color(color)) { onOpen(category) }
+        listOf(
+            listOf(link(SettingsCategory.ACCOUNTS,0xFF007AFF),
+                link(SettingsCategory.PERSONAL,0xFF636366,Icons.Filled.Tune),
+                link(SettingsCategory.APPEARANCE,0xFF5856D6)),
+            listOf(link(SettingsCategory.PLAYBACK,0xFFFF375F,Icons.Filled.PlayArrow),
+                link(SettingsCategory.AUDIO_EFFECTS,0xFFAF52DE,Icons.Filled.Equalizer),
+                link(SettingsCategory.AMBIENT,0xFF239D64,Icons.Filled.Nature),
+                link(SettingsCategory.LYRICS,0xFFFF9500,Icons.AutoMirrored.Filled.Subject)),
+            listOf(PreferenceLink(R.string.music_source_settings_title,Icons.Filled.MusicNote,Color(0xFF007AFF),sources),
+                PreferenceLink(R.string.history_title,Icons.Filled.History,Color(0xFF00A7BC),history),
+                link(SettingsCategory.STORAGE,0xFF8E8E93)),
+            listOf(link(SettingsCategory.ABOUT,0xFF636366))
+        )
+    }
+    Column(Modifier.fillMaxSize().pageBackground().safeDrawingPadding()
+        .verticalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=10.dp)) {
+        IconButton(onClick=back,modifier=Modifier.size(44.dp).iosGlass(22.dp)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack,stringResource(R.string.common_back),tint=TextPrimary)
+        }
+        Text(stringResource(R.string.settings_title),Modifier.padding(start=3.dp,top=10.dp,bottom=18.dp),
+            fontSize=33.sp,lineHeight=40.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.8).sp,color=TextPrimary)
+        groups.forEach { group ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(DarkSurface.copy(.94f))) {
+                group.forEachIndexed { i,link ->
+                    if (i>0) HorizontalDivider(Modifier.padding(start=57.dp),thickness=.5.dp,color=TextPrimary.copy(.15f))
+                    Row(Modifier.fillMaxWidth().clickable(onClick=link.open).heightIn(min=52.dp)
+                        .padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.size(30.dp).background(link.color,RoundedCornerShape(8.dp)),contentAlignment=Alignment.Center) {
+                            Icon(link.icon,null,Modifier.size(20.dp),tint=Color.White)
+                        }
+                        Text(stringResource(link.label),Modifier.weight(1f).padding(horizontal=13.dp),
+                            color=TextPrimary,fontSize=16.sp,lineHeight=21.sp)
+                        Icon(Icons.Filled.ChevronRight,null,Modifier.size(20.dp),tint=TextPrimary.copy(.34f))
+                    }
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun MaterialPreferences() {
+    val prefs = glassPrefs
+    var editor by remember { mutableStateOf(false) }
+    if (editor) com.asmrhelper.ui.components.GlassEditor { editor=false }
+    Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp)
+        .clip(RoundedCornerShape(17.dp)).background(DarkSurface.copy(.94f))) {
+        Row(Modifier.fillMaxWidth().clickable { editor=true }.padding(16.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            Text(tr("玻璃与材质","Glass & material"),Modifier.weight(1f),color=TextPrimary)
+            Icon(Icons.Filled.ChevronRight,null,tint=TextSecondary)
+        }
+        HorizontalDivider(Modifier.padding(start=16.dp),thickness=.5.dp,color=TextPrimary.copy(.14f))
+        Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            Text(tr("按钮触觉反馈","Button haptics"),Modifier.weight(1f),color=TextPrimary)
+            Switch(checked=prefs.feedback,onCheckedChange=prefs::haptics)
+        }
+    }
+}
+
 // ── 设置首页（分类入口） ──────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -200,10 +279,14 @@ private fun SettingsHub(
     onNavigateToMusicSources: () -> Unit,
     onBack: () -> Unit
 ) {
+    if (Ios) {
+        IosSettingsHub(onOpen,onNavigateToHistory,onNavigateToMusicSources,onBack)
+        return
+    }
     Scaffold(
         modifier = Modifier.pageBackground(),
         topBar = {
-            TopAppBar(
+            com.asmrhelper.ui.components.PageHeader(
                 title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -211,13 +294,13 @@ private fun SettingsHub(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
-                    scrolledContainerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    containerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    scrolledContainerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
                     titleContentColor = TextPrimary
                 )
             )
         },
-        containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
+        containerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
     ) { padding ->
         Column(
             modifier = Modifier
@@ -268,10 +351,28 @@ private fun SubScreenScaffold(
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    if (Ios) {
+        Column(Modifier.fillMaxSize().pageBackground().safeDrawingPadding()) {
+            Box(Modifier.fillMaxWidth().heightIn(min=52.dp),contentAlignment=Alignment.Center) {
+                IconButton(onClick=onBack,modifier=Modifier.align(Alignment.CenterStart).padding(start=10.dp).size(42.dp).iosGlass(21.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft,stringResource(R.string.common_back),
+                        Modifier.size(28.dp),tint=TextPrimary)
+                }
+                Text(title,Modifier.padding(horizontal=58.dp),textAlign=TextAlign.Center,
+                    color=TextPrimary,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
+            }
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.asmrhelper.ui.components.LocalGroupedSettings provides true) {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    .padding(bottom=32.dp),content=content)
+            }
+        }
+        return
+    }
     Scaffold(
         modifier = Modifier.pageBackground(),
         topBar = {
-            TopAppBar(
+            com.asmrhelper.ui.components.PageHeader(
                 title = { Text(title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -279,13 +380,13 @@ private fun SubScreenScaffold(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
-                    scrolledContainerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    containerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
+                    scrolledContainerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground,
                     titleContentColor = TextPrimary
                 )
             )
         },
-        containerColor = if (Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
+        containerColor = if (Ios || Illustrated) androidx.compose.ui.graphics.Color.Transparent else DarkBackground
     ) { padding ->
         Column(
             modifier = Modifier
@@ -293,8 +394,12 @@ private fun SubScreenScaffold(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
-            content = content
-        )
+        ) {
+            val column=this
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.asmrhelper.ui.components.LocalGroupedSettings provides Ios
+            ) { column.content() }
+        }
     }
 }
 
@@ -329,6 +434,16 @@ private fun PersonalPreferenceScreen(
     }
 
     SubScreenScaffold(title = stringResource(R.string.category_personal), onBack = onBack) {
+        val appearance = LocalAppearance.current
+        SectionHeader(Icons.Filled.Swipe,tr("切页动画","Page transition"))
+        Card(Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
+            Column(Modifier.padding(horizontal=14.dp,vertical=12.dp)) {
+                SettingsSegments(listOf(tr("平直","Slide"),tr("翻页","Turn"),tr("推叠","Stack")),
+                    appearance.pageMotion,appearance::changePageMotion)
+                if (LowMotion) Text(tr("减少动态效果已开启，当前使用平直切换","Reduced motion uses the slide transition"),
+                    Modifier.padding(top=8.dp),fontSize=12.sp,color=TextSecondary)
+            }
+        }
         MusicInteractionSettings()
         ScreenAwakeSettings()
         com.asmrhelper.ui.games.TownOptions()
@@ -424,7 +539,8 @@ private fun PersonalPreferenceScreen(
                 )
             }
 
-            HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+            HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
             // 后台播放保活（电池优化白名单）
             val isWhitelisted = BatteryOptimizationHelper.isWhitelisted(context)
@@ -459,7 +575,8 @@ private fun PersonalPreferenceScreen(
                 Icon(Icons.Filled.ChevronRight, null, tint = TextHint, modifier = Modifier.size(20.dp))
             }
 
-            HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+            HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
             // 锁屏界面展示
             Row(
@@ -488,6 +605,7 @@ private fun PersonalPreferenceScreen(
                     )
                 )
             }
+            WallpaperOptions(showOnLockScreen,isPrivacyMode)
         }
 
         SectionSpacer()
@@ -503,7 +621,9 @@ private fun PersonalPreferenceScreen(
             border = HairlineBorder
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Row(
+                if (Ios) SettingsSegments(listOf(stringResource(R.string.language_follow_system),stringResource(R.string.language_zh),stringResource(R.string.language_en)),appLanguage) {
+                    if (it!=appLanguage) { viewModel.setAppLanguage(it); (context as? Activity)?.recreate() }
+                } else Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -575,7 +695,8 @@ private fun PersonalPreferenceScreen(
                 )
             }
 
-            HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+            HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
             // 清除最近任务时结束进程
             Row(
@@ -635,7 +756,8 @@ private fun PersonalPreferenceScreen(
                 )
             }
 
-            HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+            HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
             // 隐藏状态栏
             Row(
@@ -843,7 +965,10 @@ private fun PlaybackSettingsScreen(
             border = HairlineBorder
         ) {
             var loopMenuExpanded by remember { mutableStateOf(false) }
-            Row(
+            if (Ios) SettingsChoice(stringResource(R.string.settings_default_loop),
+                    LoopMode.entries.map { stringResource(it.displayNameRes()) },
+                    LoopMode.entries.indexOf(loopMode),Modifier.padding(horizontal=16.dp,vertical=3.dp)) { viewModel.setLoopMode(LoopMode.entries[it]) }
+                else Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { loopMenuExpanded = true }
@@ -897,7 +1022,10 @@ private fun PlaybackSettingsScreen(
             border = HairlineBorder
         ) {
             var fadeOutMenuExpanded by remember { mutableStateOf(false) }
-            Row(
+            if (Ios) SettingsChoice(stringResource(R.string.settings_fade_out_mode),
+                    listOf(stringResource(R.string.settings_fade_current),stringResource(R.string.settings_fade_end)),
+                    fadeOutMode,Modifier.padding(horizontal=16.dp,vertical=3.dp)) { viewModel.setFadeOutMode(it) }
+                else Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { fadeOutMenuExpanded = true }
@@ -1184,10 +1312,12 @@ private fun AppearanceSettingsScreen(
     val appFontPath by viewModel.appFontPath.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showFontDialog by remember { mutableStateOf(false) }
+    val fontPreference = glassPrefs
     val fontLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val imported = AppFont.importFont(context, uri)
             if (imported != null) {
+                fontPreference.font(false)
                 viewModel.setAppFontPath(imported)
                 Toast.makeText(context, R.string.settings_font_imported, Toast.LENGTH_SHORT).show()
                 (context as? Activity)?.recreate()
@@ -1200,12 +1330,14 @@ private fun AppearanceSettingsScreen(
     SubScreenScaffold(title = stringResource(R.string.category_appearance), onBack = onBack) {
         Box(Modifier.padding(horizontal = 16.dp)) { Entry(Panel.BACKDROP) }
         val look = LocalAppearance.current
+        com.asmrhelper.ui.components.InterfacePicker()
+        if (Ios) MaterialPreferences()
         StylePicker()
         com.asmrhelper.ui.play.CoverOptions()
         com.asmrhelper.ui.play.PlayerChoice("fish_power", R.string.option_fish)
         if (Style == ThemeStyle.FRESH) com.asmrhelper.ui.play.PlayerChoice("season", R.string.option_season)
         SectionHeader(icon = Icons.Filled.Palette, title = stringResource(R.string.settings_appearance_section))
-        if (!Styled || Soft) Card(
+        if (!Illustrated) Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1225,7 +1357,9 @@ private fun AppearanceSettingsScreen(
                     fontSize = 12.sp
                 )
                 Spacer(Modifier.height(12.dp))
-                Row(
+                if (Ios) SettingsSegments(listOf(stringResource(R.string.theme_follow_system),stringResource(R.string.theme_light),stringResource(R.string.theme_dark)),if (Soft) look.motion["pearl_mode"] else themeMode) {
+                    if (look.soft) look.motion["pearl_mode"]=it else viewModel.setThemeMode(it)
+                } else Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -1467,7 +1601,7 @@ private fun AppearanceSettingsScreen(
                 Column {
                     Text(stringResource(R.string.settings_font_type), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
                     Text(
-                        if (currentFont == null) stringResource(R.string.settings_font_follow_system) else File(currentFont).name,
+                        if (fontPreference.inter) "Inter" else if (currentFont == null) stringResource(R.string.settings_font_follow_system) else File(currentFont).name,
                         color = LocalAccentColor.current,
                         fontSize = 13.sp,
                         fontWeight = themeWeight(FontWeight.SemiBold)
@@ -1488,6 +1622,7 @@ private fun AppearanceSettingsScreen(
                 Column {
                     TextButton(
                         onClick = {
+                            fontPreference.font(false)
                             viewModel.setAppFontPath(null)
                             showFontDialog = false
                             (context as? Activity)?.recreate()
@@ -1496,10 +1631,18 @@ private fun AppearanceSettingsScreen(
                     ) {
                         Text(
                             stringResource(R.string.settings_font_follow_system),
-                            color = if (appFontPath == null) LocalAccentColor.current else TextSecondary,
+                            color = if (!fontPreference.inter && appFontPath == null) LocalAccentColor.current else TextSecondary,
                             fontSize = 14.sp,
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                    TextButton(onClick = {
+                        fontPreference.font(true)
+                        showFontDialog = false
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Inter   ·   NACRE  09:41", Modifier.fillMaxWidth(),
+                            fontFamily = remember { interFamily() },
+                            color = if (fontPreference.inter) LocalAccentColor.current else TextSecondary)
                     }
                     TextButton(
                         onClick = {
@@ -1571,7 +1714,8 @@ private fun StorageSettingsScreen(
                 Icon(Icons.Filled.ChevronRight, null, tint = TextHint)
             }
 
-            HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+            HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
             Row(
                 modifier = Modifier
@@ -1593,7 +1737,8 @@ private fun StorageSettingsScreen(
                 Icon(Icons.Filled.ChevronRight, null, tint = TextHint)
             }
 
-            HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+            HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
             Row(
                 modifier = Modifier
@@ -1699,7 +1844,8 @@ private fun AmbientSettingsScreen(
             }
 
             if (ambientAudios.isNotEmpty()) {
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
                 ambientAudios.forEach { path ->
                     val name = File(path).name
                     val isSelected = selectedAmbient == path
@@ -1733,7 +1879,8 @@ private fun AmbientSettingsScreen(
                             )
                         }
                     }
-                    HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 16.dp))
+                    HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
                 }
             }
         }
@@ -1793,7 +1940,10 @@ private fun LyricsSettingsScreen(
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 var modeExpanded by remember { mutableStateOf(false) }
-                Row(
+                if (Ios) SettingsChoice(stringResource(R.string.lyric_mode),
+                    listOf(stringResource(R.string.lyric_mode_jump),stringResource(R.string.lyric_mode_scroll)),
+                    lyricsMode) { viewModel.setLyricsMode(it) }
+                else Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { modeExpanded = true },
@@ -1821,10 +1971,14 @@ private fun LyricsSettingsScreen(
                     }
                 }
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                    thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(vertical=8.dp))
 
                 var scrollStyleExpanded by remember { mutableStateOf(false) }
-                Row(
+                if (Ios) SettingsChoice(stringResource(R.string.lyrics_scroll_style),
+                    listOf(stringResource(R.string.lyrics_scroll_style_flat),stringResource(R.string.lyrics_scroll_style_fisheye)),
+                    lyricsScrollStyle) { viewModel.setLyricsScrollStyle(it) }
+                else Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { scrollStyleExpanded = true },
@@ -1852,7 +2006,8 @@ private fun LyricsSettingsScreen(
                     }
                 }
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                    thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(vertical=8.dp))
 
                 Text(
                     stringResource(R.string.settings_lyrics_mode_immersive),
@@ -1877,7 +2032,8 @@ private fun LyricsSettingsScreen(
                     colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
                 )
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                    thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(vertical=8.dp))
 
                 Text(
                     stringResource(R.string.settings_lyrics_mode_normal),
@@ -1902,7 +2058,8 @@ private fun LyricsSettingsScreen(
                     colors = SliderDefaults.colors(thumbColor = LocalAccentColor.current, activeTrackColor = LocalAccentColor.current)
                 )
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                    thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(vertical=8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1920,10 +2077,14 @@ private fun LyricsSettingsScreen(
                     )
                 }
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                    thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(vertical=8.dp))
 
                 var displayAreaExpanded by remember { mutableStateOf(false) }
-                Row(
+                if (Ios) SettingsChoice(stringResource(R.string.settings_lyrics_display_area),
+                    listOf(stringResource(R.string.settings_lyrics_area_top),stringResource(R.string.settings_lyrics_area_full)),
+                    lyricsDisplayArea) { viewModel.setLyricsDisplayArea(it) }
+                else Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { displayAreaExpanded = true },
@@ -1947,10 +2108,14 @@ private fun LyricsSettingsScreen(
                     }
                 }
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                    thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(vertical=8.dp))
 
                 var alignmentExpanded by remember { mutableStateOf(false) }
-                Row(
+                if (Ios) SettingsChoice(stringResource(R.string.settings_lyrics_alignment),
+                    listOf(stringResource(R.string.settings_lyrics_align_center),stringResource(R.string.settings_lyrics_align_left),stringResource(R.string.settings_lyrics_align_right)),
+                    lyricsAlignment) { viewModel.setLyricsAlignment(it) }
+                else Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { alignmentExpanded = true },
@@ -2077,7 +2242,8 @@ private fun AudioEffectsSettingsScreen(
             }
 
             if (triggerEnabled) {
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Text(stringResource(R.string.settings_trigger_threshold, triggerThreshold), color = TextPrimary, fontSize = 14.sp)
@@ -2095,7 +2261,8 @@ private fun AudioEffectsSettingsScreen(
                     )
                 }
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
                 Column(
                     modifier = Modifier
@@ -2121,7 +2288,8 @@ private fun AudioEffectsSettingsScreen(
                     }
                 }
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
                 Column(
                     modifier = Modifier
@@ -2152,7 +2320,8 @@ private fun AudioEffectsSettingsScreen(
                     }
                 }
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
                 Column(
                     modifier = Modifier
@@ -2194,7 +2363,8 @@ private fun AudioEffectsSettingsScreen(
                     }
                 }
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Text(stringResource(R.string.settings_particle_count, triggerParticleCount), color = TextPrimary, fontSize = 14.sp)
@@ -2213,7 +2383,8 @@ private fun AudioEffectsSettingsScreen(
                     )
                 }
 
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
                 val cooldownSec = triggerCooldownMs / 1000f
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -2342,7 +2513,8 @@ private fun AudioEffectsSettingsScreen(
             }
 
             if (hypnosisEnabled) {
-                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
                 Column(
                     modifier = Modifier
@@ -2397,7 +2569,8 @@ private fun AboutSettingsScreen(onBack: () -> Unit) {
         ) {
             AboutRow(label = stringResource(R.string.settings_version_info), value = "NACRE $versionName")
 
-            HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+            HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
             Row(
                 modifier = Modifier
@@ -2422,11 +2595,13 @@ private fun AboutSettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+            HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
             AboutRow(label = stringResource(R.string.settings_license), value = "Kotlin (Apache 2.0)\nAndroid (Apache 2.0)\nMaterial3 (Apache 2.0)")
 
-            HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+            HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
+                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
 
             Row(
                 modifier = Modifier
@@ -2522,9 +2697,9 @@ private fun SettingsEntryRow(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(DarkSurface),
+                .size(if (Ios) 34.dp else 40.dp)
+                .clip(RoundedCornerShape(if (Ios) 10.dp else 12.dp))
+                .background(if (Ios) LocalAccentColor.current.copy(.18f) else DarkSurface),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, null, tint = LocalAccentColor.current, modifier = Modifier.size(22.dp))
@@ -2539,7 +2714,51 @@ private fun SettingsEntryRow(
 }
 
 @Composable
+private fun SettingsSegments(labels:List<String>,active:Int,select:(Int)->Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(TextPrimary.copy(.08f)).padding(3.dp)) {
+        labels.forEachIndexed { index,label ->
+            val selected=active==index
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                .background(if(selected) DarkSurface else Color.Transparent)
+                .selectable(selected,role=androidx.compose.ui.semantics.Role.RadioButton) { select(index) }
+                .heightIn(min=40.dp).padding(horizontal=3.dp,vertical=5.dp),contentAlignment=Alignment.Center) {
+                Text(label,fontSize=14.sp,lineHeight=17.sp,textAlign=TextAlign.Center,
+                    fontWeight=if(selected) FontWeight.SemiBold else FontWeight.Normal,color=TextPrimary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsChoice(label:String, options:List<String>, active:Int, modifier:Modifier=Modifier, select:(Int)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clickable { expanded=!expanded }.heightIn(min=48.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            Text(label,Modifier.weight(1f),color=TextPrimary,fontSize=16.sp)
+            Text(options.getOrNull(active).orEmpty(),Modifier.padding(start=6.dp),fontSize=14.sp,color=TextSecondary)
+            Icon(if(expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.UnfoldMore,null,
+                Modifier.padding(start=6.dp).size(17.dp),tint=TextSecondary)
+        }
+        if (expanded) options.forEachIndexed { i,option ->
+            HorizontalDivider(thickness=.5.dp,color=TextPrimary.copy(.1f))
+            Row(Modifier.fillMaxWidth().selectable(i==active,role=androidx.compose.ui.semantics.Role.RadioButton) {
+                expanded=false; select(i)
+            }.heightIn(min=46.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text(option,Modifier.weight(1f),color=TextPrimary,fontSize=15.sp)
+                if(i==active) Icon(Icons.Filled.Check,null,Modifier.size(20.dp),tint=LocalAccentColor.current)
+            }
+        }
+    }
+}
+
+@Composable
 private fun SectionHeader(icon: ImageVector, title: String) {
+    if (Ios) {
+        Text(title,Modifier.padding(start=30.dp,end=22.dp,top=18.dp,bottom=4.dp),
+            color=TextSecondary,fontSize=13.sp,fontWeight=FontWeight.Medium)
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2584,13 +2803,21 @@ private fun MusicInteractionSettings() {
                 Row(Modifier.fillMaxWidth().selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton) {
                     studio.changeLyricsEntry(key)
                 }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.RadioButton(selected, onClick = null)
-                    Text(stringResource(label), Modifier.padding(start = 12.dp), color = TextSecondary)
+                    if (!Ios) androidx.compose.material3.RadioButton(selected, onClick = null)
+                    Text(stringResource(label), Modifier.weight(1f).padding(start=if(Ios) 0.dp else 12.dp),color=if(Ios) TextPrimary else TextSecondary)
+                    if (Ios && selected) Icon(Icons.Filled.Check,null,Modifier.size(20.dp),tint=LocalAccentColor.current)
                 }
             }
             HorizontalDivider(color = DarkSurfaceVariant)
             Text(stringResource(R.string.music_collapse), Modifier.padding(top = 14.dp), color = TextPrimary)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            if (Ios) {
+                val delays=listOf(2,3,5,10,0)
+                Spacer(Modifier.height(9.dp))
+                SettingsSegments(delays.map { if (it==0) stringResource(R.string.music_never)
+                    else stringResource(R.string.music_seconds,it) },delays.indexOf(studio.collapseSeconds)) {
+                    studio.changeCollapse(delays[it])
+                }
+            } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                 listOf(2, 3, 5, 10, 0).forEach { seconds ->
                     val selected = studio.collapseSeconds == seconds
                     TextButton({ studio.changeCollapse(seconds) }) {
@@ -2612,6 +2839,7 @@ private fun ScreenAwakeSettings() {
         colors = CardDefaults.cardColors(containerColor = DarkSurface), border = HairlineBorder) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             listOf(AwakePage.MUSIC to R.string.awake_music, AwakePage.LYRICS to R.string.awake_lyrics,
+                AwakePage.IMMERSIVE to R.string.awake_immersive,
                 AwakePage.PURE to R.string.awake_pure, AwakePage.ASMR to R.string.awake_asmr
             ).forEach { (page, label) ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -29,7 +29,6 @@ class AsmrApplication : Application() {
      */
     private fun ensureNotificationChannel() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val existing = nm.getNotificationChannel(Constants.NOTIFICATION_CHANNEL_ID)
         val targetImportance = NotificationManager.IMPORTANCE_HIGH
 
         // Build the desired channel config
@@ -45,23 +44,8 @@ class AsmrApplication : Application() {
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         }
 
-        val needsRecreate = existing == null
-            || existing.importance < targetImportance   // upgrade → must recreate
-            || existing.shouldVibrate() != desired.shouldVibrate()
-            || existing.lockscreenVisibility != desired.lockscreenVisibility
-
-        if (needsRecreate) {
-            if (existing != null) nm.deleteNotificationChannel(Constants.NOTIFICATION_CHANNEL_ID)
-            nm.createNotificationChannel(desired)
-            android.util.Log.i("AsmrApp", "Notification channel (re)created: importance=$targetImportance")
-        } else if (existing.importance > targetImportance) {
-            // Downgrade: createNotificationChannel preserves higher importance,
-            // so we must recreate.
-            nm.deleteNotificationChannel(Constants.NOTIFICATION_CHANNEL_ID)
-            nm.createNotificationChannel(desired)
-        } else {
-            // Channel exists with correct importance — just update properties
-            nm.createNotificationChannel(desired)
-        }
+        // Never remove and recreate the user's channel on startup. Its visibility,
+        // importance and vibration may have been explicitly changed in Settings.
+        nm.createNotificationChannel(desired)
     }
 }

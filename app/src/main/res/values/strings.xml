@@ -567,6 +567,7 @@
     <string name="settings_battery_not_whitelisted">关闭电池优化可防止切后台或息屏后被系统强行停止播放</string>
     <string name="settings_battery_find_hint">请在列表中找到 NACRE 并关闭电池优化</string>
     <string name="settings_open_failed">无法打开设置: %s</string>
+    <string name="nacre_wallpaper">NACRE · 锁屏封面</string>
     <string name="settings_lock_screen">锁屏界面展示</string>
     <string name="settings_lock_screen_desc">开启后，音频信息将在锁屏界面可见</string>
     <string name="settings_auto_play">自动播放</string>
@@ -656,7 +657,7 @@
     <string name="settings_bg_duo_lilac">丁香双色</string>
     <string name="settings_bg_tri_aurora">极光三色</string>
     <string name="settings_bg_tri_candy">糖果三色</string>
-    <string name="settings_font_type">文字类型</string>
+    <string name="settings_font_type">界面字体</string>
     <string name="settings_font_follow_system">跟随系统</string>
     <string name="settings_font_import">导入字体 (.ttf/.otf)</string>
     <string name="settings_font_imported">字体已导入</string>
@@ -969,7 +970,7 @@
     <string name="profile_local_save">保存昵称</string>
     <string name="profile_local_clear">清除本机资料</string>
     <string name="profile_local_cleared">已清除本机资料</string>
-    <string name="ui_style">界面风格</string>
+    <string name="ui_style">主题风格</string>
     <string name="ui_motion">减少动态效果</string>
     <string name="ui_liquid">果冻时代</string>
     <string name="ui_fresh">日系清新</string>
@@ -1044,7 +1045,7 @@
     <string name="more_tracks">加载更多结果</string>
     <string name="discovery_retry">加载失败，请重试</string>
     <string name="awake_title">屏幕常亮</string>
-    <string name="awake_music">MUSIC 主页（含沉浸模式）</string>
+    <string name="awake_music">MUSIC 主页</string>
     <string name="awake_lyrics">MUSIC 歌词页</string>
     <string name="awake_pure">纯净模式</string>
     <string name="awake_asmr">ASMR 主页</string>
@@ -1120,5 +1121,7 @@
     <string name="asmr_spatial_off">空间音效已关闭</string>
     <string name="asmr_spatial_on">空间音效 · %1$s</string>
     <string name="pure_hint">双击画面或按返回键退出</string>
-    <string name="lyric_stage">演出</string>
+    <string name="lyric_stage">歌词演出</string>
+    <string name="awake_immersive">沉浸模式</string>
+    <string name="lyric_caption_both">翻译与罗马音</string>
 </resources>

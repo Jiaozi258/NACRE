@@ -14,7 +14,7 @@ import kotlin.math.*
 
 // A stage retains only the current verse and its immediate neighbours. Never cache bitmaps per lyric.
 private class Block(val text: CharSequence, size: Float, width: Float, height: Float,
-                    alignment: Layout.Alignment, face: Typeface, spacing: Float, shadow: Boolean) {
+                    alignment: Layout.Alignment, face: Typeface, spacing: Float, private val shadow: Boolean) {
     val ink = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         typeface = face
         textSize = size
@@ -22,20 +22,25 @@ private class Block(val text: CharSequence, size: Float, width: Float, height: F
     }
     val layout: StaticLayout = StaticLayout.Builder.obtain(text, 0, text.length, ink, width.toInt().coerceAtLeast(1))
         .setAlignment(alignment).setIncludePad(true).setLineSpacing(0f, spacing)
-        .setMaxLines(14).setEllipsize(TextUtils.TruncateAt.END).build()
+        .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
+        .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
     val fit = min(1f, height / layout.height.coerceAtLeast(1))
     val h = layout.height * fit
 
+    fun resetShadow() {
+        if (shadow) ink.setShadowLayer(ink.textSize*.1f,0f,ink.textSize*.035f,0x77000000)
+        else ink.clearShadowLayer()
+    }
+
     fun paint(canvas: Canvas, x: Float, y: Float, color: Int, opacity: Float = 1f,
-              zoom: Float = 1f, outline: Boolean = false, sweep: Float = -1f) {
+              sweep: Float = -1f) {
         if (opacity <= 0f) return
         canvas.save()
         canvas.translate(x, y)
-        canvas.scale(zoom * fit, zoom * fit)
+        canvas.scale(fit, fit)
         canvas.translate(-layout.width * .5f, -layout.height * .5f)
         ink.color = color
         ink.alpha = (opacity * 255).toInt().coerceIn(0,255)
-        ink.style = if (outline) Paint.Style.STROKE else Paint.Style.FILL
         ink.strokeWidth = max(1f, ink.textSize * .022f)
         if (sweep >= 0f && sweep < text.length) {
             val offset = sweep.toInt()
@@ -55,98 +60,117 @@ private class Block(val text: CharSequence, size: Float, width: Float, height: F
     }
 }
 
-private class Letter(val start: Int, val end: Int, val x: Float, val y: Float, val dx: Float, val dy: Float)
+private class Phrase(val start: Int, val end: Int, val x: Float, val y: Float,
+                     val width: Float, val dx: Float, val dy: Float, val arrival: Long)
 
 internal class StageDrawing(
-    private val style: Performance, lines: List<WordLyricLine>, private val index: Int,
+    private val style: Performance, lines: List<WordLyricLine>, index: Int,
     private val w: Float, private val h: Float, font: Float, spacing: Float,
-    alignment: Int, private val color: Int, private val accent: Int, shadow: Boolean
+    alignment: Int, private val color: Int, private val accent: Int, shadow: Boolean,
+    caption: String, title: String, artist: String, private val tint: Int,
+    face: Typeface, boldFace: Typeface
 ) {
     private val line = lines[index]
-    private val x = w / 2
-    private val y = h / 2
+    private val sweep = WordSweep(line)
+    private val clock = style == Performance.CLOCK
+    private val poster = style == Performance.POSTER
+    private val scatter = style == Performance.SCATTER
+    private val wide = w > h
     private val unit = min(w,h)
-    private val size = font.coerceAtMost(unit * .17f)
-    private val serif = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+    private val size = font.coerceAtMost(unit * .15f)
     private val middle = Layout.Alignment.ALIGN_CENTER
-    private val align = when (alignment) {
-        1 -> Layout.Alignment.ALIGN_NORMAL
-        2 -> Layout.Alignment.ALIGN_OPPOSITE
+    private val left = Layout.Alignment.ALIGN_NORMAL
+    private val align = when {
+        clock -> middle
+        poster -> left
+        alignment == 1 -> left
+        alignment == 2 -> Layout.Alignment.ALIGN_OPPOSITE
         else -> middle
     }
-    private fun emphasis(text: String): CharSequence {
-        if (text.isBlank()) return text
-        val boundaries = BreakIterator.getWordInstance()
-        boundaries.setText(text)
-        val anchor = (text.length * (.22f + .18f * (index % 4))).toInt()
-        val start = boundaries.preceding(anchor+1).coerceAtLeast(0)
-        val end = boundaries.following(anchor).takeIf { it > start } ?: text.length
-        return android.text.SpannableString(text).apply {
-            setSpan(android.text.style.StyleSpan(Typeface.BOLD_ITALIC),start,end,
-                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+    private val diameter = min(w*.86f,h*.61f)
+    val coverSize = if (clock) diameter*.58f else if (wide) min(w*.4f,h*.73f) else min(w*.72f,h*.42f)
+    val coverX = if (poster && wide) w*.25f else w*.5f
+    val coverY = if (clock) h*.333f else if (wide) h*.48f else h*.234f
+    val textX = if (poster && wide) w*.742f else w*.5f
+    val textY = if (clock) h*.836f else if (poster) h*(if(wide) .58f else .775f) else h*.5f
+    private val width = w * when {
+        poster && wide -> .446f
+        poster -> .85f
+        scatter -> .78f
+        else -> .92f
     }
-    private val focus = when (style) {
-        Performance.WHISPER -> Block(emphasis(line.text), size*1.13f, w*.72f, h*.73f, Layout.Alignment.ALIGN_NORMAL,
-            Typeface.SERIF, 1.18f, shadow)
-        Performance.VERSE -> Block(line.text, size*1.4f, w*.79f, h*.56f, middle, serif, 1.05f, shadow)
-        Performance.POSTER -> Block(line.text, size*.96f, w*.49f, h*.49f, Layout.Alignment.ALIGN_NORMAL,
-            Typeface.DEFAULT_BOLD, 1.04f, shadow)
-        Performance.CLOCK -> Block(line.text, size*.93f, w*.91f, h*.24f, middle, serif, 1f, shadow)
-        Performance.STILL -> Block(line.text, size, w*.92f, h*.42f, middle, Typeface.DEFAULT_BOLD, 1f, shadow)
-        Performance.ORBIT -> Block(line.text, size*1.14f, w*.83f, h*.35f, middle, Typeface.DEFAULT_BOLD, 1f, shadow)
-        else -> Block(line.text, size*1.21f, w*.85f, h*.72f, align, Typeface.DEFAULT_BOLD,
-            spacing.coerceIn(1f,1.25f), shadow)
+    private val limit = h * when {
+        clock -> .283f
+        poster && wide -> .45f
+        poster -> .242f
+        else -> .81f
     }
-    private val radius = when (style) {
-        Performance.ORBIT -> 3
-        Performance.STILL, Performance.POSTER -> 1
-        else -> 0
-    }
-    private val neighbours = Array(radius*2+1) { slot ->
-        val item = lines.getOrNull(index+slot-radius)
-        val poster = style == Performance.POSTER
-        if (item == null || slot == radius) null else Block(item.text, size * if (poster) .6f else .72f,
-            w * if (poster) .48f else .85f, h * if (style == Performance.ORBIT) .14f else .20f,
-            if (poster) Layout.Alignment.ALIGN_NORMAL else middle, Typeface.DEFAULT, 1f, shadow)
-    }
-    private val letters = ArrayList<Letter>()
+    private val mainSize = size * if (clock || poster) .96f else 1.2f
+    private val focus = Block(line.text,mainSize,width,limit,align,boldFace,
+        spacing.coerceIn(1f,1.23f),shadow)
+    private val sub = if (caption.isBlank()) null else Block(caption,size*.73f,width,limit,align,
+        face,1.08f,shadow)
+    private val extra = if (sub == null) 0f else sub.h + size*.34f
+    private val fit = min(1f,limit / (focus.h + extra).coerceAtLeast(1f))
+    private val heading = if (poster) Block(title,size*.91f,width,h*.087f,left,boldFace,1f,shadow) else null
+    private val byline = if (poster) Block(artist,size*.66f,width,h*.052f,left,face,1f,shadow) else null
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-    private val arc = Path()
-    private val dialSize = min(w*.86f, h*.65f)
-    private val clockY = h*.365f
-    private var label = lines.getOrNull(index+1)?.text.orEmpty()
-    private val number = "%02d".format(index+1)
+    private val phrases = ArrayList<Phrase>()
+    private val upper = Path()
+    private val lower = Path()
+    private val before: String
+    private val after: String
+    private var seconds = -1L
+    private var timeLabel = ""
 
     init {
-        if ((style == Performance.SCATTER || style == Performance.GLOW) && line.text.length <= 110 &&
+        pen.typeface = face
+        if (clock) {
+            val r = diameter*.394f
+            upper.addArc(coverX-r,coverY-r,coverX+r,coverY+r,202f,136f)
+            lower.addArc(coverX-r,coverY-r,coverX+r,coverY+r,158f,-136f)
+            pen.textSize = min(size*.58f,r*.196f)
+            pen.textAlign = Paint.Align.CENTER
+            val paint = TextPaint(pen)
+            fun label(i: Int) = TextUtils.ellipsize(lines.getOrNull(i)?.text.orEmpty(),paint,
+                r*2.12f,TextUtils.TruncateAt.END).toString()
+            before = label(index-1)
+            after = label(index+1)
+        } else {
+            before = ""
+            after = ""
+        }
+        if ((scatter || style == Performance.GLOW) && line.text.length <= 144 &&
             !android.text.BidiFormatter.getInstance().isRtl(line.text)) {
             val layout = focus.layout
             val iterator = BreakIterator.getCharacterInstance()
             iterator.setText(line.text)
             var start = iterator.first()
             var end = iterator.next()
+            var word = 0
+            var wordEnd = line.words.firstOrNull()?.text?.length ?: 0
             while (end != BreakIterator.DONE) {
                 val row = layout.getLineForOffset(start)
-                if (!line.text[start].isWhitespace()) {
+                val ch = line.text[end-1]
+                val boundary = !scatter || end == line.text.length || end == layout.getLineEnd(row) ||
+                    ch in "，。！？、,.!?…" || (end-start >= 5 && (ch.isWhitespace() || ch.code >= 0x3000))
+                if (boundary) {
+                    while (word < line.words.lastIndex && wordEnd <= start) {
+                        word++
+                        wordEnd += line.words[word].text.length
+                    }
+                    val arrival = if (sweep.valid) line.words[word].startMs else line.startMs
                     val px = layout.getPrimaryHorizontal(start) - layout.width*.5f
                     val py = layout.getLineBaseline(row) - layout.height*.5f
-                    val seed = (index*61 + start*137).toFloat()
-                    letters.add(Letter(start,end,px,py,sin(seed)*w*.27f,cos(seed*1.8f)*h*.28f))
+                    val sign = if ((index+phrases.size)%2 == 0) -1f else 1f
+                    phrases.add(Phrase(start,end,px,py,focus.ink.measureText(line.text,start,end),sign*w*.082f,sign*size*.58f,arrival))
+                    start = end
                 }
-                start = end
                 end = iterator.next()
             }
         }
-        if (style == Performance.CLOCK) {
-            val r = dialSize*.43f
-            arc.addArc(x-r,clockY-r,x+r,clockY+r,195f,150f)
-            pen.textSize = min(size*.62f, r*.2f)
-            pen.textAlign = Paint.Align.CENTER
-            pen.typeface = serif
-            label = TextUtils.ellipsize(label, TextPaint(pen), r*2.06f, TextUtils.TruncateAt.END).toString()
-        }
     }
+
     private fun rule(c: Canvas, x1: Float, y1: Float, x2: Float, y2: Float, alpha: Float, wide: Float=1f) {
         pen.color = accent
         pen.alpha = (alpha*255).toInt().coerceIn(0,255)
@@ -154,131 +178,108 @@ internal class StageDrawing(
         c.drawLine(x1,y1,x2,y2,pen)
     }
 
-    fun draw(c: Canvas, time: Long, motion: Float, words: Boolean, bands: FloatArray?) {
-        val p = stageProgress(line,time)
-        val sweep = if (words) sungOffset(line,time) else -1f
-        val arrival = ((time-line.startMs)/520f).coerceIn(0f,1f)
-        val enter = (1-arrival)*(1-arrival)*motion
-        when (style) {
-            Performance.STILL -> {
-                val offset = focus.h*.5f + min(size*.64f,h*.045f)
-                neighbours[0]?.let { it.paint(c,x,y-offset-it.h/2,color,.54f) }
-                focus.paint(c,x,y,color)
-                neighbours[2]?.let { it.paint(c,x,y+offset+it.h/2,color,.54f) }
-            }
-            Performance.GLOW, Performance.SCATTER -> {
-                val scatter = style == Performance.SCATTER
-                if (motion == 0f || letters.isEmpty()) {
-                    focus.paint(c,x,y,color,if (words) .48f else 1f,1f-enter*.07f)
-                    if (words) focus.paint(c,x,y,accent,sweep=sweep)
-                } else {
-                    c.save()
-                    c.translate(x,y+sin(p*6.283f)*unit*.011f*motion)
-                    c.scale(focus.fit,focus.fit)
-                    val ink = focus.ink
-                    var i = 0
-                    while (i < letters.size) {
-                        val letter = letters[i++]
-                        val fraction = if (!words) arrival else ((sweep-letter.start)/(letter.end-letter.start)).coerceIn(0f,1f)
-                        val distance = (1-fraction)*motion
-                        val k = if (scatter) (1-arrival*.76f)*distance else distance
-                        val pop = sin(fraction*PI.toFloat())*motion
-                        c.save()
-                        c.translate(letter.x + if (scatter) letter.dx*k else 0f,
-                            letter.y + if (scatter) letter.dy*k else -pop*size*.14f)
-                        c.rotate(if (scatter) 36*k*sign(letter.dx) else -12f*pop)
-                        if (!scatter && pop > .01f) {
-                            pen.color = accent
-                            pen.alpha = (pop*60).toInt()
-                            c.drawCircle(size*.49f,-size*.46f,size*.76f*pop,pen)
-                        }
-                        ink.color = if (fraction > 0f) accent else color
-                        ink.alpha = (255-110*k).toInt()
-                        c.drawText(line.text,letter.start,letter.end,0f,0f,ink)
-                        c.restore()
-                    }
-                    c.restore()
-                }
-            }
-            Performance.WHISPER -> {
-                val cx = w*(.46f+.045f*(index%3)+.02f*(p-.5f)*motion)
-                val cy = y + enter*size
-                val scale = 1f + (p-.5f)*.08f*motion
-                rule(c,cx-w*.36f,cy-focus.h*.55f,cx-w*(.31f-.18f*p),cy-focus.h*.55f,.85f,2f)
-                focus.paint(c,cx,cy,color,1-enter*.45f,scale)
-                if (words) focus.paint(c,cx,cy,accent,zoom=scale,sweep=sweep)
-            }
-            Performance.POSTER -> {
-                val cx = w*.26f
-                val cy = y+enter*size*.5f
-                neighbours[0]?.let { it.paint(c,cx,cy-focus.h/2-it.h/2-h*.04f,color,.45f) }
-                neighbours[2]?.let { it.paint(c,cx,cy+focus.h/2+it.h/2+h*.04f,color,.57f) }
-                focus.paint(c,cx,cy,color)
-                if (words) focus.paint(c,cx,cy,accent,sweep=sweep)
-                if (bands != null && bands.isNotEmpty()) {
-                    for (i in 0 until 32) {
-                        val a = bands[i*bands.size/32].coerceIn(0f,1f)
-                        val bx = w*(.04f+i*.029f)
-                        rule(c,bx,h*.98f,bx,h*(.973f-.065f*a),.72f,2.5f)
-                    }
-                } else rule(c,w*.04f,h*.96f,w*(.04f+.9f*p),h*.96f,.75f)
-            }
-            Performance.CLOCK -> {
-                val r = dialSize*.5f
-                c.save()
-                c.rotate((p*6f).toInt()*motion,x,clockY)
-                repeat(60) { tick ->
-                    val major = tick%5 == 0
-                    rule(c,x,clockY-r,x,clockY-r*(if (major) .90f else .96f),if (major) .93f else .42f,if (major) 2f else 1f)
-                    c.rotate(6f,x,clockY)
-                }
-                c.restore()
-                pen.color = color
-                pen.style = Paint.Style.FILL
-                if (label.isNotBlank()) c.drawTextOnPath(label,arc,0f,pen.textSize*.55f,pen)
-                c.save()
-                c.rotate(p*360f*motion,x,clockY)
-                rule(c,x,clockY-r*.62f,x,clockY-r*.99f,1f,2.5f)
-                c.restore()
-                focus.paint(c,x,h*.84f,color)
-                if (words) focus.paint(c,x,h*.84f,accent,sweep=sweep)
-            }
-            Performance.VERSE -> {
-                val l = w*.055f
-                val top = y-focus.h*.5f-unit*.074f
-                val bottom = h-top
-                rule(c,l,top,w-l-w*.25f*enter,top,.95f)
-                rule(c,l+w*.25f*enter,bottom,w-l,bottom,.95f)
-                rule(c,l,top,l,top+unit*.06f,.8f)
-                rule(c,w-l,bottom,w-l,bottom-unit*.06f,.8f)
-                pen.color = color
-                pen.textSize = size*.48f
-                pen.typeface = serif
-                c.drawText(number,l,top-size*.19f,pen)
-                focus.paint(c,x,y,color,outline=true)
-                focus.paint(c,x,y,accent,sweep=if(words) sweep else line.text.length*p)
-            }
-            Performance.ORBIT -> {
-                val rx = w*.32f
-                val ry = h*.29f
-                c.save()
-                c.rotate(-10f,x,y)
-                pen.style = Paint.Style.STROKE
-                pen.strokeWidth = unit*.0025f
-                pen.color = accent
-                pen.alpha = 70
-                c.drawOval(x-rx,y-ry,x+rx,y+ry,pen)
-                for (i in 0..6) {
-                    val item = neighbours[i] ?: continue
-                    val angle = (i-3+enter)*.9f
-                    val depth = (1+cos(angle))*.5f
-                    item.paint(c,x+rx*sin(angle),y+ry*cos(angle),color,.2f+.5f*depth,.38f+.29f*depth)
-                }
-                c.restore()
-                focus.paint(c,x+w*.14f*enter,y+h*.12f,color,1f-enter*.38f,1f-enter*.3f)
-                if (words) focus.paint(c,x+w*.14f*enter,y+h*.12f,accent,zoom=1f-enter*.3f,sweep=sweep)
-            }
-            else -> focus.paint(c,x,y,color)
+    private fun dial(c: Canvas, position: Long, duration: Long, resting: Boolean) {
+        val r = diameter*.5f
+        val progress = if (duration > 0) (position.toFloat()/duration).coerceIn(0f,1f) else 0f
+        c.save()
+        c.translate(coverX,coverY)
+        repeat(60) { tick ->
+            val major = tick % 5 == 0
+            rule(c,0f,-r,0f,-r*(if (major) .912f else .96f),
+                if (tick < progress * 60) .98f else if (major) .56f else .27f, if (major) 2f else 1f)
+            c.rotate(6f)
         }
+        c.restore()
+        pen.color = color
+        pen.alpha = 171
+        pen.textSize = min(size*.58f,r*.15445f)
+        if (!resting) {
+            if (before.isNotEmpty()) c.drawTextOnPath(before,upper,0f,pen.textSize*.36f,pen)
+            if (after.isNotEmpty()) c.drawTextOnPath(after,lower,0f,pen.textSize*.36f,pen)
+        }
+        c.save()
+        c.rotate(progress*360f,coverX,coverY)
+        rule(c,coverX,coverY-r*.60f,coverX,coverY-r*.97f,1f,2.1f)
+        c.drawCircle(coverX,coverY-r*.97f,r*.029f,pen)
+        c.restore()
+        if (seconds != position/1000L) {
+            seconds = position/1000L
+            timeLabel = (seconds/60).toString().padStart(2,'0') + ":" + (seconds%60).toString().padStart(2,'0')
+        }
+        pen.textSize = min(size*.74f,h*.034f)
+        pen.color = color
+        c.drawText(timeLabel,coverX,h*.682f,pen)
+    }
+
+    private fun poster(c: Canvas, bands: FloatArray?) {
+        val top = h * if(wide) .12f else .474f
+        heading?.paint(c,textX,top+heading.h*.5f,color)
+        byline?.paint(c,textX,top+heading!!.h+size*.12f+byline.h*.5f,color,.76f)
+        pen.color = tint
+        pen.strokeWidth = unit*.008f
+        c.drawLine(textX-width*.5f,h*.936f,textX-width*.5f+w*.078f,h*.936f,pen)
+        if (bands == null || bands.isEmpty()) return
+        repeat(40) { i ->
+            val level = bands[i*bands.size/40].coerceIn(0f,1f)
+            val bx = textX - width*.5f + width*(.23f+i*.0194f)
+            rule(c,bx,h*.936f,bx,h*(.932f-.049f*level),.75f,2.2f)
+        }
+    }
+
+    private fun fragments(c: Canvas, y: Float, time: Long, motion: Float, offset: Float) {
+        c.save()
+        c.translate(0f,y)
+        c.scale(focus.fit,focus.fit)
+        val ink = focus.ink
+        var i = 0
+        while (i < phrases.size) {
+            val part = phrases[i++]
+            val sung = if (offset < 0) 1f else ((offset-part.start)/(part.end-part.start)).coerceIn(0f,1f)
+            val pulse = if (sung > 0f && sung < 1f) sin(sung*PI.toFloat()) * motion else 0f
+            val lead = if (offset < 0) line.startMs else part.arrival
+            val arrive = ((lead-time)/330f).coerceIn(0f,1f)
+            val drift = if (scatter) (if (lead == line.startMs)
+                (1f-(time-lead)/245f).coerceIn(0f,1f) else arrive) * motion else 0f
+            val x = part.x + part.dx*drift*drift
+            val baseline = part.y + part.dy*drift*drift - pulse*size*(if(scatter) .025f else .106f)
+            ink.color = if (offset < 0) accent else color
+            ink.alpha = ((if (offset < 0) 255 else 145) * (1f-drift*.62f)).toInt()
+            if (sung < 1f || offset < 0) c.drawText(line.text,part.start,part.end,x,baseline,ink)
+            if (offset >= 0f && sung > 0) {
+                ink.color = accent
+                if (pulse > .01f && !scatter) ink.setShadowLayer(size*.26f*pulse,0f,0f,accent)
+                if (sung < 1f) {
+                    c.save()
+                    c.clipRect(x,baseline-mainSize*1.35f,x+part.width*sung,baseline+mainSize*.5f)
+                }
+                c.drawText(line.text,part.start,part.end,x,baseline,ink)
+                if (sung < 1f) c.restore()
+                if (pulse > .01f && !scatter) focus.resetShadow()
+            }
+        }
+        c.restore()
+    }
+
+    fun draw(c: Canvas, time: Long, motion: Float, words: Boolean, bands: FloatArray?,
+             position: Long, duration: Long, resting: Boolean, preview: Boolean) {
+        if (clock) dial(c,position,duration,resting)
+        if (poster) poster(c,bands)
+        if (resting) return
+        val offset = if (words && !preview) sweep.at(time) else -1f
+        val fade = if (preview) 1f else ((time-line.startMs)/260f).coerceIn(0f,1f)
+        val enter = (1-fade)*(1-fade)*motion
+        val opacity = 1f - enter*.48f
+        c.save()
+        c.translate(textX,textY + enter*size*.43f)
+        c.scale(fit,fit)
+        val y = -extra*.5f
+        if (motion > 0f && phrases.isNotEmpty() && (scatter || offset >= 0f)) {
+            fragments(c,y,time,motion,offset)
+        } else {
+            focus.paint(c,0f,y,if (offset < 0f) accent else color,opacity * if (offset < 0f) 1f else .55f)
+            if (offset >= 0f) focus.paint(c,0f,y,accent,sweep=offset)
+        }
+        sub?.paint(c,0f,focus.h*.5f+size*.17f,color,opacity*.83f)
+        c.restore()
     }
 }

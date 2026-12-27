@@ -48,7 +48,9 @@ import org.json.JSONObject
 
 private const val MAX_BACKUP = 8*1024*1024
 private val groups = listOf("appearance","sounds","library","profiles","sleep")
-private val styleKeys = setOf("ui_soft","ui_style","animated_scenes","spectrum_style","reduce_motion","soft_accent","soft_music_base","soft_asmr_base") + com.asmrhelper.ui.theme.PlaybackOptions.ranges.keys
+private val glassRanges = mapOf("glass_light" to 0..200, "glass_blur" to 0..200, "glass_tint" to 0..200,
+    "glass_bend" to 0..250, "ios_background" to 0..2)
+private val styleKeys = glassRanges.keys + setOf("ios_enabled","ios_blur","ios_feedback","ios_motion","ui_inter","ui_soft","ui_style","animated_scenes","spectrum_style","reduce_motion","soft_accent","soft_music_base","soft_asmr_base") + com.asmrhelper.ui.theme.PlaybackOptions.ranges.keys
 private fun AudioEntity.token() = if(sourceId.isNotBlank()) "remote:$sourceId:$sourceSongId"
     else "file:"+filePath.substringAfterLast('/')+":"+durationMs
 private fun JSONArray.values() = (0 until length()).map { getString(it) }
@@ -65,6 +67,7 @@ private suspend fun Studio.export(groups:Set<String>): JSONObject {
         listOf("asmr","music","doubleTap","pure","lyricsEntry","collapseSeconds","awakePages").forEach { key ->
             prefs.all[key]?.let { if(it!="photo") style.put(key,it) }
         }
+        if (style.has("awakePages")) style.put("awakeIndependent", prefs.getBoolean("awakeIndependent", false))
         out.put("appearance",style)
     }
     if("profiles" in groups) out.put("profiles",entries("device:"))
@@ -161,8 +164,12 @@ private suspend fun Studio.merge(data:JSONObject,chosen:Set<String>,apply:Boolea
                 }
                 "awakePages" -> {
                     val value = a.getInt(k)
-                    require(value in 0..15)
-                    if (!prefs.contains(k)) {edit.putInt(k,value);added++} else conflicts++
+                    val independent = a.optBoolean("awakeIndependent", false)
+                    require(value in 0..(if (independent) 31 else 15))
+                    if (!prefs.contains(k)) {
+                        edit.putInt(k,restoreAwake(value, independent)).putBoolean("awakeIndependent", true)
+                        added++
+                    } else conflicts++
                 }
                 "collapseSeconds" -> {
                     val value=a.getInt(k)
@@ -174,7 +181,8 @@ private suspend fun Studio.merge(data:JSONObject,chosen:Set<String>,apply:Boolea
                 in styleKeys -> {
                     if(style().contains(k)) conflicts++
                     else {
-                        if(k in com.asmrhelper.ui.theme.PlaybackOptions.ranges) theme.putInt(k,a.getInt(k).coerceIn(com.asmrhelper.ui.theme.PlaybackOptions.ranges.getValue(k)))
+                        if(k in glassRanges) theme.putInt(k,a.getInt(k).coerceIn(glassRanges.getValue(k)))
+                        else if(k in com.asmrhelper.ui.theme.PlaybackOptions.ranges) theme.putInt(k,a.getInt(k).coerceIn(com.asmrhelper.ui.theme.PlaybackOptions.ranges.getValue(k)))
                         else if(k=="soft_accent" || k=="spectrum_style") theme.putInt(k,a.getInt(k)) else theme.putBoolean(k,a.getBoolean(k))
                         added++
                     }

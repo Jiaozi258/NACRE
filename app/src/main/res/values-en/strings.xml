@@ -574,6 +574,7 @@
     <string name="settings_battery_not_whitelisted">Turn off battery optimization to prevent playback from being stopped in the background</string>
     <string name="settings_battery_find_hint">Find NACRE in the list and turn off battery optimization</string>
     <string name="settings_open_failed">Cannot open settings: %s</string>
+    <string name="nacre_wallpaper">NACRE · Lock screen artwork</string>
     <string name="settings_lock_screen">Show on lock screen</string>
     <string name="settings_lock_screen_desc">When enabled, audio info is shown on the lock screen</string>
     <string name="settings_auto_play">Auto play</string>
@@ -664,7 +665,7 @@
     <string name="settings_bg_duo_lilac">Lilac duo</string>
     <string name="settings_bg_tri_aurora">Aurora tri</string>
     <string name="settings_bg_tri_candy">Candy tri</string>
-    <string name="settings_font_type">Font type</string>
+    <string name="settings_font_type">Interface font</string>
     <string name="settings_font_follow_system">Follow system</string>
     <string name="settings_font_import">Import font (.ttf/.otf)</string>
     <string name="settings_font_imported">Font imported</string>
@@ -980,7 +981,7 @@
     <string name="profile_local_save">Save nickname</string>
     <string name="profile_local_clear">Clear local profile</string>
     <string name="profile_local_cleared">Local profile cleared</string>
-    <string name="ui_style">Interface style</string>
+    <string name="ui_style">Theme</string>
     <string name="ui_motion">Reduce motion</string>
     <string name="ui_liquid">Jelly Era</string>
     <string name="ui_fresh">Japanese fresh</string>
@@ -1055,7 +1056,7 @@
     <string name="more_tracks">Load more results</string>
     <string name="discovery_retry">Could not load results. Please retry.</string>
     <string name="awake_title">Keep screen on</string>
-    <string name="awake_music">MUSIC home and immersive mode</string>
+    <string name="awake_music">MUSIC home</string>
     <string name="awake_lyrics">MUSIC lyrics</string>
     <string name="awake_pure">Pure mode</string>
     <string name="awake_asmr">ASMR home</string>
@@ -1131,5 +1132,7 @@
     <string name="asmr_spatial_off">Spatial audio off</string>
     <string name="asmr_spatial_on">Spatial audio · %1$s</string>
     <string name="pure_hint">Double-tap or go back to exit</string>
-    <string name="lyric_stage">Stage</string>
+    <string name="lyric_stage">Lyric stage</string>
+    <string name="awake_immersive">Immersive mode</string>
+    <string name="lyric_caption_both">Translation and romanization</string>
 </resources>

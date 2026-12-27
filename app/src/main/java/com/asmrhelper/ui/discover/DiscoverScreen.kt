@@ -347,7 +347,7 @@ fun DiscoverScreen(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = discoveryBottom())
                     .clip(RoundedCornerShape(20.dp))
-                    .background(DarkSurface)
+                    .then(if (Ios) Modifier.iosGlass(19.dp,opaque=true) else Modifier.background(DarkSurface))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -478,11 +478,12 @@ private fun DiscoverTabRow(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
+                    .then(if(Ios && selected) Modifier.iosGlass(19.dp,main=true) else Modifier)
                     .background(if (selected && !Styled) accent.copy(alpha = 0.18f) else Color.Transparent)
                     .appleClickable { onSelect(i) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
-                if (Styled && selected) Box(Modifier.align(Alignment.BottomCenter).width(24.dp).height(3.dp)
+                if (!Ios && Styled && selected) Box(Modifier.align(Alignment.BottomCenter).width(24.dp).height(3.dp)
                     .background(accent, RoundedCornerShape(2.dp)))
                 Text(
                     stringResource(labelRes),
@@ -563,6 +564,7 @@ private fun SearchTabRow(selectedIndex: Int, labels: List<Int>, onSelect: (Int) 
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
+                    .then(if(Ios && selected) Modifier.iosGlass(19.dp,main=true) else Modifier)
                     .background(if (selected && !Styled) accent.copy(alpha = 0.18f) else Color.Transparent)
                     .appleClickable { onSelect(i) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -785,23 +787,23 @@ private fun RecommendTab(
             val song = recommendations.first()
             Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)
                 .panel().clip(themeShape())
-                .background(Brush.linearGradient(if (Illustrated) listOf(DarkSurface,DarkSurfaceVariant) else listOf(Color(0xFFF0EDFF), Color(0xFFB4BAF6))))
+                .background(Brush.linearGradient(if (Ios || Illustrated) listOf(DarkSurface,DarkSurfaceVariant) else listOf(Color(0xFFF0EDFF), Color(0xFFB4BAF6))))
                 .appleClickable { onPlay(recommendations, 0) }) {
                 if (!song.coverUrl.isNullOrBlank()) AsyncImage(model = song.coverUrl, contentDescription = null,
                     contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 Row(Modifier.fillMaxWidth().heightIn(min = 144.dp).background(Brush.horizontalGradient(
-                    if (Illustrated) listOf(DarkSurface, DarkSurface.copy(.92f), DarkSurface.copy(.1f)) else listOf(Color(0xFFF1EFFF), Color(0xDDE6E4FF), Color(0x11534CBA)))).padding(20.dp),
+                    if (Ios || Illustrated) listOf(DarkSurface, DarkSurface.copy(.92f), DarkSurface.copy(.1f)) else listOf(Color(0xFFF1EFFF), Color(0xDDE6E4FF), Color(0x11534CBA)))).padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.discover_recommendations), color = if (Illustrated) LocalAccentColor.current else Color(0xFF594BBF),
+                        Text(stringResource(R.string.discover_recommendations), color = if (Ios || Illustrated) LocalAccentColor.current else Color(0xFF594BBF),
                             style = MaterialTheme.typography.labelMedium)
                         Text(song.title, Modifier.padding(vertical = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            color = if (Illustrated) TextPrimary else Color(0xFF2D314C), fontSize = 20.sp, fontWeight = themeWeight(FontWeight.Bold))
-                        Text(song.artist, color = if (Illustrated) TextSecondary else Color(0xFF505574), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            color = if (Ios || Illustrated) TextPrimary else Color(0xFF2D314C), fontSize = 20.sp, fontWeight = themeWeight(FontWeight.Bold))
+                        Text(song.artist, color = if (Ios || Illustrated) TextSecondary else Color(0xFF505574), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(18.dp))
                     Icon(Icons.Filled.PlayArrow, stringResource(R.string.play_play),
-                        Modifier.size(50.dp).background(if (Illustrated) DarkSurface else LocalThemeColors.current.surface, themeShape(26.dp)).padding(10.dp), tint = if (Illustrated) LocalAccentColor.current else Iris)
+                        Modifier.size(50.dp).background(if (Ios || Illustrated) DarkSurface else LocalThemeColors.current.surface, themeShape(26.dp)).padding(10.dp), tint = if (Ios || Illustrated) LocalAccentColor.current else Iris)
                 }
             }
         }
@@ -1350,7 +1352,7 @@ private fun BigCover(coverUrl: String?) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkSurface),
+            .then(if (Ios) Modifier.iosGlass(19.dp,opaque=true) else Modifier.background(DarkSurface)),
         contentAlignment = Alignment.Center
     ) {
         if (coverUrl.isNullOrBlank()) {
@@ -1575,7 +1577,7 @@ private fun VideoRow(song: RemoteSong, onPlay: () -> Unit) {
                 .width(112.dp)
                 .height(63.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(DarkSurface),
+                .then(if (Ios) Modifier.iosGlass(19.dp,opaque=true) else Modifier.background(DarkSurface)),
             contentAlignment = Alignment.Center
         ) {
             if (song.coverUrl.isNullOrBlank()) {
@@ -1652,7 +1654,7 @@ private fun VideoCard(song: RemoteSong, onClick: () -> Unit) {
                 .fillMaxWidth()
                 .height(84.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(DarkSurface),
+                .then(if (Ios) Modifier.iosGlass(19.dp,opaque=true) else Modifier.background(DarkSurface)),
             contentAlignment = Alignment.Center
         ) {
             if (song.coverUrl.isNullOrBlank()) {
@@ -1712,7 +1714,7 @@ private fun RecentRow(entry: PlayHistoryEntity, onPlay: () -> Unit) {
             modifier = Modifier
                 .size(48.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(DarkSurface),
+                .then(if (Ios) Modifier.iosGlass(19.dp,opaque=true) else Modifier.background(DarkSurface)),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Filled.MusicNote, null, tint = TextSecondary, modifier = Modifier.size(22.dp))
@@ -1748,7 +1750,7 @@ private fun Cover(coverUrl: String?) {
         modifier = Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(DarkSurface),
+            .then(if (Ios) Modifier.iosGlass(19.dp,opaque=true) else Modifier.background(DarkSurface)),
         contentAlignment = Alignment.Center
     ) {
         if (coverUrl.isNullOrBlank()) {

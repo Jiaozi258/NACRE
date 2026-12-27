@@ -1,4 +1,5 @@
 package com.asmrhelper.ui.navigation
+import androidx.compose.ui.draw.drawWithContent
 
 import com.asmrhelper.ui.discover.DiscoveryPlayer
 import com.asmrhelper.ui.discover.LocalFloatingPlayer
@@ -10,7 +11,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import com.asmrhelper.ui.theme.*
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -101,14 +105,18 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
 
     // 设置页退出：按来源回到播放页或个人页
     fun backFromSettings() {
-        playSubScreen = null
-        if (settingsFromProfile) scope.launch { pagerState.scrollToPage(2) }
+        if (settingsFromProfile) scope.launch {
+            pagerState.scrollToPage(2)
+            playSubScreen = null
+        } else playSubScreen = null
     }
 
     // 听歌统计页退出：始终回到个人页
     fun backFromListenStats() {
-        playSubScreen = null
-        scope.launch { pagerState.scrollToPage(2) }
+        scope.launch {
+            pagerState.scrollToPage(2)
+            playSubScreen = null
+        }
     }
 
     val playViewModel: PlayViewModel = hiltViewModel()
@@ -156,28 +164,33 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
         }
     }
 
-    val playUiState by playViewModel.uiState.collectAsStateWithLifecycle()
-
     val studio = playViewModel.studio
     CompositionLocalProvider(LocalStudio provides studio) {
         StudioHost(studio)
         HorizontalPager(
             state = pagerState,
-            modifier = modifier.fillMaxSize()
+            modifier = modifier.fillMaxSize().background(DarkBackground),
+            pageSpacing = 0.dp
         ) { page ->
-            val style = Style
-            val animatePage = style.illustrated && !LowMotion
-            Box(Modifier.fillMaxSize().then(if (!animatePage) Modifier else Modifier.graphicsLayer {
-                val distance = pagerState.getOffsetDistanceInPages(page).coerceIn(-1f, 1f)
-                val amount = kotlin.math.abs(distance)
-                when (style) {
-                    ThemeStyle.GLASS -> { scaleX = 1f - .04f * amount; scaleY = scaleX }
-                    ThemeStyle.FRESH -> alpha = 1f - .4f * amount
-                    ThemeStyle.ACID -> translationY = if (amount in 0.25f..0.35f) 3.dp.toPx() else 0f
-                    ThemeStyle.VAPOR -> translationY = distance * 14.dp.toPx()
-                    else -> Unit
+            val effect = if (LowMotion) 0 else LocalAppearance.current.pageMotion
+            val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+            // Keep the incoming sheet full-size. The receding sheet stays underneath
+            // it, so neither transparency nor a gap can expose the window background.
+            val movement = if (effect == 0) Modifier else Modifier.graphicsLayer {
+                val away = (-pagerState.getOffsetDistanceInPages(page)).coerceIn(0f,1f)
+                val sign = if (rtl) -1f else 1f
+                translationX = sign * size.width * away * (if (effect==1) .36f else .68f)
+                if (effect==1) {
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (rtl) 1f else 0f,.5f)
+                    rotationY = -sign * 26f * away
+                    cameraDistance = size.width * 5f + 1f
                 }
-            })) {
+            }.drawWithContent {
+                drawContent()
+                val away = (-pagerState.getOffsetDistanceInPages(page)).coerceIn(0f,1f)
+                if (away>0f) drawRect(androidx.compose.ui.graphics.Color.Black,alpha=.18f*away)
+            }
+            Box(Modifier.fillMaxSize().then(movement)) {
                 when (page) {
                     // ── 播放页 ──────────────────────────────────
                     0 -> PlayPage(
@@ -185,8 +198,7 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
                         playSubScreen = playSubScreen,
                         libraryInitialTab = libraryInitialTab,
                         playViewModel = playViewModel,
-                        playUiState = playUiState,
-                        onOpenSubScreen = ::openSubScreen,
+                            onOpenSubScreen = ::openSubScreen,
                         onSetLibraryTab = { libraryInitialTab = it },
                         onOpenSettings = { openSettingsFromPlay() },
                         onBackFromSettings = { backFromSettings() },
@@ -196,6 +208,7 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
 
                     // ── 发现页 ──────────────────────────────────
                     1 -> Box(Modifier.fillMaxSize().background(DarkBackground)) {
+                        val playUiState by playViewModel.uiState.collectAsStateWithLifecycle()
                         val player = playUiState.playerState
                         val track = player.currentAudio
                         val openPlayer: () -> Unit = { scope.launch { pagerState.scrollToPage(0) } }
@@ -244,7 +257,6 @@ private fun PlayPage(
     playSubScreen: SubScreen?,
     libraryInitialTab: Int,
     playViewModel: PlayViewModel,
-    playUiState: com.asmrhelper.ui.play.PlayUiState,
     onOpenSubScreen: (SubScreen?) -> Unit,
     onSetLibraryTab: (Int) -> Unit,
     onOpenSettings: () -> Unit,
@@ -269,7 +281,8 @@ private fun PlayPage(
     var lyricsOpen by remember { mutableStateOf(false) }
     val awakePage = when {
         mode == PlaybackMode.ASMR -> AwakePage.ASMR
-        musicPlayStyle == 1 && lyricsOpen -> AwakePage.LYRICS
+        musicPlayStyle != 1 -> AwakePage.IMMERSIVE
+        lyricsOpen -> AwakePage.LYRICS
         else -> AwakePage.MUSIC
     }
     KeepScreenOn(visible && playSubScreen == null && awakePage.enabled(LocalStudio.current.awakePages))
@@ -289,11 +302,16 @@ private fun PlayPage(
                 val navigateToSleepJournal = { onOpenSubScreen(SubScreen.SleepJournal) }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // 两套播放页淡入淡出切换，避免模式切换时突兀跳变
-                    Crossfade(targetState = mode, animationSpec = tween(Style.motion(LowMotion)), label = "play_mode") { currentMode ->
+                    // Keep the outgoing background opaque until the new one covers it.
+                    val duration=if (LowMotion) 0 else 185
+                    AnimatedContent(targetState=mode,label="play_mode",transitionSpec={
+                            fadeIn(tween(duration)) togetherWith fadeOut(tween(duration),targetAlpha=1f)
+                        }) { currentMode ->
                         if (currentMode == PlaybackMode.ASMR) {
                             // ASMR 模式：经典播放页（环境音/白噪音/催眠/双耳节拍，无歌词无工具箱）
                             PlayScreen(
+                                pageVisible = visible && mode==PlaybackMode.ASMR,
+                                onIosToggle = { playViewModel.setPlaybackMode(PlaybackMode.MUSIC.ordinal) },
                                 onNavigateToPlaylist = navigateToPlaylist,
                                 onNavigateToLibrary = navigateToLibrary,
                                 onNavigateToBackground = navigateToBackground,
@@ -304,10 +322,13 @@ private fun PlayPage(
                             )
                         } else {
                             // MUSIC 模式：沉浸/正常两种风格淡入淡出切换
-                            Crossfade(targetState = musicPlayStyle, animationSpec = tween(Style.motion(LowMotion)), label = "music_style") { style ->
+                            AnimatedContent(targetState=musicPlayStyle,label="music_style",transitionSpec={
+                            fadeIn(tween(duration)) togetherWith fadeOut(tween(duration),targetAlpha=1f)
+                        }) { style ->
                                 if (style == 1) {
                                     // 正常模式：封面 + 滚动歌词 + 控制组件
                                     MusicNormalScreen(
+                                        pageVisible = visible && musicPlayStyle==1,
                                         onLyricsVisible = { lyricsOpen = it },
                                         onToggleMode = {
                                             val next = (PlaybackMode.MUSIC.ordinal + 1) % PlaybackMode.entries.size
@@ -325,29 +346,33 @@ private fun PlayPage(
                                     )
                                 } else {
                                     // 沉浸模式：Folia 沉浸式播放页（双色调封面/可视化/居中歌词/悬浮控制）
-                                    MusicPlayScreen(
-                                        onNavigateToPlaylist = navigateToPlaylist,
-                                        onNavigateToLibrary = navigateToLibrary,
-                                        onNavigateToBackground = navigateToBackground,
-                                        onNavigateToSettings = onOpenSettings,
-                                        onNavigateToSlideshow = navigateToSlideshow,
-                                        onNavigateToTriggerPad = navigateToTriggerPad,
-                                        onNavigateToSleepJournal = navigateToSleepJournal,
-                                        onToggleMode = {
-                                            val next = (PlaybackMode.MUSIC.ordinal + 1) % PlaybackMode.entries.size
-                                            playViewModel.setPlaybackMode(next)
-                                        },
-                                        onToggleMusicStyle = toggleMusicStyle,
-                                        controlsEntered = musicControlsEntered,
-                                        onControlsEntered = { musicControlsEntered = true }
-                                    )
+                                    CompositionLocalProvider(LocalDialogAwake provides
+                                        (visible && musicPlayStyle != 1 && AwakePage.IMMERSIVE.enabled(LocalStudio.current.awakePages))) {
+                                        MusicPlayScreen(
+                                            pageVisible = visible && musicPlayStyle != 1,
+                                            onNavigateToPlaylist = navigateToPlaylist,
+                                            onNavigateToLibrary = navigateToLibrary,
+                                            onNavigateToBackground = navigateToBackground,
+                                            onNavigateToSettings = onOpenSettings,
+                                            onNavigateToSlideshow = navigateToSlideshow,
+                                            onNavigateToTriggerPad = navigateToTriggerPad,
+                                            onNavigateToSleepJournal = navigateToSleepJournal,
+                                            onToggleMode = {
+                                                val next = (PlaybackMode.MUSIC.ordinal + 1) % PlaybackMode.entries.size
+                                                playViewModel.setPlaybackMode(next)
+                                            },
+                                            onToggleMusicStyle = toggleMusicStyle,
+                                            controlsEntered = musicControlsEntered,
+                                            onControlsEntered = { musicControlsEntered = true }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                     // 左上角模式切换按钮：仅 ASMR 时由播放页统一叠加（常显）；
                     // MUSIC 由 MusicPlayScreen 自绘「2 秒淡出」版，不在此叠加。
-                    if (mode == PlaybackMode.ASMR) {
+                    if (!Ios && mode == PlaybackMode.ASMR) {
                         ModeToggleButton(
                             mode = mode,
                             onToggle = {
@@ -371,6 +396,7 @@ private fun PlayPage(
         }
 
         SubScreen.Playlist -> {
+            val playUiState by playViewModel.uiState.collectAsStateWithLifecycle()
             val audio = playUiState.playerState.currentAudio
             Column(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.weight(1f)) {
@@ -395,7 +421,8 @@ private fun PlayPage(
         }
 
         SubScreen.Library -> {
-            val audio = playUiState.playerState.currentAudio
+            val progress = playViewModel.uiState.collectAsStateWithLifecycle()
+            val audio by remember(progress) { androidx.compose.runtime.derivedStateOf { progress.value.playerState.currentAudio } }
             LibraryScreen(
                 onBack = { onOpenSubScreen(null) },
                 onPlayAudio = { a -> playViewModel.play(a) },
@@ -409,6 +436,7 @@ private fun PlayPage(
         }
 
         SubScreen.BackgroundGallery -> {
+            val playUiState by playViewModel.uiState.collectAsStateWithLifecycle()
             val audio = playUiState.playerState.currentAudio
             Column(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.weight(1f)) {
@@ -429,6 +457,7 @@ private fun PlayPage(
         }
 
         SubScreen.TriggerPad -> {
+            val playUiState by playViewModel.uiState.collectAsStateWithLifecycle()
             val audio = playUiState.playerState.currentAudio
             Column(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.weight(1f)) {
@@ -449,22 +478,21 @@ private fun PlayPage(
         }
 
         SubScreen.SleepJournal -> {
-            val audio = playUiState.playerState.currentAudio
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.weight(1f)) {
-                    SleepJournalScreen(onBack = { onOpenSubScreen(null) })
+            val playUiState by playViewModel.uiState.collectAsStateWithLifecycle()
+            val player = playUiState.playerState
+            val track = player.currentAudio
+            val compact = remember { mutableStateOf(false) }
+            val scroll = rememberPlayerScroll(compact)
+            Box(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalFloatingPlayer provides (track != null)) {
+                    SleepJournalScreen(onBack = { onOpenSubScreen(null) },
+                        modifier = if (track != null) Modifier.nestedScroll(scroll) else Modifier)
                 }
-                if (audio != null) {
-                    MiniPlayer(
-                        title = audio.title,
-                        isPlaying = playUiState.playerState.isPlaying,
-                        progress = if (playUiState.playerState.durationMs > 0)
-                            playUiState.playerState.progressMs.toFloat() / playUiState.playerState.durationMs
-                        else 0f,
-                        onPlayPause = { playViewModel.togglePlayPause() },
-                        onClick = { onOpenSubScreen(null) }
-                    )
-                }
+                if (track != null) DiscoveryPlayer(
+                    track, playUiState.displayTitle, player.isPlaying,
+                    player.progressMs.toFloat() / player.durationMs.coerceAtLeast(1),
+                    compact, { playViewModel.togglePlayPause() }, { playViewModel.next() }, { onOpenSubScreen(null) }
+                )
             }
         }
 

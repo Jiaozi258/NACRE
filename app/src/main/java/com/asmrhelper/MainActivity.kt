@@ -130,13 +130,14 @@ class MainActivity : ComponentActivity() {
             if (!view.isInEditMode) {
                 val window = (view.context as Activity).window
                 val insetsController = WindowCompat.getInsetsController(window, view)
-                DisposableEffect(insetsController, hideStatusBar, darkTheme) {
+                val barDark = if (appearance.glass.enabled) appearance.playerDark ?: darkTheme else darkTheme
+                DisposableEffect(insetsController, hideStatusBar, barDark) {
                     // 让系统条可被短暂划出而非常驻，避免 edge-to-edge 下 hide 被立即回弹
                     insetsController.systemBarsBehavior =
                         WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                     fun applyBars() {
-                        insetsController.isAppearanceLightStatusBars = !darkTheme
-                        insetsController.isAppearanceLightNavigationBars = !darkTheme
+                        insetsController.isAppearanceLightStatusBars = !barDark
+                        insetsController.isAppearanceLightNavigationBars = !barDark
                         if (hideStatusBar) {
                             insetsController.hide(WindowInsetsCompat.Type.statusBars())
                         } else {
@@ -161,7 +162,7 @@ class MainActivity : ComponentActivity() {
                         density.density * displayScale,
                         density.fontScale * displayScale
                     ),
-                    LocalFrostedGlass provides (frostedGlass && appearance.style == com.asmrhelper.ui.theme.ThemeStyle.CLASSIC)
+                    LocalFrostedGlass provides (frostedGlass && !appearance.glass.enabled && appearance.style == com.asmrhelper.ui.theme.ThemeStyle.CLASSIC)
                 ) {
                     AsmrNavHost()
                 }

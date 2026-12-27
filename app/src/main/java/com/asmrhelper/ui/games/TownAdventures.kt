@@ -274,7 +274,7 @@ internal fun FarmScreen(close:()->Unit){
     LaunchedEffect(harvested){ if(harvested>=0){delay(660);harvested=-1} }
     Column(Modifier.fillMaxSize().background(Color(0xff183832)).systemBarsPadding().verticalScroll(scroll).padding(12.dp),
         verticalArrangement=Arrangement.spacedBy(9.dp)){
-        Row(verticalAlignment=Alignment.CenterVertically){
+        Row(if (Ios) Modifier.iosGlass(22.dp,inset=true).padding(horizontal=10.dp) else Modifier,verticalAlignment=Alignment.CenterVertically){
             Text("北岸农场   ·   ${weatherNames[sky]}   ${farm.money} 金币",color=gold,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
             TextButton(onClick=close){Text("离开",color=Color.White)}
         }

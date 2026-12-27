@@ -20,11 +20,12 @@ import androidx.compose.ui.unit.*
 
 @Composable
 internal fun themeShape(radius: Dp = 24.dp) =
-    RoundedCornerShape(if (Illustrated) minOf(radius, Style.panelRadius.dp) else radius)
+    RoundedCornerShape(if (!Ios && Illustrated) minOf(radius, Style.panelRadius.dp) else radius)
 
 @Composable
 internal fun Modifier.themeEntrance(sheet: Boolean = false): Modifier {
     val style = Style
+    if (Ios) return iosEntrance(sheet)
     if (!style.illustrated || LowMotion) return this
     val progress = remember(style) { Animatable(0f) }
     LaunchedEffect(style) {
@@ -49,7 +50,8 @@ private val LocalLens = staticCompositionLocalOf<GraphicsLayer?> { null }
 
 @Composable
 internal fun PlayerLens(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    val layer = if (Style == ThemeStyle.GLASS) rememberGraphicsLayer() else null
+    val refracting = if (Ios) !LowMotion && !LocalSimpleGlass.current else Style == ThemeStyle.GLASS
+    val layer = if (refracting) rememberGraphicsLayer() else null
     CompositionLocalProvider(LocalLens provides layer) { Box(modifier, content = content) }
 }
 
@@ -92,6 +94,7 @@ private fun Modifier.lens(): Modifier {
 internal fun Modifier.panel(radius: Dp = 24.dp, depth: Dp = 5.dp, inset: Boolean = false,
                             control: Boolean = false, main: Boolean = false, opaque: Boolean = false): Modifier {
     val style = Style
+    if (Ios) return iosGlass(radius, inset, opaque, main, if (control) LocalLens.current else null)
     if (!style.illustrated) return softSurface(radius, depth, inset)
     val palette = LocalThemeColors.current
     val r = if (control && style != ThemeStyle.ACID) radius else minOf(style.panelRadius.dp, radius)
@@ -140,14 +143,15 @@ internal fun Modifier.themeAction(radius: Dp, enabled: Boolean, selected: Boolea
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val quiet = LowMotion
+    val ios = Ios
     val amount by animateFloatAsState(if (pressed) 1f else 0f,
-        if (quiet) snap() else if (style == ThemeStyle.GLASS && !pressed) spring(.52f, 360f)
-        else tween(when (style) { ThemeStyle.ACID -> 65; ThemeStyle.FRESH -> 230; else -> 110 }), label = "themePress")
+        if (quiet) snap() else if ((ios || style == ThemeStyle.GLASS) && !pressed) spring(.52f, 360f)
+        else if (ios) tween(85) else tween(when (style) { ThemeStyle.ACID -> 65; ThemeStyle.FRESH -> 230; else -> 110 }), label = "themePress")
     return graphicsLayer {
-        scaleX = 1f - amount * (if (style == ThemeStyle.GLASS) .08f else .03f)
+        scaleX = 1f - amount * (if (ios || style == ThemeStyle.GLASS) .08f else .03f)
         scaleY = 1f - amount * .05f
         alpha = if (!enabled) .55f else 1f - amount * .13f
-        if (style == ThemeStyle.VAPOR || style == ThemeStyle.ACID) translationX = 2.dp.toPx() * amount
+        if (!ios && (style == ThemeStyle.VAPOR || style == ThemeStyle.ACID)) translationX = 2.dp.toPx() * amount
     }.panel(radius, inset = selected, control = control, main = main)
         .clickable(source, null, enabled, role = Role.Button, onClick = onClick)
 }
