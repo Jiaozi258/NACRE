@@ -215,11 +215,36 @@ fun AppSlider(
             onValueChangeFinished = onValueChangeFinished, colors = colors)
         return
     }
-    val accent = if (Ios && scrubbing!=null) TextPrimary else LocalAccentColor.current
+    if (Ios && scrubbing != null) {
+        val ink = TextPrimary
+        val grow = animateFloatAsState(if (scrubbing) 1f else 0f,
+            if (LowMotion) snap() else tween(if (scrubbing) 85 else 155), label = "scrub")
+        // Slider still handles touch, keyboard, RTL and accessibility. Draw all
+        // three shapes on a single axis, independent of thumb layout rounding.
+        Slider(value, onValueChange, modifier, valueRange = valueRange, steps = steps,
+            onValueChangeFinished = onValueChangeFinished,
+            thumb = { Spacer(Modifier.size(11.dp)) },
+            track = { state ->
+                Canvas(Modifier.fillMaxWidth().height(11.dp)) {
+                    val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                    val f = ((state.value - valueRange.start) /
+                        (valueRange.endInclusive - valueRange.start).coerceAtLeast(.00001f)).coerceIn(0f, 1f)
+                    val from = center.copy(x = if (rtl) size.width else 0f)
+                    val to = center.copy(x = size.width - from.x)
+                    val tip = center.copy(x = from.x + (to.x - from.x) * f)
+                    val thickness = (4f + grow.value * 1.5f).dp.toPx()
+                    drawLine(ink.copy(.22f), from, to, thickness, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(ink, from, tip, thickness, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawCircle(ink, (5.5f + 1.5f * grow.value).dp.toPx(), tip)
+                }
+            })
+        return
+    }
+    val accent = LocalAccentColor.current
     Slider(value, onValueChange, modifier, valueRange = valueRange, steps = steps,
         onValueChangeFinished = onValueChangeFinished,
         thumb = {
-            val thumb = Modifier.size(if(Ios && scrubbing!=null) 11.dp else if(Ios) 21.dp else 16.dp)
+            val thumb = Modifier.size(if(Ios) 21.dp else 16.dp)
             val animated = if (scrubbing == null || LowMotion) thumb else {
                 val scale by animateFloatAsState(if (scrubbing) 1.27f else 1f,
                     tween(if (scrubbing) 85 else 155), label = "seek thumb")

@@ -29,22 +29,32 @@ internal fun ChessScreen(east:Boolean, close:()->Unit) {
     val unlocked=prefs.getBoolean("gift$id",false)
     var fancy by remember { mutableStateOf(unlocked && prefs.getBoolean("skin$id",true)) }
     var difficulty by remember { mutableStateOf(AiDifficulty.CHALLENGE) }
-    var history by remember(east){ mutableStateOf(listOf(Position.start(east))) }
+    var first by rememberSaveable(east){mutableStateOf(prefs.getBoolean("first$id",true))}
+    var ask by remember { mutableStateOf(false) }
+    var game by remember { mutableIntStateOf(0) }
+    var history by remember(east,first,game){ mutableStateOf(listOf(Position.start(east))) }
     var pick by remember(history){ mutableIntStateOf(-1) }
     var promote by remember(history,pick){ mutableStateOf(emptyList<Turn>()) }
     val pos=history.last()
+    val myTurn=pos.white==first
+    fun swap(){
+        ask=false
+        first=!first
+        prefs.edit().putBoolean("first$id",first).apply()
+        pick=-1
+    }
     val moves=remember(pos){ pos.moves() }
     val check=remember(pos){ pos.inCheck() }
     val end=when {
-        moves.isEmpty() -> if(check||east) (if(pos.white)"本局惜败" else "你赢了") else "逼和"
+        moves.isEmpty() -> if(check||east) (if(myTurn)"本局惜败" else "你赢了") else "逼和"
         pos.draw() || history.count { it.copy(silent=0)==pos.copy(silent=0) }>=3 -> "和棋"
         else -> null
     }
     val next=moves.filter { it.from==pick }
     val won=remember(history) { end!=null }
     TownResult(id,won,when(end){"本局惜败"->-1;"你赢了"->1;else->0})
-    LaunchedEffect(pos,difficulty,end){
-        if(!pos.white && end==null){
+    LaunchedEffect(pos,difficulty,end,first,game){
+        if(!myTurn && end==null){
             delay(320)
             val choice=withContext(Dispatchers.Default){ pos.choose(difficulty.ordinal) }
             if(choice!=null && history.last()==pos)history=history+pos.after(choice)
@@ -56,24 +66,34 @@ internal fun ChessScreen(east:Boolean, close:()->Unit) {
     val w=pos.width
     Column(Modifier.fillMaxSize().then(if (Ios) Modifier.iosPage() else Modifier.background(DarkSurface)).systemBarsPadding().verticalScroll(rememberScrollState()).padding(15.dp),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-        GameTopBar(if(east)"中国象棋" else "国际象棋","",{history=listOf(Position.start(east));pick=-1},close)
+        GameTopBar(if(east)"中国象棋" else "国际象棋","",{game++;pick=-1},close)
+        Choices(if(east)listOf("执红 · 先手","执黑 · 后手") else listOf("执白 · 先手","执黑 · 后手"),if(first)0 else 1){ side->
+            if((side==0)!=first){
+                if(end==null && history.size>(if(first)1 else 2))ask=true else swap()
+            }
+        }
+        if(ask)com.asmrhelper.ui.components.FrostedAlertDialog(
+            onDismissRequest={ask=false},title={Text("换边重新开局？")},text={Text("本局棋步将被清空。")},
+            confirmButton={TextButton(onClick={swap()}){Text("换边")}},
+            dismissButton={TextButton(onClick={ask=false}){Text("继续下棋")}})
         DifficultySelector(difficulty){difficulty=it}
-        Text(end ?: ((if(pos.white) "轮到你" else if(east)"怡在想棋" else "Jason 在想棋")+
+        Text(end ?: ((if(myTurn) "轮到你" else if(east)"怡在想棋" else "Jason 在想棋")+
             if(check)" · 将军" else ""),color=TextPrimary,fontWeight=FontWeight.Bold)
         val glyph=remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textAlign=android.graphics.Paint.Align.CENTER
         } }
         Canvas(Modifier.widthIn(max=540.dp).fillMaxWidth().aspectRatio(w.toFloat()/pos.rows)
-            .clip(RoundedCornerShape(8.dp)).background(light).pointerInput(pos,pick,end){
+            .clip(RoundedCornerShape(8.dp)).background(light).pointerInput(pos,pick,end,first){
                 detectTapGestures { point ->
-                    if(!pos.white || end!=null)return@detectTapGestures
-                    val j=(point.y*pos.rows/size.height).toInt().coerceIn(0,pos.rows-1)*w+
+                    if(!myTurn || end!=null)return@detectTapGestures
+                    val visual=(point.y*pos.rows/size.height).toInt().coerceIn(0,pos.rows-1)*w+
                         (point.x*w/size.width).toInt().coerceIn(0,w-1)
+                    val j=pos.oriented(visual,first)
                     val hit=next.filter { it.to==j }
                     when {
                         hit.size>1 -> promote=hit
                         hit.size==1 -> history=history+pos.after(hit.first())
-                        else -> pick=if(pos.board[j].isUpperCase() && pick!=j)j else -1
+                        else -> pick=if(pos.board[j]!='.' && pos.board[j].isUpperCase()==first && pick!=j)j else -1
                     }
                 }
             }){
@@ -89,7 +109,8 @@ internal fun ChessScreen(east:Boolean, close:()->Unit) {
                 drawContext.canvas.nativeCanvas.drawText("楚  河                         汉  界",size.width/2,5.16f*d,glyph)
             }
             for((i,c) in pos.board.withIndex()){
-                val center=cell(i%w,i/w)
+                val visual=pos.oriented(i,first)
+                val center=cell(visual%w,visual/w)
                 val corner=center-Offset(d/2,d/2)
                 if(!east && (i%w+i/w)%2==1)drawRect(dark,corner,androidx.compose.ui.geometry.Size(d,d))
                 if(i==pick)drawRect(Color(0x8860FFCC),corner,androidx.compose.ui.geometry.Size(d,d))
@@ -124,8 +145,8 @@ internal fun ChessScreen(east:Boolean, close:()->Unit) {
         if(promote.isNotEmpty())Row { promote.forEach { t ->
             TextButton(onClick={history=history+pos.after(t)}){Text("后车象马"["QRBN".indexOf(t.promote)].toString())}
         }}
-        Text(if(east)"执红先行 · 点棋子查看可以走的位置" else "执白先行 · 点棋子查看可以走的位置",color=TextSecondary)
-        Sideline(id,when {history.size==1->-1;end!=null->3;check && !pos.white->2;history.size>=11->1;else->0},
+        Text(if(!first)"执黑后行 · 点棋子查看可以走的位置" else if(east)"执红先行 · 点棋子查看可以走的位置" else "执白先行 · 点棋子查看可以走的位置",color=TextSecondary)
+        Sideline(id,when {history.size==1->-1;end!=null->3;check && !myTurn->2;history.size>=11->1;else->0},
             if(east)"慢慢想，厨房那锅我开的小火。" else "这局我得把眼镜擦一擦了。",
             if(east)"哟，冲着我的将来的呀！" else "好一个将军。我漏看了这条线。",
             if(east)"收棋我来。再喝口茶？" else "我想把这盘记下来，借我一支笔好吗？")

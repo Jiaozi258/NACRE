@@ -12,6 +12,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import com.asmrhelper.ui.theme.*
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleIn
+import com.asmrhelper.ui.components.IosPageStack
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -69,6 +73,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun AsmrNavHost(modifier: Modifier = Modifier) {
     var playSubScreen by remember { mutableStateOf<SubScreen?>(null) }
+    var profileDetail by remember { mutableStateOf<SubScreen?>(null) }
     var libraryInitialTab by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var settingsFromProfile by remember { mutableStateOf(false) }
     // 从播放页歌曲信息点歌手/专辑 → 跳到发现页搜索（nonce 保证同关键词可重复触发）
@@ -80,6 +85,7 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
 
     // 打开播放页子页面：统一先把 Pager 滑回播放页（第 0 页）
     fun openSubScreen(sub: SubScreen?) {
+        profileDetail = null
         playSubScreen = sub
         if (sub != null) scope.launch { pagerState.scrollToPage(0) }
     }
@@ -170,20 +176,37 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
         HorizontalPager(
             state = pagerState,
             modifier = modifier.fillMaxSize().background(DarkBackground),
+            userScrollEnabled = profileDetail == null && !(Ios && playSubScreen == SubScreen.Settings && pagerState.currentPage == 0),
             pageSpacing = 0.dp
         ) { page ->
             val effect = if (LowMotion) 0 else LocalAppearance.current.pageMotion
             val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-            // Keep the incoming sheet full-size. The receding sheet stays underneath
-            // it, so neither transparency nor a gap can expose the window background.
+            val ios = Ios
             val movement = if (effect == 0) Modifier else Modifier.graphicsLayer {
-                val away = (-pagerState.getOffsetDistanceInPages(page)).coerceIn(0f,1f)
+                val distance = pagerState.getOffsetDistanceInPages(page)
+                val away = (-distance).coerceIn(0f, 1f)
                 val sign = if (rtl) -1f else 1f
-                translationX = sign * size.width * away * (if (effect==1) .36f else .68f)
-                if (effect==1) {
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (rtl) 1f else 0f,.5f)
-                    rotationY = -sign * 26f * away
-                    cameraDistance = size.width * 5f + 1f
+                if (!ios) {
+                    translationX = sign * size.width * away * (if (effect==1) .36f else .68f)
+                    if (effect==1) {
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (rtl) 1f else 0f,.5f)
+                        rotationY = -sign * 26f * away
+                        cameraDistance = size.width * 5f + 1f
+                    }
+                } else if (effect == 1) {
+                    // The upper sheet unfolds from its outer edge. Keep the sheet
+                    // behind it opaque and pinned until the fold is complete.
+                    val fold = distance.coerceIn(0f, 1f)
+                    translationX = -sign * size.width * distance.coerceIn(-1f, 1f)
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (rtl) 0f else 1f, .5f)
+                    rotationY = sign * 86f * fold
+                    cameraDistance = size.width * 3f + 1f
+                    alpha = ((1f - fold) * 8f).coerceIn(0f, 1f)
+                } else {
+                    translationX = sign * size.width * away * .78f
+                    // Scale inside the backing sheet to avoid exposing a seam.
+                    scaleX = 1f - .055f * away
+                    scaleY = scaleX
                 }
             }.drawWithContent {
                 drawContent()
@@ -231,10 +254,31 @@ fun AsmrNavHost(modifier: Modifier = Modifier) {
                     }
 
                     // ── 主页 ────────────────────────────────────
-                    2 -> ProfileScreen(
-                        onNavigateToSettings = { openSettingsFromProfile() },
-                        onNavigateToListenStats = { openSubScreen(SubScreen.ListenStats) }
-                    )
+                    2 -> IosPageStack(profileDetail, ::screenDepth, previous = parentOf(profileDetail),
+                        pop = if (profileDetail == null) null else ({ profileDetail = parentOf(profileDetail) })
+                    ) { detail ->
+                        when (detail) {
+                            SubScreen.Settings -> SettingsScreen(
+                                onBack = { profileDetail = null },
+                                onNavigateToHistory = { profileDetail = SubScreen.History },
+                                onNavigateToMusicSources = { profileDetail = SubScreen.MusicSources }
+                            )
+                            SubScreen.MusicSources -> MusicSourceSettingsScreen(
+                                onBack = { profileDetail = SubScreen.Settings })
+                            SubScreen.History -> HistoryScreen(
+                                onBack = { profileDetail = SubScreen.Settings },
+                                onPlayAudio = { audio, queue -> playViewModel.playInQueue(audio, queue) })
+                            SubScreen.ListenStats -> ListenStatsScreen(onBack = { profileDetail = null })
+                            else -> ProfileScreen(
+                                onNavigateToSettings = {
+                                    if (ios) profileDetail = SubScreen.Settings else openSettingsFromProfile()
+                                },
+                                onNavigateToListenStats = {
+                                    if (ios) profileDetail = SubScreen.ListenStats else openSubScreen(SubScreen.ListenStats)
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -287,7 +331,16 @@ private fun PlayPage(
     }
     KeepScreenOn(visible && playSubScreen == null && awakePage.enabled(LocalStudio.current.awakePages))
 
-    when (playSubScreen) {
+    val animated = Ios && !LowMotion
+    IosPageStack(playSubScreen, ::screenDepth, previous = parentOf(playSubScreen),
+        pop = when (playSubScreen) {
+            SubScreen.Settings -> onBackFromSettings
+            SubScreen.ListenStats -> onBackFromListenStats
+            SubScreen.MusicSources, SubScreen.History -> ({ onOpenSubScreen(SubScreen.Settings) })
+            else -> null
+        }
+    ) { destination ->
+    when (destination) {
         null -> {
             // 沉浸式播放页始终深色（暗色壁纸 + 浅色文字），不随全局浅色/深色主题切换
             CompositionLocalProvider(LocalAppColors provides (if (Styled) LocalThemeColors.current else DarkAppColors)) {
@@ -303,14 +356,20 @@ private fun PlayPage(
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Keep the outgoing background opaque until the new one covers it.
-                    val duration=if (LowMotion) 0 else 185
+                    val duration=if (LowMotion) 0 else if (animated) 255 else 185
                     AnimatedContent(targetState=mode,label="play_mode",transitionSpec={
-                            fadeIn(tween(duration)) togetherWith fadeOut(tween(duration),targetAlpha=1f)
+                            val dir = if (targetState == PlaybackMode.MUSIC) 1 else -1
+                            if (animated) (fadeIn(tween(210)) +
+                                slideInHorizontally(tween(duration)) { dir * it / 12 } +
+                                scaleIn(tween(duration), initialScale = 1.025f)) togetherWith
+                                (slideOutHorizontally(tween(duration)) { -dir * it / 18 } +
+                                    fadeOut(tween(duration), targetAlpha = .94f))
+                            else fadeIn(tween(duration)) togetherWith fadeOut(tween(duration),targetAlpha=1f)
                         }) { currentMode ->
                         if (currentMode == PlaybackMode.ASMR) {
                             // ASMR 模式：经典播放页（环境音/白噪音/催眠/双耳节拍，无歌词无工具箱）
                             PlayScreen(
-                                pageVisible = visible && mode==PlaybackMode.ASMR,
+                                pageVisible = visible && playSubScreen == null && mode==PlaybackMode.ASMR,
                                 onIosToggle = { playViewModel.setPlaybackMode(PlaybackMode.MUSIC.ordinal) },
                                 onNavigateToPlaylist = navigateToPlaylist,
                                 onNavigateToLibrary = navigateToLibrary,
@@ -328,7 +387,7 @@ private fun PlayPage(
                                 if (style == 1) {
                                     // 正常模式：封面 + 滚动歌词 + 控制组件
                                     MusicNormalScreen(
-                                        pageVisible = visible && musicPlayStyle==1,
+                                        pageVisible = visible && playSubScreen == null && mode == PlaybackMode.MUSIC && musicPlayStyle==1,
                                         onLyricsVisible = { lyricsOpen = it },
                                         onToggleMode = {
                                             val next = (PlaybackMode.MUSIC.ordinal + 1) % PlaybackMode.entries.size
@@ -349,7 +408,7 @@ private fun PlayPage(
                                     CompositionLocalProvider(LocalDialogAwake provides
                                         (visible && musicPlayStyle != 1 && AwakePage.IMMERSIVE.enabled(LocalStudio.current.awakePages))) {
                                         MusicPlayScreen(
-                                            pageVisible = visible && musicPlayStyle != 1,
+                                            pageVisible = visible && playSubScreen == null && mode == PlaybackMode.MUSIC && musicPlayStyle != 1,
                                             onNavigateToPlaylist = navigateToPlaylist,
                                             onNavigateToLibrary = navigateToLibrary,
                                             onNavigateToBackground = navigateToBackground,
@@ -517,4 +576,16 @@ private fun PlayPage(
             onBack = onBackFromListenStats
         )
     }
+    }
+}
+
+private fun parentOf(screen: SubScreen?) = when (screen) {
+    SubScreen.History, SubScreen.MusicSources -> SubScreen.Settings
+    else -> null
+}
+
+private fun screenDepth(screen: SubScreen?) = when (screen) {
+    null -> 0
+    SubScreen.History, SubScreen.MusicSources -> 2
+    else -> 1
 }

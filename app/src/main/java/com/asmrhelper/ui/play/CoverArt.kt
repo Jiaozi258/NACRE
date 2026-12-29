@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material3.Icon
+import com.asmrhelper.ui.components.MotionIcon as Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
@@ -39,7 +39,10 @@ internal fun EdgeArtwork(model: Any, edition: CoverEdition?, lightActive: Boolea
             drawContent()
             drawRect(Brush.verticalGradient(0f to Color.Black,.56f to Color.Black,1f to Color.Transparent),blendMode=BlendMode.DstIn)
         }) {
-        Crossfade(model, animationSpec=tween(if(quiet) 0 else 420),label="edgeCover") { art ->
+        if (Ios) {
+            AsyncImage(model, null, Modifier.fillMaxSize().blur(20.dp),contentScale=ContentScale.Crop)
+            EditionArtwork(model, null, edition, lightActive, edge = true)
+        } else Crossfade(model, animationSpec=tween(if(quiet) 0 else 420),label="edgeCover") { art ->
             AsyncImage(art, null, Modifier.fillMaxSize().blur(20.dp),contentScale=ContentScale.Crop)
             EditionArtwork(art, null, edition.takeIf { art == model }, lightActive, edge = true)
         }
@@ -110,7 +113,9 @@ internal fun SquareArt(model:Any?, title:String?, edition: CoverEdition? = null,
     val quiet=LowMotion
     Box(Modifier.fillMaxHeight(.91f).aspectRatio(1f).panel(22.dp,7.dp)
         .clip(themeShape(20.dp)).background(DarkSurfaceVariant),contentAlignment=Alignment.Center) {
-        Crossfade(model,animationSpec=tween(if(quiet)0 else 285),label="art") { art ->
+        if (Ios && model != null) {
+            EditionArtwork(model, title, edition, lightActive)
+        } else Crossfade(model,animationSpec=tween(if(quiet)0 else 285),label="art") { art ->
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
                 Icon(Icons.Filled.MusicNote,title,Modifier.size(58.dp),tint=LocalAccentColor.current.copy(.5f))
                 if(art!=null) EditionArtwork(art, title, edition.takeIf { art == model }, lightActive)

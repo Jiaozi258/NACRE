@@ -267,20 +267,13 @@ class SettingsRepositoryImpl @Inject constructor(
         _hypnosisBgType.value = type
     }
 
-    // ── 通知与锁屏 ───────────────────────────────────
+    // ── 通知 ───────────────────────────────────
 
     private val _showNotification = MutableStateFlow(prefs.getBoolean("show_notification", true))
     override fun getShowNotification(): Flow<Boolean> = _showNotification
     override suspend fun setShowNotification(enabled: Boolean) {
         prefs.edit().putBoolean("show_notification", enabled).apply()
         _showNotification.value = enabled
-    }
-
-    private val _showOnLockScreen = MutableStateFlow(prefs.getBoolean("show_on_lockscreen", false))
-    override fun getShowOnLockScreen(): Flow<Boolean> = _showOnLockScreen
-    override suspend fun setShowOnLockScreen(enabled: Boolean) {
-        prefs.edit().putBoolean("show_on_lockscreen", enabled).apply()
-        _showOnLockScreen.value = enabled
     }
 
     // ── 触发特效参数 ─────────────────────────────────

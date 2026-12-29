@@ -1,4 +1,6 @@
 package com.asmrhelper.ui.studio
+import com.asmrhelper.ui.components.MotionIcon as Icon
+import com.asmrhelper.ui.components.MotionButton as IconButton
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*

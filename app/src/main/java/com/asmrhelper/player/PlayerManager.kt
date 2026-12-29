@@ -100,7 +100,12 @@ class PlayerManager @Inject constructor(
     // 电台（私人FM）自动续播：当前队列是否为电台队列，以及播完/接近末尾时拉新歌的回调。
     private var isRadioQueue = false
     private var radioRefiller: (suspend () -> List<Audio>)? = null
-    private var radioRefillInProgress = false
+    private var radioRefill: Job? = null
+    private fun resetRadio(enabled: Boolean) {
+        radioRefill?.cancel()
+        radioRefill = null
+        isRadioQueue = enabled
+    }
 
     // 音频焦点丢失前的播放状态，用于重新获得焦点后恢复
     private var resumeMainOnFocus = false
@@ -456,13 +461,14 @@ class PlayerManager @Inject constructor(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) {
+                if (playbackState == Player.STATE_ENDED && incoming == null && pendingTrack?.isActive != true) {
                     handlePlaybackEnded()
                 }
             }
 
             @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
             override fun onPlayerError(error: PlaybackException) {
+                if (incoming != null) return
                 val audio = _state.value.currentAudio
                 val bili = if (audio?.sourceId == "bilibili")
                     musicSourceManager.sourceForId("bilibili") as? BilibiliMusicSource else null
@@ -470,7 +476,7 @@ class PlayerManager @Inject constructor(
                     val http = generateSequence<Throwable>(error) { it.cause }.take(8)
                         .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
                         .firstOrNull()?.responseCode
-                    bili.report(R.string.bili_stream, http?.let { "HTTP $it" } ?: error.errorCodeName)
+                    bili.report(R.string.bili_stream, if (http == 403) context.getString(R.string.bili_cdn_denied) else http?.let { "HTTP $it" } ?: error.errorCodeName)
                     if (http == 401 || http == 412 || http == 429) {
                         showUnplayableToast(true)
                         return
@@ -484,7 +490,7 @@ class PlayerManager @Inject constructor(
                     if (pendingTrack?.isActive == true) return
                     pendingTrack = scope.launch {
                         val resolved = resolveRemoteUrlOrNull(audio, remoteRetryCount)
-                        if (_state.value.currentAudio !== audio) return@launch
+                        if (!isActive || _state.value.currentAudio !== audio) return@launch
                         if (resolved != null) {
                             val mediaItem = MediaItem.fromUri(resolved.filePath)
                             mainPlayer.setMediaItem(mediaItem)
@@ -720,10 +726,19 @@ class PlayerManager @Inject constructor(
         if (pending && actual.isPlaying) actual.copy(isPlaying = false) else actual
     }
 
-    private fun cancelMainTransition() {
+    // The queue already points at the incoming song while the previous one fades out.
+    private var incoming: MediaItem? = null
+
+    private fun cancelMainTransition(replacing: Boolean = false) {
         volumeFadeJob?.cancel()
         fadeJob?.cancel()
         crossfadeJob?.cancel()
+        val selected = incoming
+        incoming = null
+        if (!replacing && selected != null) {
+            mainPlayer.setMediaItem(selected)
+            mainPlayer.prepare()
+        }
         pausePending.value = false
         pendingFadeOutAtEnd = false
     }
@@ -793,25 +808,26 @@ class PlayerManager @Inject constructor(
             state.value.currentAudio != before.currentAudio || state.value.playlist !== before.playlist ||
             (before.isPlaying && !state.value.isPlaying) || pendingTrack?.isActive == true) return false
         books.relinquish()
-        isRadioQueue = false
+        resetRadio(false)
         playResolved(resolved, before.playlist, index, target())
         return true
     }
 
     private fun play(audio: Audio, playlist: List<Audio>, index: Int) {
-        isRadioQueue = false
+        resetRadio(false)
         playInternal(audio, playlist, index)
     }
 
     /** 电台（私人FM）起播：标记为电台队列，播到末尾自动找新歌续播。 */
     private fun playRadio(audio: Audio, playlist: List<Audio>) {
-        isRadioQueue = true
+        resetRadio(true)
         playInternal(audio, playlist)
     }
 
     /** 底层起播：不改变「是否电台队列」标记，供切歌/上一首内部导航复用（保持电台模式）。 */
     private fun playInternal(audio: Audio, playlist: List<Audio>, requestedIndex: Int = -1, direction: Int = 0) {
         pendingTrack?.cancel()
+        val navigatingRadio = isRadioQueue && playlist === currentPlaylist
         val index = locateTrack(playlist, audio, requestedIndex)
         if (!audio.isRemoteSong() || audio.filePath.isNotBlank()) {
             playResolved(audio, playlist, index)
@@ -825,7 +841,7 @@ class PlayerManager @Inject constructor(
                 val resolved = resolveRemoteUrlOrNull(candidate)
                 if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@launch
                 if (resolved != null) {
-                    playResolved(resolved, playlist, position)
+                    playResolved(resolved, if (navigatingRadio) currentPlaylist else playlist, position)
                     return@launch
                 }
                 if (candidate.sourceId == "bilibili" || direction == 0 || position < 0) break
@@ -842,37 +858,33 @@ class PlayerManager @Inject constructor(
 
     /** 电台队列接近末尾时拉新一批歌追加，保证能一直找歌播放。 */
     private fun maybeRefillRadio() {
-        if (!isRadioQueue || radioRefillInProgress) return
+        if (!isRadioQueue || radioRefill?.isActive == true) return
         val refiller = radioRefiller ?: return
         // 当前曲目之后还剩 0 或 1 首时提前补齐（留出网络拉取的时间余量）
         val remaining = currentPlaylist.size - currentIndex - 1
         if (remaining > 1) return
-        radioRefillInProgress = true
-        scope.launch {
-            try {
-                val newSongs = runCatching { refiller() }.getOrDefault(emptyList())
-                appendToQueue(newSongs)
-            } finally {
-                radioRefillInProgress = false
+        val origin = currentPlaylist
+        radioRefill = scope.launch {
+            val batch = try {
+                refiller()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@launch
             }
+            if (!isActive || !isRadioQueue || currentPlaylist !== origin) return@launch
+            val updated = mergeRadioBatch(origin, batch)
+            if (updated === origin) return@launch
+            currentPlaylist = updated
+            _state.update { it.copy(playlist = updated) }
+            savePlaylistState()
         }
-    }
-
-    /** 把新一批歌曲追加到队尾并同步到 UI 状态（按歌曲稳定 id 去重，避免 FM 返回重复曲目）。 */
-    private fun appendToQueue(newSongs: List<Audio>) {
-        if (newSongs.isEmpty()) return
-        val existing = currentPlaylist.map { it.sourceSongId ?: it.filePath }.toSet()
-        val fresh = newSongs.filter { (it.sourceSongId ?: it.filePath) !in existing }
-        if (fresh.isEmpty()) return
-        currentPlaylist = currentPlaylist + fresh
-        _state.update { it.copy(playlist = currentPlaylist) }
-        savePlaylistState()
     }
 
     private fun playResolved(audio: Audio, playlist: List<Audio>, matchedIndex: Int, partyStart: Long? = null) {
         if (audio.filePath != state.value.currentAudio?.filePath) clearSlice()
         remoteRetryCount = 0
-        cancelMainTransition()
+        cancelMainTransition(replacing = true)
         // Reset volume in case a previous crossfade was cancelled mid-fade,
         // leaving the volume at a partial value.
         output = focusGain
@@ -893,6 +905,7 @@ class PlayerManager @Inject constructor(
         val crossfadeMs = _state.value.crossfadeDurationMs
         if (partyStart == null && crossfadeMs > 0 && mainPlayer.isPlaying) {
             // Fade out current, then switch
+            incoming = MediaItem.fromUri(audio.filePath)
             crossfadeJob = scope.launch {
                 val steps = 10
                 val stepMs = crossfadeMs / steps
@@ -900,7 +913,10 @@ class PlayerManager @Inject constructor(
                     output = focusGain * i.toFloat() / steps
                     delay(stepMs.toLong())
                 }
-                mainPlayer.setMediaItem(MediaItem.fromUri(audio.filePath))
+                val selected = incoming ?: return@launch
+                incoming = null
+                output = 0f
+                mainPlayer.setMediaItem(selected)
                 mainPlayer.prepare()
                 mainPlayer.play()
                 for (i in 1..steps) {
@@ -1134,6 +1150,7 @@ class PlayerManager @Inject constructor(
 
     /** 停止播放并释放背景音轨（但不释放 ExoPlayer 实例） */
     fun stop() {
+        radioRefill?.cancel()
         books.relinquish()
         pendingTrack?.cancel()
         resumeLayers = false
@@ -1182,4 +1199,13 @@ internal fun locateTrack(queue: List<Audio>, track: Audio, requested: Int = -1):
     val stable = queue.indexOfFirst(::matches)
     if (stable >= 0 || remote || track.id == 0L) return stable
     return queue.indexOfFirst { !it.isRemoteSong() && it.id == track.id }
+}
+
+internal fun mergeRadioBatch(queue: List<Audio>, batch: List<Audio>): List<Audio> {
+    if (batch.isEmpty()) return queue
+    fun key(track: Audio) = track.sourceId to (track.sourceSongId?.takeIf { it.isNotBlank() }
+        ?: track.filePath.ifBlank { track.id.toString() })
+    val seen = queue.mapTo(HashSet(), ::key)
+    val fresh = batch.filter { seen.add(key(it)) }
+    return if (fresh.isEmpty()) queue else queue + fresh
 }

@@ -20,9 +20,9 @@ internal fun rememberVapor(atlas: ImageBitmap): VaporScene? {
 // Source coordinates are local to the third 512 x 1024 panel of theme_scenes.
 internal class VaporArtwork private constructor(val sky: Bitmap, val sun: Bitmap, val sea: Bitmap) {
     companion object {
-        @Volatile private var cached: VaporArtwork? = null
+        private var cached = java.lang.ref.WeakReference<VaporArtwork>(null)
         @Synchronized fun from(src: Bitmap): VaporArtwork {
-            cached?.let { return it }
+            cached.get()?.let { return it }
             val source = if (src.config == Bitmap.Config.HARDWARE) src.copy(Bitmap.Config.ARGB_8888, false) else src
             val sky = Bitmap.createBitmap(source, 1024, 0, 512, 259).copy(Bitmap.Config.ARGB_8888, true)
             val sun = Bitmap.createBitmap(216, 172, Bitmap.Config.ARGB_8888)
@@ -52,7 +52,7 @@ internal class VaporArtwork private constructor(val sky: Bitmap, val sun: Bitmap
                     if (hypot(x - 256.0, y - 160.0) < 105) sun.setPixel(x - 148, y - 52, stripe)
                 }
             }
-            return VaporArtwork(sky, sun, Bitmap.createBitmap(source, 1024, 259, 512, 631)).also { cached = it }
+            return VaporArtwork(sky, sun, Bitmap.createBitmap(source, 1024, 259, 512, 631)).also { cached = java.lang.ref.WeakReference(it) }
         }
     }
 }

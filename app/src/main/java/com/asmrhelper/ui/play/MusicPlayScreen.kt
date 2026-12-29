@@ -55,7 +55,7 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import com.asmrhelper.ui.components.MotionIcon as Icon
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -198,23 +198,40 @@ fun MusicPlayScreen(
     // 本地文件无 coverUrl 时用内嵌图做背景模糊，避免与真实封面"匹配不上"
     val coverFilePath = currentAudio?.takeIf { !it.isRemoteSong() }?.filePath
     val artwork = coverUrl?.takeIf { it.isNotBlank() } ?: com.asmrhelper.ui.play.folia.rememberEmbeddedArt(coverFilePath)
-    val palette = com.asmrhelper.ui.play.folia.rememberPlaybackColors(artwork, backgroundContrastMode)
+    val palette = if (performance.style.scene && lyrics.isNotEmpty()) null else
+        com.asmrhelper.ui.play.folia.rememberPlaybackColors(artwork, backgroundContrastMode)
     val progressMs = state.playerState.progressMs
     val durationMs = state.playerState.durationMs
 
     val flowing = Ios && look.musicBase && look.glass.background > 0
     val custom = flowing || !Styled || !look.musicBase
     val darkBackdrop = flowing || custom && musicBackdropDark(backgroundMode, state.backgroundImagePath)
-    val playerColors = if (custom) LocalAppColors.current.forBackdrop(darkBackdrop) else LocalAppColors.current
+    val scene = performance.style.scene && lyrics.isNotEmpty()
+    val poster = performance.style == Performance.POSTER && lyrics.isNotEmpty()
+    val playerColors = if (scene || poster) LocalAppColors.current.forBackdrop(true) else if (custom) LocalAppColors.current.forBackdrop(darkBackdrop) else LocalAppColors.current
     PlayerBars(pageVisible,playerColors.textPrimary)
-    val playerAccent = if (flowing) Color.White else if (custom) Style.selectedPlaybackAccent(darkBackdrop) else LocalAccentColor.current
+    val playerAccent = if (scene || poster || flowing) Color.White else if (custom) Style.selectedPlaybackAccent(darkBackdrop) else LocalAccentColor.current
     PlayerLens(
         modifier = Modifier
             .fillMaxSize()
             .pureGesture { interactionTick++; reveal++ }
     ) {
-        AudioReactiveBackground(coverUrl, viewModel, Modifier.fillMaxSize().lensSource(), backgroundMode, contrastMode = backgroundContrastMode, existingArt = artwork, customImagePath = state.backgroundImagePath, blurCustomImage = blurBackgroundImage, visualizerEnabled = visualizerEnabled && look.motion["music_layer"] != 3, lyricLayer = true, palette = palette,
-            motionActive = pageVisible && state.playerState.isPlaying)
+        val captions = remember(lyrics, lyricCaptionMode, translatedLyrics, romanizedLyrics) {
+            com.asmrhelper.util.alignCaptions(lyrics, lyricCaptionMode, translatedLyrics, romanizedLyrics)
+        }
+        when {
+            scene -> CompositionLocalProvider(LocalAccentColor provides Color.White) {
+                ImmersiveScene(performance, lyrics, progressMs, lyricOffsetMs.toLong(),
+                    pageVisible, state.playerState.isPlaying, speed, lyricsFontSize,
+                    captions, Modifier.fillMaxSize().lensSource())
+            }
+            poster -> MonetBackdrop(artwork,palette!!.first,Modifier.fillMaxSize().lensSource())
+            else -> AudioReactiveBackground(coverUrl, viewModel, Modifier.fillMaxSize().lensSource(),
+                backgroundMode, contrastMode = backgroundContrastMode, existingArt = artwork,
+                customImagePath = state.backgroundImagePath, blurCustomImage = blurBackgroundImage,
+                visualizerEnabled = visualizerEnabled && look.motion["music_layer"] != 3, lyricLayer = true,
+                palette = palette, motionActive = pageVisible && state.playerState.isPlaying)
+        }
 
         // 收藏歌曲时闪过的心率图心跳指示符（播放界面特效）
         HeartbeatEcgOverlay(
@@ -227,9 +244,6 @@ fun MusicPlayScreen(
         BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
             .padding(horizontal = 20.dp)) {
             val available = maxHeight
-            val captions = remember(lyrics, lyricCaptionMode, translatedLyrics, romanizedLyrics) {
-                com.asmrhelper.util.alignCaptions(lyrics, lyricCaptionMode, translatedLyrics, romanizedLyrics)
-            }
             CompositionLocalProvider(LocalAppColors provides playerColors, LocalAccentColor provides playerAccent) {
                 // Keep line breaks and animation state stable while the island moves.
                 val stage = Modifier.fillMaxSize().padding(top = 34.dp, bottom = 82.dp).graphicsLayer {
@@ -243,12 +257,11 @@ fun MusicPlayScreen(
                     scaleY = scaleX
                     clip = true
                 }
-                if (lyrics.isNotEmpty()) androidx.compose.runtime.key(currentAudio?.sourceId,
+                if (!scene && lyrics.isNotEmpty()) androidx.compose.runtime.key(currentAudio?.sourceId,
                     currentAudio?.sourceSongId, currentAudio?.filePath, currentAudio?.id) {
-                    PerformanceStage(performance, viewModel, lyrics, progressMs, lyricOffsetMs.toLong(),
-                        pageVisible && state.playerState.isPlaying, speed, lyricsFontSize, lyricsLineSpacing,
+                    PerformanceStage(performance, lyrics, progressMs, lyricOffsetMs.toLong(),
+                        pageVisible, state.playerState.isPlaying, speed, lyricsFontSize, lyricsLineSpacing,
                         lyricsShadowEnabled, lyricsAlignment, captions, artwork, stage, lyricsMode, lyricsScrollStyle,
-                        state.displayTitle, currentAudio?.artist.orEmpty(), durationMs, palette.first,
                         onBlank = { interactionTick++; reveal++ }) {
                         viewModel.seekTo(lyricSeekMs(it, lyricOffsetMs.toLong()))
                     }
@@ -330,7 +343,7 @@ fun MusicPlayScreen(
             title = { Text(state.displayTitle.ifEmpty { stringResource(R.string.play_not_playing) }, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(
-                    modifier = if (Ios) Modifier else Modifier.height(520.dp)
+                    modifier = if (Ios) Modifier else Modifier.heightIn(max = 347.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
                     if (Styled || studio.musicOrder.isNotEmpty()) {
@@ -349,8 +362,6 @@ fun MusicPlayScreen(
                         showListenTogetherDialog = true
                     }
                     Entry(Panel.CLIP) { showMoreDialog = false }
-                    Entry(Panel.PURE) { showMoreDialog = false }
-                    Entry(Panel.BACKDROP) { showMoreDialog = false }
                     Entry(Panel.LAYOUT) { studio.layoutMusic = true; showMoreDialog = false }
                     if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,0)) MoreRow(stringResource(R.string.menu_timer), "", Icons.Filled.Timer) { showMoreDialog = false; showTimerDialog = true }
                     if (!musicVisible(studio,5)) MoreRow(stringResource(R.string.menu_song_info), "", Icons.Filled.Info) { showMoreDialog = false; showSongInfoDialog = true }
@@ -498,50 +509,12 @@ fun MusicPlayScreen(
                 Column {
                     CoverOptions()
                     if (visualizerEnabled) SpectrumEntry(viewModel, Modifier.fillMaxWidth())
-                    if (Ios) com.asmrhelper.ui.components.ScenePicker { showBackgroundDialog=false }
-                    else if (Styled) TextButton(
-                        onClick = { look.musicDefault(true); showBackgroundDialog = false },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text((if (look.musicBase) "✓  " else "") + stringResource(R.string.ui_base),
-                            Modifier.fillMaxWidth(), color = if (look.musicBase) LocalAccentColor.current else TextSecondary)
-                    }
-                    listOf(
-                        PlaybackBackgroundMode.BLURRED_COVER to stringResource(R.string.bg_blurred_cover),
-                        PlaybackBackgroundMode.FOLIA_DUOTONE to stringResource(R.string.bg_folia_duotone),
-                        PlaybackBackgroundMode.SYSTEM_SOLID to stringResource(R.string.bg_system_solid)
-                    ).forEach { (mode, label) ->
-                        val selected = !(Styled && look.musicBase) && backgroundMode == mode
-                        TextButton(
-                            onClick = { look.musicDefault(false); viewModel.setBackgroundMode(mode); showBackgroundDialog = false },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = if (selected) "▶ $label" else label,
-                                color = if (selected) LocalAccentColor.current else TextSecondary,
-                                fontSize = 14.sp,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                    // 自定义图片：同 ASMR 界面，跳转背景图库上传/选用
-                    val customSelected = !(Styled && look.musicBase) && backgroundMode == PlaybackBackgroundMode.CUSTOM_IMAGE
-                    TextButton(
-                        onClick = {
-                            look.musicDefault(false)
-                            viewModel.setBackgroundMode(PlaybackBackgroundMode.CUSTOM_IMAGE)
-                            showBackgroundDialog = false
-                            onNavigateToBackground()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (customSelected) "▶ ${stringResource(R.string.bg_custom_image)}" else stringResource(R.string.bg_custom_image),
-                            color = if (customSelected) LocalAccentColor.current else TextSecondary,
-                            fontSize = 14.sp,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    com.asmrhelper.ui.components.MusicBackgroundRows(
+                        current = backgroundMode,
+                        select = { viewModel.setBackgroundMode(it) },
+                        close = { showBackgroundDialog = false },
+                        openGallery = { onNavigateToBackground() }
+                    )
                 }
             },
             confirmButton = {},
@@ -637,7 +610,7 @@ fun MusicPlayScreen(
             title = { Text(stringResource(R.string.menu_queue), color = TextPrimary) },
             text = {
                 val list = androidx.compose.foundation.lazy.rememberLazyListState(
-                    initialFirstVisibleItemIndex = (currentIndex - 2).coerceAtLeast(0)
+                    initialFirstVisibleItemIndex = (currentIndex - if (Ios) 0 else 2).coerceIn(0, playlist.lastIndex.coerceAtLeast(0))
                 )
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.height(360.dp), state = list) {
                     if (playlist.isEmpty()) item {
@@ -653,8 +626,12 @@ fun MusicPlayScreen(
                                 .padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (Ios && isCurrent) {
+                                Icon(Icons.Filled.GraphicEq, null,
+                                    Modifier.padding(end = 8.dp).size(18.dp), tint = LocalAccentColor.current)
+                            }
                             Text(
-                                text = if (isCurrent) "▶ ${audio.title}" else audio.title,
+                                text = if (isCurrent && !Ios) "▶ ${audio.title}" else audio.title,
                                 color = if (isCurrent) LocalAccentColor.current else TextPrimary,
                                 fontSize = 14.sp,
                                 maxLines = 1,

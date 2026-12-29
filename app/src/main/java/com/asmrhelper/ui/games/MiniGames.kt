@@ -51,7 +51,7 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /** ASMR 界面下方小工具里的小游戏类型。 */
-enum class MiniGame { GAME_2048, MINESWEEPER, BUCKSHOT, GOMOKU, PIGEON, TOWN, CHESS, XIANGQI, FARM, TOWER }
+enum class MiniGame { GAME_2048, MINESWEEPER, BUCKSHOT, GOMOKU, TOWN, CHESS, XIANGQI, FARM, TOWER }
 
 /** 人机难度（休闲=低 / 挑战=中 / 决斗=高）。 */
 enum class AiDifficulty(val labelRes: Int) {
@@ -87,7 +87,6 @@ fun MiniGameOverlay(game: MiniGame, onClose: () -> Unit) {
                 MiniGame.GAME_2048 -> Game2048Screen(close)
                 MiniGame.MINESWEEPER -> MinesweeperScreen(close)
                 MiniGame.BUCKSHOT -> BuckshotRouletteScreen(close)
-                MiniGame.PIGEON -> PigeonScreen(close)
                 MiniGame.GOMOKU -> GomokuScreen(close)
             }
         }

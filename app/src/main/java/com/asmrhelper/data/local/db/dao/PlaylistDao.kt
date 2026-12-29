@@ -37,9 +37,18 @@ interface PlaylistDao {
     suspend fun updatePlaylist(playlist: PlaylistEntity)
 
     @Query("DELETE FROM playlist WHERE id = :playlistId")
-    suspend fun deletePlaylist(playlistId: Long)
+    suspend fun deleteRow(playlistId: Long)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Query("DELETE FROM playlist_audio_cross_ref WHERE playlist_id = :playlistId")
+    suspend fun clearLinks(playlistId: Long)
+
+    @androidx.room.Transaction
+    suspend fun deletePlaylist(playlistId: Long) {
+        clearLinks(playlistId)
+        deleteRow(playlistId)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addAudioToPlaylist(crossRef: PlaylistAudioCrossRef)
 
     @Query("DELETE FROM playlist_audio_cross_ref WHERE playlist_id = :playlistId AND audio_id = :audioId")
@@ -49,7 +58,7 @@ interface PlaylistDao {
         SELECT a.* FROM audio a
         INNER JOIN playlist_audio_cross_ref ref ON a.id = ref.audio_id
         WHERE ref.playlist_id = :playlistId
-        ORDER BY a.added_at DESC
+        ORDER BY ref.rowid ASC
     """)
     fun getPlaylistAudios(playlistId: Long): Flow<List<com.asmrhelper.data.local.db.entity.AudioEntity>>
 }

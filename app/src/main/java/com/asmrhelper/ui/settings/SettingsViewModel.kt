@@ -284,20 +284,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setPlayEffectsEnabled(enabled) }
     }
 
-    // ── 通知与锁屏 ──────────────────────────────────────
+    // ── 通知 ──────────────────────────────────────
 
     val showNotification: StateFlow<Boolean> = settingsRepository.getShowNotification()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
-    val showOnLockScreen: StateFlow<Boolean> = settingsRepository.getShowOnLockScreen()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-
     fun setShowNotification(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setShowNotification(enabled) }
-    }
-
-    fun setShowOnLockScreen(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setShowOnLockScreen(enabled) }
     }
 
     // ── 触发特效参数 ────────────────────────────────────

@@ -174,7 +174,7 @@ class VideoAudioExtractor @Inject constructor(
                         "User-Agent" to BilibiliFingerprint.WEB_UA), {
                             job.ensureActive()
                             onProgress(it)
-                        }, 0.05f, 0.95f, attempts = 1, readTimeoutMs = 25_000)
+                        }, 0.05f, 0.95f, attempts = 1, readTimeoutMs = 25_000, bounded = true)
                     job.ensureActive()
                     if (file.length() < 1024L || !hasAudioTrack(file)) {
                         detail = context.getString(R.string.bili_invalid_file)
@@ -187,7 +187,7 @@ class VideoAudioExtractor @Inject constructor(
                     bili.report(R.string.bili_save, context.getString(R.string.bili_done))
                     return result
                 } catch (e: DownloadHttp) {
-                    detail = e.message.orEmpty()
+                    detail = if (e.status == 403) context.getString(R.string.bili_cdn_denied) else e.message.orEmpty()
                     if (e.status == 412 || e.status == 429 || e.status == 401) break@attempts
                     if (e.status == 403 || e.status == 410) expired = true
                 } catch (_: IOException) {
@@ -486,10 +486,13 @@ class VideoAudioExtractor @Inject constructor(
         startPct: Float,
         endPct: Float,
         attempts: Int = MAX_DOWNLOAD_ATTEMPTS,
-        readTimeoutMs: Int = READ_TIMEOUT
+        readTimeoutMs: Int = READ_TIMEOUT,
+        bounded: Boolean = false
     ) {
         var lastCause: Exception? = null
-        for (attempt in 1..attempts) {
+        var failures = 0
+        var range = if (bounded) BiliRange(dest.length()) else null
+        while (failures < attempts) {
             val downloaded = if (dest.exists()) dest.length() else 0L
             val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"; connectTimeout = CONNECT_TIMEOUT; readTimeout = readTimeoutMs
@@ -497,7 +500,8 @@ class VideoAudioExtractor @Inject constructor(
                 // 禁用透明 gzip，避免 Content-Length 与实际字节数不一致导致提前断流
                 setRequestProperty("Accept-Encoding", "identity")
                 headers.forEach { (k, v) -> setRequestProperty(k, v) }
-                if (downloaded > 0L) setRequestProperty("Range", "bytes=$downloaded-")
+                if (range != null) setRequestProperty("Range", range!!.header)
+                else if (downloaded > 0L) setRequestProperty("Range", "bytes=$downloaded-")
             }
             try {
                 activeConnection = conn
@@ -516,6 +520,13 @@ class VideoAudioExtractor @Inject constructor(
                 }
                 if (conn.contentType?.startsWith("text/") == true) throw IOException("Expected media")
                 val remaining = conn.contentLengthLong
+                val chunk = range
+                if (chunk != null && code == 206) {
+                    chunk.accept(conn.getHeaderField("Content-Range"))
+                    if (remaining >= 0 && remaining != chunk.remaining) throw IOException("Invalid media length")
+                } else if (chunk != null && (code != 200 || downloaded > 0L)) {
+                    throw IOException("Unexpected media response")
+                }
                 val input = conn.inputStream
                     ?: throw IOException(context.getString(R.string.video_extract_download_stream_empty))
                 activeConnection = conn
@@ -528,7 +539,7 @@ class VideoAudioExtractor @Inject constructor(
                             while (s.read(buf).also { n = it } != -1) {
                                 o.write(buf, 0, n)
                                 written += n
-                                val fullTotal = if (resumed) downloaded + remaining else remaining
+                                val fullTotal = if (code == 206 && chunk != null) chunk.length + chunk.start else if (resumed) downloaded + remaining else remaining
                                 if (fullTotal <= 0L) onProgress(startPct)
                                 if (fullTotal > 0L) {
                                     val done = if (resumed) downloaded + written else written
@@ -537,15 +548,21 @@ class VideoAudioExtractor @Inject constructor(
                                 }
                             }
                             if (remaining > 0 && written != remaining) throw IOException("Incomplete media")
+                            if (code == 206 && chunk != null) {
+                                if (written != chunk.remaining) throw IOException("Truncated media")
+                                chunk.advance(written.toInt())
+                            }
                         }
                     }
                 } finally {
                     activeConnection = null
                     conn.disconnect()
                 }
-                // 正常读完整个流即视为成功
+                if (code == 206 && chunk != null && !chunk.done) continue
                 return
             } catch (e: IOException) {
+                failures++
+                if (bounded) range = BiliRange(dest.length())
                 lastCause = e
                 activeConnection = null
                 try { conn.disconnect() } catch (_: Exception) { }

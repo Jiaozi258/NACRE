@@ -31,7 +31,7 @@
 
     <!-- 设置分类 -->
     <string name="category_personal">个人偏好</string>
-    <string name="category_personal_sub">隐私、通知与锁屏</string>
+    <string name="category_personal_sub">隐私、通知</string>
     <string name="category_playback">播放设置</string>
     <string name="category_playback_sub">循环、淡出、记忆播放等</string>
     <string name="category_equalizer">均衡器</string>
@@ -558,7 +558,7 @@
     <string name="settings_privacy_section">隐私设置</string>
     <string name="settings_privacy_mode">隐私模式</string>
     <string name="settings_privacy_mode_desc">开启后，音频标题中间字符将显示为星号</string>
-    <string name="settings_notif_lock_section">通知与锁屏</string>
+    <string name="settings_notif_lock_section">通知</string>
     <string name="settings_notif_control">通知栏播放控件</string>
     <string name="settings_notif_control_desc">开启后，下拉通知栏可显示当前播放音频并支持暂停、切歌</string>
     <string name="settings_notif_permission_needed">需要通知权限才能显示播放控件</string>
@@ -567,9 +567,6 @@
     <string name="settings_battery_not_whitelisted">关闭电池优化可防止切后台或息屏后被系统强行停止播放</string>
     <string name="settings_battery_find_hint">请在列表中找到 NACRE 并关闭电池优化</string>
     <string name="settings_open_failed">无法打开设置: %s</string>
-    <string name="nacre_wallpaper">NACRE · 锁屏封面</string>
-    <string name="settings_lock_screen">锁屏界面展示</string>
-    <string name="settings_lock_screen_desc">开启后，音频信息将在锁屏界面可见</string>
     <string name="settings_auto_play">自动播放</string>
     <string name="settings_auto_play_desc">打开软件后自动续播上次播放的歌曲</string>
     <string name="settings_kill_on_task_removed">清除最近任务时结束进程</string>
@@ -1041,7 +1038,6 @@
     <string name="viz_expand">全屏可视化</string>
     <string name="room_active">房间中</string>
     <string name="spectrum_settings">可视化样式与参数</string>
-    <string name="pigeon_game">肉的鸽 · 文字冒险</string>
     <string name="more_tracks">加载更多结果</string>
     <string name="discovery_retry">加载失败，请重试</string>
     <string name="awake_title">屏幕常亮</string>
@@ -1098,6 +1094,8 @@
     <string name="bili_session">平台连接</string>
     <string name="bili_block">平台限制了请求，请稍后再试或在官方客户端查看</string>
     <string name="bili_login">请在「我的」中重新登录 B 站</string>
+    <string name="bili_api_denied">接口拒绝请求，请检查网络和登录状态</string>
+    <string name="bili_cdn_denied">音频节点拒绝请求（HTTP 403），请在同一网络用官方网页核对播放权限</string>
     <string name="bili_rights">请确认该账号有权播放此内容</string>
     <string name="bili_missing">视频不可用或已下架</string>
     <string name="bili_bad_data">平台返回的数据无法识别</string>

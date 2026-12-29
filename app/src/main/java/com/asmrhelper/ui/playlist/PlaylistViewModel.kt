@@ -22,6 +22,10 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import androidx.room.withTransaction
+import com.asmrhelper.data.local.db.AsmrDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import javax.inject.Inject
@@ -29,6 +33,7 @@ import javax.inject.Inject
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(
+    private val database: AsmrDatabase,
     private val playlistRepository: PlaylistRepository,
     private val audioRepository: AudioRepository,
     @ApplicationContext private val context: Context
@@ -100,47 +105,62 @@ class PlaylistViewModel @Inject constructor(
     suspend fun getExportJson(playlistId: Long): String? {
         val playlist = playlists.value.find { it.id == playlistId } ?: return null
         val audios = playlistRepository.getPlaylistAudios(playlistId).first()
-        val json = JSONObject()
-        json.put("version", 1)
-        val pl = JSONObject()
-        pl.put("name", playlist.name)
-        val arr = JSONArray()
-        for (a in audios) {
-            val ao = JSONObject()
-            ao.put("title", a.title)
-            ao.put("artist", a.artist)
-            ao.put("filePath", a.filePath)
-            ao.put("durationMs", a.durationMs)
-            arr.put(ao)
-        }
-        pl.put("audios", arr)
-        json.put("playlist", pl)
-        return json.toString(2)
+        return withContext(Dispatchers.Default) { playlistJson(playlist.name, audios) }
     }
 
     fun importPlaylistFromJson(jsonStr: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             try {
-                val json = JSONObject(jsonStr)
-                val pl = json.getJSONObject("playlist")
-                val name = pl.getString("name")
-                val arr = pl.getJSONArray("audios")
-                val newId = playlistRepository.createPlaylist(name)
-                for (i in 0 until arr.length()) {
-                    val ao = arr.getJSONObject(i)
-                    val title = ao.getString("title")
-                    val artist = ao.optString("artist", "")
-                    val filePath = ao.getString("filePath")
-                    val durationMs = ao.optLong("durationMs", 0L)
-                    val audioId = audioRepository.addAudio(
-                        Audio(title = title, artist = artist, filePath = filePath, durationMs = durationMs)
-                    )
-                    playlistRepository.addAudioToPlaylist(newId, audioId)
+                val (name, tracks) = readPlaylistJson(jsonStr)
+                database.withTransaction {
+                    val newId = playlistRepository.createPlaylist(name)
+                    for (track in tracks) {
+                        val audioId = if (track.sourceId.isNotBlank()) audioRepository.upsertRemoteAudio(track)
+                            else audioRepository.addAudio(track)
+                        playlistRepository.addAudioToPlaylist(newId, audioId)
+                    }
                 }
                 _exportResult.emit(context.getString(R.string.playlist_import_success, name))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _exportResult.emit(context.getString(R.string.playlist_import_failed, e.message))
             }
         }
+    }
+}
+
+internal fun playlistJson(name: String, tracks: List<Audio>): String {
+    val rows = JSONArray()
+    for (a in tracks) rows.put(JSONObject().apply {
+        put("title", a.title)
+        put("artist", a.artist)
+        put("durationMs", a.durationMs)
+        put("filePath", if (a.sourceId.isBlank()) a.filePath else "")
+        if (a.sourceId.isNotBlank()) {
+            put("sourceId", a.sourceId)
+            put("sourceSongId", a.sourceSongId?.takeIf { it.isNotBlank() } ?: a.id.toString())
+            put("coverUrl", a.coverUrl)
+            put("album", a.album)
+            put("publishTime", a.publishTime)
+        }
+    })
+    return JSONObject().put("version",2).put("playlist", JSONObject().put("name",name).put("audios",rows)).toString()
+}
+
+internal fun readPlaylistJson(input: String): Pair<String,List<Audio>> {
+    val playlist = JSONObject(input).getJSONObject("playlist")
+    val name = playlist.getString("name")
+    val rows = playlist.getJSONArray("audios")
+    return name to List(rows.length()) { i ->
+        val row = rows.getJSONObject(i)
+        val source = row.optString("sourceId","")
+        val song = row.optString("sourceSongId","").takeIf { it.isNotBlank() }
+        val path = if (source.isBlank()) row.getString("filePath") else ""
+        require(if (source.isBlank()) path.isNotBlank() else song != null) { "第 ${i+1} 首缺少文件路径或平台歌曲编号" }
+        Audio(title=row.getString("title"), artist=row.optString("artist",""), filePath=path,
+            durationMs=row.optLong("durationMs",0), sourceId=source, sourceSongId=song,
+            album=row.optString("album",""), publishTime=row.optLong("publishTime",0),
+            coverUrl=row.optString("coverUrl","").takeIf { it.startsWith("https://") || it.startsWith("http://") })
     }
 }

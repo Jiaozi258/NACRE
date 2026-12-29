@@ -9,7 +9,21 @@ import com.asmrhelper.util.Constants
 import dagger.hilt.android.HiltAndroidApp
 
 @HiltAndroidApp
-class AsmrApplication : Application() {
+class AsmrApplication : Application(), coil.ImageLoaderFactory {
+    override fun newImageLoader(): coil.ImageLoader {
+        val budget = minOf(Runtime.getRuntime().maxMemory() / 8, 16L * 1024 * 1024)
+        return coil.ImageLoader.Builder(this)
+            .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizeBytes(budget.toInt()).build() }
+            .build()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            com.asmrhelper.ui.theme.clearReliefCache()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         com.asmrhelper.ui.theme.Appearance.initialize(this)
@@ -41,7 +55,6 @@ class AsmrApplication : Application() {
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
-            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         }
 
         // Never remove and recreate the user's channel on startup. Its visibility,

@@ -31,7 +31,7 @@
 
     <!-- Settings categories -->
     <string name="category_personal">Personal</string>
-    <string name="category_personal_sub">Privacy, notifications &amp; lock screen</string>
+    <string name="category_personal_sub">Privacy, notifications</string>
     <string name="category_playback">Playback</string>
     <string name="category_playback_sub">Loop, fade-out, resume &amp; more</string>
     <string name="category_equalizer">Equalizer</string>
@@ -565,7 +565,7 @@
     <string name="settings_privacy_section">Privacy</string>
     <string name="settings_privacy_mode">Privacy mode</string>
     <string name="settings_privacy_mode_desc">Mask the middle characters of audio titles with asterisks</string>
-    <string name="settings_notif_lock_section">Notification &amp; lock screen</string>
+    <string name="settings_notif_lock_section">Notification</string>
     <string name="settings_notif_control">Notification controls</string>
     <string name="settings_notif_control_desc">Show now-playing audio in the notification shade with pause and skip</string>
     <string name="settings_notif_permission_needed">Notification permission is required to show controls</string>
@@ -574,9 +574,6 @@
     <string name="settings_battery_not_whitelisted">Turn off battery optimization to prevent playback from being stopped in the background</string>
     <string name="settings_battery_find_hint">Find NACRE in the list and turn off battery optimization</string>
     <string name="settings_open_failed">Cannot open settings: %s</string>
-    <string name="nacre_wallpaper">NACRE · Lock screen artwork</string>
-    <string name="settings_lock_screen">Show on lock screen</string>
-    <string name="settings_lock_screen_desc">When enabled, audio info is shown on the lock screen</string>
     <string name="settings_auto_play">Auto play</string>
     <string name="settings_auto_play_desc">Automatically resume the last played track when the app opens</string>
     <string name="settings_kill_on_task_removed">End process when cleared from recents</string>
@@ -1052,7 +1049,6 @@
     <string name="viz_expand">Full-screen visualizer</string>
     <string name="room_active">In room</string>
     <string name="spectrum_settings">Visualizer style and settings</string>
-    <string name="pigeon_game">Pigeon Post · Chinese text adventure</string>
     <string name="more_tracks">Load more results</string>
     <string name="discovery_retry">Could not load results. Please retry.</string>
     <string name="awake_title">Keep screen on</string>
@@ -1109,6 +1105,8 @@
     <string name="bili_session">Connection</string>
     <string name="bili_block">Request restricted. Try later or open the official app.</string>
     <string name="bili_login">Sign in to Bilibili again in Profile.</string>
+    <string name="bili_api_denied">Request denied. Check network and sign-in status.</string>
+    <string name="bili_cdn_denied">Media server denied access (HTTP 403). Check the official player on the same network.</string>
     <string name="bili_rights">Check access to this video with your account.</string>
     <string name="bili_missing">Video unavailable or removed.</string>
     <string name="bili_bad_data">Unexpected platform response.</string>

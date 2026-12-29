@@ -7,9 +7,15 @@ internal enum class Performance(val zh: String, val en: String, val description:
     ORIGINAL("原生", "Original", "保留逐句弹出与滑动歌词", "Original pop or scroll"),
     DEPTH("景深", "Depth", "弹簧滚动，前后句渐隐虚化", "Spring scrolling with soft focus"),
     GLOW("流光", "Glow", "随歌声点亮字词，长音轻轻上浮", "Timed highlights and a gentle lift"),
-    POSTER("莫奈", "Monet", "自适应音乐海报与实时频谱", "Cover poster with live spectrum when enabled"),
-    CLOCK("时计", "Clock", "封面表盘与弧形歌词，拖动选句", "Cover dial with curved lines, drag to seek"),
-    SCATTER("心象", "Fragments", "短语交错入场，随歌声停驻", "Phrases drift into focus");
+    POSTER("莫奈", "Monet", "封面渐隐，下一句柔焦", "Edge-to-edge cover and soft-focus preview"),
+    CLOCK("时计", "Clock", "每句一圈，上下拖动选句", "One turn per line, drag to seek"),
+    SCATTER("心象", "Fragments", "短语交错入场，随歌声停驻", "Phrases drift into focus"),
+    PRISM("光辉", "Radiance", "光线聚字，下一句在闪箔间浮现", "Prismatic letters and a glowing outline"),
+    WINDOW("雾窗", "Mist", "夜行车窗，指尖划开水雾", "Fingerwriting on a night drive"),
+    STREET("街隅", "Street", "拖动旋转视角，门头预告下一句", "Drag to orbit. The marquee previews the next line.");
+
+    val scene get() = this == PRISM || this == WINDOW || this == STREET
+
 
     fun label(english: Boolean) = if (english) en else zh
     companion object {

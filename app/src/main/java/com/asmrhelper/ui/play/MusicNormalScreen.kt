@@ -3,16 +3,23 @@ package com.asmrhelper.ui.play
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import com.asmrhelper.player.room
 import androidx.compose.material3.MaterialTheme
 import com.asmrhelper.ui.studio.*
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import com.asmrhelper.ui.play.folia.rememberEmbeddedArt
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.*
-import com.asmrhelper.ui.components.PearlIcon
+import com.asmrhelper.ui.components.MusicPearl as PearlIcon
 import com.asmrhelper.ui.theme.*
 import com.asmrhelper.ui.components.AppField as OutlinedTextField
 import com.asmrhelper.ui.components.AppSlider as Slider
@@ -31,6 +38,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -74,8 +82,8 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.asmrhelper.ui.components.MotionIcon as Icon
+import com.asmrhelper.ui.components.MotionButton as IconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -116,7 +124,6 @@ import com.asmrhelper.domain.model.PlaybackMode
 import com.asmrhelper.domain.model.PlaybackQuality
 import com.asmrhelper.player.HeadphonePreset
 import com.asmrhelper.player.HeadphonePresets
-import com.asmrhelper.player.V3ReverbPreset
 import com.asmrhelper.ui.components.FrostedAlertDialog
 import com.asmrhelper.ui.components.HeartbeatEcgOverlay
 import com.asmrhelper.ui.components.ModeToggleButton
@@ -145,7 +152,7 @@ import kotlinx.coroutines.launch
  * 以 [VerticalPager] 三层纵向滑动组织：
  * - 第 2 页（下滑返回 / 上滑进入）：全屏可拖动滚动歌词；
  * - 第 1 页（默认）：中上封面 + 中下滚动歌词（自动跟随，不可拖动）+ 控制组件；
- * - 第 0 页（下滑进入）：音效器面板（耳机适配 + 混响）+ 切回沉浸 + 歌曲信息 + 歌曲笔记。
+ * - 第 0 页（下滑进入）：耳机适配+ 切回沉浸 + 歌曲信息 + 歌曲笔记。
  * 左上角保留 ASMR↔MUSIC 模式切换（三页均可见）。
  */
 @Composable
@@ -176,8 +183,6 @@ fun MusicNormalScreen(
     val lyricOffsetMs by viewModel.lyricOffsetMs.collectAsStateWithLifecycle()
     val currentFavorite by viewModel.currentFavorite.collectAsStateWithLifecycle()
     val eqCurrentPreset by viewModel.eqCurrentPreset.collectAsStateWithLifecycle()
-    val toneScene by viewModel.currentSceneEffect.collectAsStateWithLifecycle()
-    val currentV3Reverb by viewModel.currentV3Reverb.collectAsStateWithLifecycle()
     val songNotes by viewModel.songNotes.collectAsStateWithLifecycle()
     val currentPlayStat by viewModel.currentPlayStat.collectAsStateWithLifecycle()
     val listenTogetherState by listenTogetherViewModel.state.collectAsStateWithLifecycle()
@@ -362,14 +367,11 @@ fun MusicNormalScreen(
                     0 -> EqualizerPanel(
                         audio = currentAudio,
                         eqCurrentPreset = eqCurrentPreset,
-                        currentV3Reverb = currentV3Reverb,
                         viewModel = viewModel,
-                        sceneRoom = toneScene.room(),
                         playStat = currentPlayStat,
                         savedNote = songKey?.let { songNotes[it] } ?: "",
                         onApplyHeadphonePreset = { viewModel.applyEqPreset(it.toEqPreset()) },
                         onResetEq = { viewModel.resetEq() },
-                        onApplyV3Reverb = { viewModel.applyV3Reverb(it) },
                         onOpenSongNote = { showSongNoteDialog = true },
                         onToggleMusicStyle = onToggleMusicStyle,
                         onSearch = onSearch,
@@ -411,7 +413,7 @@ fun MusicNormalScreen(
             title = { Text(title, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(
-                    modifier = if (Ios) Modifier else Modifier.height(520.dp)
+                    modifier = if (Ios) Modifier else Modifier.heightIn(max = 347.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
                     if (Styled || studio.musicOrder.isNotEmpty()) MusicShortcuts(
@@ -428,8 +430,6 @@ fun MusicNormalScreen(
                         showListenTogetherDialog = true
                     }
                     Entry(Panel.CLIP) { showMenuDialog = false }
-                    Entry(Panel.PURE) { showMenuDialog = false }
-                    Entry(Panel.BACKDROP) { showMenuDialog = false }
                     Entry(Panel.LAYOUT) { studio.layoutMusic = true; showMenuDialog = false }
                     if ((!Styled && studio.musicOrder.isEmpty()) || !musicVisible(studio,0)) MenuRow(stringResource(R.string.menu_timer), "", Icons.Filled.Timer) { showMenuDialog = false; showTimerDialog = true }
                     if (!musicVisible(studio,5)) MenuRow(stringResource(R.string.menu_song_info), "", Icons.Filled.Info) { showMenuDialog = false; showSongInfoDialog = true }
@@ -498,7 +498,7 @@ fun MusicNormalScreen(
             title = { Text(stringResource(R.string.menu_queue), color = TextPrimary) },
             text = {
                 val list = androidx.compose.foundation.lazy.rememberLazyListState(
-                    initialFirstVisibleItemIndex = (currentIndex - 2).coerceAtLeast(0)
+                    initialFirstVisibleItemIndex = (currentIndex - if (Ios) 0 else 2).coerceIn(0, playlist.lastIndex.coerceAtLeast(0))
                 )
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.height(360.dp), state = list) {
                     if (playlist.isEmpty()) item {
@@ -510,12 +510,17 @@ fun MusicNormalScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { viewModel.playInQueue(playlist[index], playlist) }
+                                .then(if (Ios) Modifier.appleClickable { viewModel.playInQueue(audio, playlist) }
+                                    else Modifier.clickable { viewModel.playInQueue(audio, playlist) })
                                 .padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (Ios && isCurrent) {
+                                Icon(Icons.Filled.GraphicEq, null,
+                                    Modifier.padding(end = 8.dp).size(18.dp), tint = LocalAccentColor.current)
+                            }
                             Text(
-                                text = if (isCurrent) "▶ ${audio.title}" else audio.title,
+                                text = if (isCurrent && !Ios) "▶ ${audio.title}" else audio.title,
                                 color = if (isCurrent) LocalAccentColor.current else TextPrimary,
                                 fontSize = 14.sp,
                                 maxLines = 1,
@@ -697,50 +702,12 @@ fun MusicNormalScreen(
                 Column {
                     CoverOptions()
                     if (visualizerEnabled) SpectrumEntry(viewModel, Modifier.fillMaxWidth())
-                    if (Ios) com.asmrhelper.ui.components.ScenePicker { showBackgroundDialog=false }
-                    else if (Styled) TextButton(
-                        onClick = { look.musicDefault(true); showBackgroundDialog = false },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text((if (look.musicBase) "✓  " else "") + stringResource(R.string.ui_base),
-                            Modifier.fillMaxWidth(), color = if (look.musicBase) LocalAccentColor.current else TextSecondary)
-                    }
-                    listOf(
-                        PlaybackBackgroundMode.BLURRED_COVER to stringResource(R.string.bg_blurred_cover),
-                        PlaybackBackgroundMode.FOLIA_DUOTONE to stringResource(R.string.bg_folia_duotone),
-                        PlaybackBackgroundMode.SYSTEM_SOLID to stringResource(R.string.bg_system_solid)
-                    ).forEach { (mode, label) ->
-                        val selected = !(Styled && look.musicBase) && backgroundMode == mode
-                        TextButton(
-                            onClick = { look.musicDefault(false); viewModel.setBackgroundMode(mode); showBackgroundDialog = false },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = if (selected) "▶ $label" else label,
-                                color = if (selected) LocalAccentColor.current else TextSecondary,
-                                fontSize = 14.sp,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                    // 自定义图片：跳转背景图库上传/选用
-                    val customSelected = !(Styled && look.musicBase) && backgroundMode == PlaybackBackgroundMode.CUSTOM_IMAGE
-                    TextButton(
-                        onClick = {
-                            look.musicDefault(false)
-                            viewModel.setBackgroundMode(PlaybackBackgroundMode.CUSTOM_IMAGE)
-                            showBackgroundDialog = false
-                            onNavigateToBackground()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (customSelected) "▶ ${stringResource(R.string.bg_custom_image)}" else stringResource(R.string.bg_custom_image),
-                            color = if (customSelected) LocalAccentColor.current else TextSecondary,
-                            fontSize = 14.sp,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    com.asmrhelper.ui.components.MusicBackgroundRows(
+                        current = backgroundMode,
+                        select = { viewModel.setBackgroundMode(it) },
+                        close = { showBackgroundDialog = false },
+                        openGallery = { onNavigateToBackground() }
+                    )
                 }
             },
             confirmButton = {},
@@ -1108,6 +1075,27 @@ private fun NormalModeContent(
 ) {
     val accent = LocalAccentColor.current
     val form = LocalAppearance.current.motion["cover_form"]
+    val motion = Ios && !LowMotion
+    val trackLabel = remember(title, artist) { title to artist }
+    val direction = remember { androidx.compose.runtime.mutableIntStateOf(1) }
+    val coverMotion = if (motion && form != 1) {
+        val sizeFactor = animateFloatAsState(if (isPlaying) 1f else .942f,
+            spring(.82f, 350f), label = "cover play")
+        val entry = remember { androidx.compose.animation.core.Animatable(0f) }
+        val last = remember { mutableStateOf(trackLabel) }
+        LaunchedEffect(title, artist) {
+            if (last.value != trackLabel) {
+                last.value = trackLabel
+                entry.snapTo(direction.intValue * .065f)
+                entry.animateTo(0f, tween(260))
+            }
+        }
+        Modifier.graphicsLayer {
+            scaleX = sizeFactor.value
+            scaleY = scaleX
+            translationX = entry.value * size.width
+        }
+    } else Modifier
     Box(modifier = Modifier.fillMaxSize()) {
         if(form==1 && artwork!=null) EdgeArtwork(artwork, edition, lightActive)
         if(form==1 && spectrum!=null) LiveSpectrum(spectrum,Modifier.align(Alignment.Center)
@@ -1121,9 +1109,9 @@ private fun NormalModeContent(
         ) {
             // 顶部留白给左上角模式按钮，避免歌名与其重叠
             Spacer(Modifier.height(if (Styled) 64.dp else 40.dp))
-            val heading: @Composable () -> Unit = {
+            val labels: @Composable (String, String?) -> Unit = { song, performer ->
                 Text(
-                    text = title,
+                    text = song,
                     color = TextPrimary,
                     style = if (Illustrated) MaterialTheme.typography.headlineMedium else androidx.compose.material3.LocalTextStyle.current,
                     fontSize = if (Styled) 22.sp else 18.sp,
@@ -1133,7 +1121,7 @@ private fun NormalModeContent(
                     textAlign = if(Ios) TextAlign.Start else TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
-                artist?.takeIf { it.isNotBlank() }?.let {
+                performer?.takeIf { it.isNotBlank() }?.let {
                     Text(
                         text = it,
                         color = TextSecondary,
@@ -1147,13 +1135,23 @@ private fun NormalModeContent(
                     )
                 }
 
-                // 中上：封面（下方叠一层取色晕影，渐变到页面底色，弱化封面边缘切线）
+            }
+            val heading: @Composable () -> Unit = {
+                if (!motion) labels(title, artist)
+                else AnimatedContent(trackLabel, label = "track change", transitionSpec = {
+                    val dir = direction.intValue
+                    (slideInHorizontally(tween(255)) { dir * it / 7 } + fadeIn(tween(185, 40))) togetherWith
+                        (slideOutHorizontally(tween(175)) { -dir * it / 7 } + fadeOut(tween(125)))
+                }) { (song, performer) ->
+                    Column(Modifier.fillMaxWidth()) { labels(song, performer) }
+                }
             }
             if (!Styled && form!=1) heading()
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(if (Styled) 0.54f else 0.46f)
+                    .then(coverMotion)
                     .then(if (openLyrics == null) Modifier else Modifier.clickable(
                         onClickLabel = stringResource(R.string.play_lyrics_title), onClick = openLyrics)),
                 contentAlignment = Alignment.Center
@@ -1197,8 +1195,8 @@ private fun NormalModeContent(
                 isFavorite = isFavorite,
                 loopMode = loopMode,
                 onPlayPause = onPlayPause,
-                onPrevious = onPrevious,
-                onNext = onNext,
+                onPrevious = { direction.intValue = -1; onPrevious() },
+                onNext = { direction.intValue = 1; onNext() },
                 onSeek = onSeek,
                 onToggleFavorite = onToggleFavorite,
                 onCycleLoopMode = onCycleLoopMode,
@@ -1212,19 +1210,16 @@ private fun NormalModeContent(
     }
 }
 
-/** 第 0 页：音效器面板（均衡器：耳机适配 + 混响统一入口）+ 切回沉浸 + 歌曲信息 + 歌曲笔记（折叠）。 */
+/** 第 0 页：耳机适配+ 切回沉浸 + 歌曲信息 + 歌曲笔记（折叠）。 */
 @Composable
 private fun EqualizerPanel(
     audio: com.asmrhelper.domain.model.Audio?,
     eqCurrentPreset: String,
-    currentV3Reverb: V3ReverbPreset,
     viewModel: PlayViewModel,
-    sceneRoom: V3ReverbPreset,
     playStat: PlayStatEntity?,
     savedNote: String,
     onApplyHeadphonePreset: (HeadphonePreset) -> Unit,
     onResetEq: () -> Unit,
-    onApplyV3Reverb: (V3ReverbPreset) -> Unit,
     onOpenSongNote: () -> Unit,
     onToggleMusicStyle: () -> Unit,
     onSearch: (String) -> Unit,
@@ -1249,7 +1244,7 @@ private fun EqualizerPanel(
             }
         }
 
-        // ── 均衡器（耳机适配 + 混响统一入口）──
+        // ── 耳机适配──
         item { SectionTitle(stringResource(R.string.category_equalizer)) }
         item { HeadphonePicker(eqCurrentPreset, onApplyHeadphonePreset) }
         item {
@@ -1263,26 +1258,6 @@ private fun EqualizerPanel(
                     .padding(horizontal = 4.dp, vertical = 6.dp)
             )
         }
-        // 混响（V3，独立于沉浸模式场景效果）
-        item { SubTitle(stringResource(R.string.eq_reverb)) }
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                V3ReverbPreset.entries.forEach { preset ->
-                    Chip(
-                        text = if (preset == V3ReverbPreset.NONE && sceneRoom != V3ReverbPreset.NONE)
-                            stringResource(R.string.eq_scene_room, stringResource(sceneRoom.labelRes))
-                        else stringResource(preset.labelRes),
-                        selected = preset == currentV3Reverb
-                    ) { onApplyV3Reverb(preset) }
-                }
-            }
-        }
-
         // ── 歌曲信息（歌手/专辑带小图占位）──
         item { SectionTitle(stringResource(R.string.song_info_title)) }
         item {
@@ -1374,7 +1349,7 @@ private fun InfoRow(label: String, value: String?) {
     }
 }
 
-/** 分区小标题（低于 SectionTitle 一级的次级标签，如均衡器下的「耳机适配」「混响」）。 */
+/** 分区小标题（低于 SectionTitle 一级的次级标签，如均衡器下的「耳机适配」）。 */
 @Composable
 private fun SubTitle(text: String) {
     Text(text, color = TextSecondary, fontSize = 12.sp, fontWeight = themeWeight(FontWeight.Medium))
@@ -1626,7 +1601,7 @@ private fun MenuRow(label: String, value: String, icon: ImageVector? = null, onC
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .then(if (Ios) Modifier.appleClickable(onClick = onClick) else Modifier.clickable(onClick = onClick))
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -41,8 +41,8 @@ import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.asmrhelper.ui.components.MotionIcon as Icon
+import com.asmrhelper.ui.components.MotionButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -109,13 +109,17 @@ fun PlaylistScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let {
-            try {
-                val inputStream = context.contentResolver.openInputStream(it)
-                val jsonStr = inputStream?.bufferedReader()?.readText() ?: ""
-                inputStream?.close()
-                viewModel.importPlaylistFromJson(jsonStr)
-            } catch (e: Exception) {
-                Toast.makeText(context, context.getString(R.string.playlist_import_failed, e.message), Toast.LENGTH_LONG).show()
+            scope.launch {
+                try {
+                    val jsonStr = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        requireNotNull(context.contentResolver.openInputStream(it)).bufferedReader().use { reader -> reader.readText() }
+                    }
+                    viewModel.importPlaylistFromJson(jsonStr)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.makeText(context, context.getString(R.string.playlist_import_failed, e.message), Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -209,7 +213,7 @@ fun PlaylistScreen(
                                             .replace(Regex("[\\\\/:*?\"<>|]"), "_")
                                             .trim().ifBlank { "playlist" }
                                         val file = File(context.cacheDir, "$safeName.json")
-                                        file.writeText(json)
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { file.writeText(json) }
                                         val uri = FileProvider.getUriForFile(
                                             context,
                                             "${context.packageName}.fileprovider",

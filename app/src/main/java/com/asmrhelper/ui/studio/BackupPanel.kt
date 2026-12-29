@@ -49,7 +49,7 @@ import org.json.JSONObject
 private const val MAX_BACKUP = 8*1024*1024
 private val groups = listOf("appearance","sounds","library","profiles","sleep")
 private val glassRanges = mapOf("glass_light" to 0..200, "glass_blur" to 0..200, "glass_tint" to 0..200,
-    "glass_bend" to 0..250, "ios_background" to 0..2)
+    "glass_bend" to 0..250, "ios_background" to 0..1)
 private val styleKeys = glassRanges.keys + setOf("ios_enabled","ios_blur","ios_feedback","ios_motion","ui_inter","ui_soft","ui_style","animated_scenes","spectrum_style","reduce_motion","soft_accent","soft_music_base","soft_asmr_base") + com.asmrhelper.ui.theme.PlaybackOptions.ranges.keys
 private fun AudioEntity.token() = if(sourceId.isNotBlank()) "remote:$sourceId:$sourceSongId"
     else "file:"+filePath.substringAfterLast('/')+":"+durationMs

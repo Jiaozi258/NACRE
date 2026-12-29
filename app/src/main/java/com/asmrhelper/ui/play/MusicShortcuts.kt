@@ -1,4 +1,6 @@
 package com.asmrhelper.ui.play
+import com.asmrhelper.ui.components.MotionIcon as Icon
+import com.asmrhelper.ui.components.MotionButton as IconButton
 
 import com.asmrhelper.ui.studio.*
 import androidx.compose.animation.core.*
@@ -18,7 +20,7 @@ import com.asmrhelper.ui.theme.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.text.style.TextAlign
-import com.asmrhelper.ui.components.PearlIcon
+import com.asmrhelper.ui.components.MusicPearl as PearlIcon
 
 @Composable
 internal fun MusicShortcuts(timer: () -> Unit, quality: () -> Unit, effects: () -> Unit, share: () -> Unit,

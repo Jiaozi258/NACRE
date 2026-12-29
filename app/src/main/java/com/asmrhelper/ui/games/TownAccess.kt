@@ -159,11 +159,11 @@ internal fun TownChoices(launch:(MiniGame)->Unit) {
         Text("珍珠小镇   ›",fontSize=19.sp,color=LocalAccentColor.current,fontWeight=FontWeight.Bold,
             modifier=Modifier.fillMaxWidth().clickable { launch(MiniGame.TOWN) }.padding(vertical=14.dp))
         HorizontalDivider()
-        (residents.mapNotNull { it.game } + MiniGame.PIGEON).forEach { game ->
-            val who=residents.firstOrNull { it.game==game }
+        residents.forEach { who ->
+            val game=who.game ?: return@forEach
             Row(Modifier.fillMaxWidth().clickable {launch(game)}.padding(vertical=13.dp)){
-                Text(who?.activity ?: androidx.compose.ui.res.stringResource(com.asmrhelper.R.string.pigeon_game),color=TextPrimary,modifier=Modifier.weight(1f))
-                Text(who?.name?:"经典",color=TextSecondary)
+                Text(who.activity,color=TextPrimary,modifier=Modifier.weight(1f))
+                Text(who.name,color=TextSecondary)
             }
         }
     }

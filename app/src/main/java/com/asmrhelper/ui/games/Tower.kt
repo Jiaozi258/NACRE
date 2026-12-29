@@ -89,7 +89,7 @@ internal val relics="""破碎王冠|最大生命减三成，伤害增加六成
 残卷|每次献祭叠2毒
 木偶|无召唤时唤出小鸦，有召唤时加3伤
 熄星|每次技能减1敌方攻击，最多5
-鸽羽|每场首轮唤出旧日肉鸽，造成18伤""".lines().map{it.split('|')}
+风铃羽|每场首轮造成18伤""".lines().map{it.split('|')}
 
 internal val tales="""墙内的敲击|三声，停一下，又三声。墙里有人回应你。|砸开石墙|回敲三下
 废弃矿车|车轨一路斜进黑暗。|乘车|推车探路
@@ -172,12 +172,13 @@ internal val tales="""墙内的敲击|三声，停一下，又三声。墙里有
 背包客|他想交换一段旅途。|交换|送行
 归途|木门后传来餐厅的碗筷声。|推门|敲门""".lines().map{it.split('|')}
 
-internal class Tower(val data:JSONObject=JSONObject(),private val rng:Random=Random.Default){
+internal class Tower(val data:JSONObject=JSONObject(),val rng:Random=Random.Default){
     fun n(k:String)=data.optInt(k)
     fun put(k:String,v:Int){data.put(k,v)}
     fun add(k:String,v:Int){put(k,n(k)+v)}
     val floor get()=n("floor")
-    val zone get()=((floor-1)/6%5).coerceIn(0,4)
+    val fifty get()=n("layout")==50
+    val zone get()=if(fifty) ((floor-1)/10%5).coerceIn(0,4) else ((floor-1)/6%5).coerceIn(0,4)
     val room get()=n("room")
     val job get()=n("job")
     val hp get()=n("hp")
@@ -207,13 +208,12 @@ internal class Tower(val data:JSONObject=JSONObject(),private val rng:Random=Ran
     fun grant(i:Int){
         if(i !in relics.indices||has(i)){add("gold",16);return}
         put("r$i",1);put("found$i",1)
-        if(i==0){put("max",max(1,n("max")*7/10));heal(0)}
-        if(i==79)put("pigeon",1)
+        if(i==0){val before=n("max");put("max",max(1,before*7/10));if(fifty)put("crownCost",before-n("max"));heal(0)}
     }
     fun drop(i:Int){
         if(!has(i))return
         put("r$i",0)
-        if(i==0)add("max",n("max")*3/7)
+        if(i==0)add("max",if(fifty)n("crownCost") else n("max")*3/7)
     }
     fun loot(){
         change("loot")
@@ -294,6 +294,15 @@ internal class Tower(val data:JSONObject=JSONObject(),private val rng:Random=Ran
         if(t==1)add("enemy",-bonus(79,18))
         finish()
     }
+    // Voluntarily ending the fight concedes the run, even with an unused revive.
+    fun concede() {
+        if (phase != "fight") return
+        put("hp", 0)
+        if(modern)say(39)
+        change("lost")
+        tell("你在第 ${floor} 层结束了战斗。Ashe 把你带回了镇上。")
+    }
+
     fun finish(){
         if(hp<=0 && has(3)&&n("revived")==0){put("revived",1);put("hp",max(1,n("max")*3/10));tell("烛火重新亮了。")}
         if(hp<=0){change("lost");put("hp",0);tell("Ashe 把你背出了塔。下次再来。");return}
@@ -308,6 +317,8 @@ internal class Tower(val data:JSONObject=JSONObject(),private val rng:Random=Ran
         }
     }
     fun act(a:Int){
+        if(modern){forgeAction(a);return}
+        if(fifty) { climbAction(a); return }
         if(phase!="fight"||a !in 0..4)return
         val cost=listOf(1,1,2,0,0)[a]
         if(n("ap")<cost || a==2&&has(10) || a==3&&(n("pot")<1||hp>=n("max")))return
@@ -397,6 +408,8 @@ internal class Tower(val data:JSONObject=JSONObject(),private val rng:Random=Ran
         finish()
     }
     fun choose(i:Int,closeToAshe:Boolean=false){
+        if(modern){selectForge(i,closeToAshe);return}
+        if(fifty) { climbChoice(i,closeToAshe); return }
         when(phase){
             "loot"->{
                 if(i !in 0..3)return
@@ -411,7 +424,7 @@ internal class Tower(val data:JSONObject=JSONObject(),private val rng:Random=Ran
         }
     }
     // Each tale assigns two consequences. A hint shows the stakes before choosing.
-    private fun consequence(ev:Int,i:Int):Char {
+    fun consequence(ev:Int,i:Int):Char {
         val pair=when(ev){
             1->"RG";2->"FW";3->"GK";4->"SG";5->"BH";6->"HP";7->"AD";8->"FB";9->"DS";10->"EG";11->"WG"
             12->"JP";13->"LC";14->"SX";15->"ER";16->"UH";17->"LG";18->"WC";19->"RJ";20->"FK";21->"UL";22->"CM";23->"HP"
@@ -493,7 +506,7 @@ internal class Tower(val data:JSONObject=JSONObject(),private val rng:Random=Ran
                         }else {if(n("max")<=12){tell("生命上限太低。");return};add("max",-10);heal(0)}
                         loot();return
                     }
-                    ev==69 && i==0->{grant(79);tell("它钻进了背包。获得鸽羽。")}
+                    ev==69 && i==0->{grant(79);tell("它钻进了背包。获得风铃羽。")}
                     ev==69->{add("pot",1);tell("它留下了一瓶药。")}
                     else->{event(ev,i);if(phase!="room")return}
                 }

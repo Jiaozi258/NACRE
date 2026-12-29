@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.IntSize
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.asmrhelper.ui.theme.LowMotion
+import com.asmrhelper.ui.theme.Ios
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.*
@@ -41,18 +42,34 @@ internal fun EditionArtwork(
 ) {
     val scale = if (edge) ContentScale.FillWidth else ContentScale.Crop
     val align = if (edge) Alignment.TopCenter else Alignment.Center
-    if (edition == null || LowMotion) {
+    val transition = Ios && !LowMotion
+    val software = edition != null && !LowMotion
+    if (!transition && !software) {
         AsyncImage(model, title, Modifier.fillMaxSize(), contentScale = scale, alignment = align)
         return
     }
     val context = LocalContext.current
-    val request = remember(context, model) {
-        ImageRequest.Builder(context).data(model).allowHardware(false).build()
+    // Only keep the Coil cache key. A previous bitmap may be evicted freely.
+    val previous = remember { arrayOfNulls<coil.memory.MemoryCache.Key>(1) }
+    val request = remember(context, model, software, transition) {
+        ImageRequest.Builder(context).data(model).apply {
+            if (software) allowHardware(false)
+            if (transition) {
+                previous[0]?.let { placeholderMemoryCacheKey(it) }
+                crossfade(190)
+            }
+        }.build()
+    }
+    if (edition == null || !software) {
+        AsyncImage(request, title, Modifier.fillMaxSize(),
+            contentScale = scale, alignment = align,
+            onSuccess = { previous[0] = it.result.memoryCacheKey })
+        return
     }
     var bitmap by remember(request) { mutableStateOf<Bitmap?>(null) }
     Box(Modifier.fillMaxSize()) {
         AsyncImage(request, title, Modifier.fillMaxSize(), contentScale = scale, alignment = align,
-            onSuccess = { bitmap = (it.result.drawable as? BitmapDrawable)?.bitmap })
+            onSuccess = { previous[0] = it.result.memoryCacheKey; bitmap = (it.result.drawable as? BitmapDrawable)?.bitmap })
         val source = bitmap ?: return@Box
         if (edition.id !in 23..25) {
             if (playing && !source.isRecycled && source.config != Bitmap.Config.HARDWARE) CoverStage(source, edition)

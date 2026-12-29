@@ -26,7 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import com.asmrhelper.ui.components.MotionIcon as Icon
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -44,6 +44,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.asmrhelper.R
 import com.asmrhelper.domain.model.AmbientSource
 import com.asmrhelper.player.BinauralPreset
+import com.asmrhelper.player.V3ReverbPreset
+import com.asmrhelper.player.room
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import com.asmrhelper.player.NoiseType
 import com.asmrhelper.ui.components.FrostedAlertDialog
 import com.asmrhelper.ui.theme.DarkSurfaceVariant
@@ -146,6 +151,8 @@ fun MusicEffectsDialog(
 ) {
     var showEqualizer by remember { mutableStateOf(false) }
     val currentScene by viewModel.currentSceneEffect.collectAsStateWithLifecycle()
+    val reverb by viewModel.currentV3Reverb.collectAsStateWithLifecycle()
+    val sceneRoom = currentScene.room()
     val loudness by viewModel.loudnessGain.collectAsStateWithLifecycle()
     val balance by viewModel.stereoBalance.collectAsStateWithLifecycle()
     val playbackSpeed by viewModel.playbackSpeed.collectAsStateWithLifecycle()
@@ -188,6 +195,25 @@ fun MusicEffectsDialog(
                     Text(stringResource(R.string.category_equalizer_sub) + "  ›", color = TextSecondary, fontSize = 12.sp)
                 }
                 HorizontalDivider(color = DarkSurfaceVariant, modifier = Modifier.padding(bottom = 10.dp))
+                Text(stringResource(R.string.eq_reverb), color = TextSecondary, fontSize = 13.sp)
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    V3ReverbPreset.entries.forEach { preset ->
+                        val selected = preset == reverb
+                        val label = if (preset == V3ReverbPreset.NONE && sceneRoom != V3ReverbPreset.NONE)
+                            stringResource(R.string.eq_scene_room, stringResource(sceneRoom.labelRes))
+                        else stringResource(preset.labelRes)
+                        Text(label,
+                            modifier = Modifier.padding(vertical = 6.dp).clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) LocalAccentColor.current.copy(alpha = .2f) else DarkSurfaceVariant)
+                                .selectable(selected, role = Role.RadioButton) { viewModel.applyV3Reverb(preset) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            color = if (selected) LocalAccentColor.current else TextSecondary, fontSize = 12.sp)
+                    }
+                }
+                HorizontalDivider(color = DarkSurfaceVariant.copy(alpha = .5f), modifier = Modifier.padding(vertical = 8.dp))
                 Text(stringResource(R.string.play_scene_effects), color = TextSecondary, fontSize = 13.sp)
                 Row(
                     modifier = Modifier

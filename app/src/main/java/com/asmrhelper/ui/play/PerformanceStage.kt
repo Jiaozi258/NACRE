@@ -38,13 +38,15 @@ internal class StageSettings(private val prefs: android.content.SharedPreference
     var style by mutableStateOf(Performance.restore(stored))
     var jumpFallback by mutableStateOf(prefs.getBoolean("fallbackJump",false) ||
         (stored != null && stored != style.name))
-    var words by mutableStateOf(prefs.getBoolean("highlight",true))
-    var motion by mutableFloatStateOf(prefs.getFloat("motion",.84f).coerceIn(0f,1f))
+    var snow by mutableStateOf(prefs.getBoolean("snow",false))
+    var sky by mutableStateOf(prefs.getString("sky","live") ?: "live")
+    var city by mutableStateOf(prefs.getString("city","东京") ?: "东京")
+    var weatherInfo by mutableStateOf("")
     var depth by mutableFloatStateOf(prefs.getFloat("depth",.65f).coerceIn(0f,1f))
     var open by mutableStateOf(false)
     fun save() {
-        prefs.edit().putString("stage",style.name).putBoolean("fallbackJump",jumpFallback).putBoolean("highlight",words)
-            .putFloat("motion",motion).putFloat("depth",depth).apply()
+        prefs.edit().putString("stage",style.name).putBoolean("fallbackJump",jumpFallback).putBoolean("snow",snow)
+            .putString("sky",sky).putString("city",city).putFloat("depth",depth).apply()
     }
 }
 
@@ -63,7 +65,7 @@ internal fun StageControls(settings: StageSettings, background: () -> Unit, subt
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxWidth().padding(bottom=12.dp).clip(RoundedCornerShape(22.dp))
         .then(if (Ios) Modifier.iosGlass(22.dp, opaque = true) else Modifier.background(FrostedSurface))
-        .heightIn(max=265.dp)
+        .heightIn(max=330.dp)
         .verticalScroll(scroll).padding(horizontal=14.dp, vertical=6.dp)) {
         Box(Modifier.fillMaxWidth().height(19.dp).pointerInput(scroll) {
             var pull = 0f
@@ -101,39 +103,42 @@ internal fun StageControls(settings: StageSettings, background: () -> Unit, subt
             }
         }
         Text(if(en) current.hint else current.description,Modifier.padding(top=7.dp),color=TextSecondary,fontSize=12.sp)
-        if(current != Performance.ORIGINAL) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(if(en) "Words" else "逐字",color=TextPrimary,fontSize=12.sp)
-                val toggle: (Boolean) -> Unit = { settings.words=it;settings.save() }
-                if (Ios) com.asmrhelper.ui.components.AppSwitch(settings.words,toggle,Modifier.padding(horizontal=6.dp))
-                else Switch(settings.words,toggle,Modifier.padding(horizontal=6.dp))
-                Text(if(current==Performance.DEPTH) {
-                    if(en) "Blur" else "景深"
-                } else if(en) "Motion" else "动感",color=TextPrimary,fontSize=12.sp)
-                val amount = if(current==Performance.DEPTH) settings.depth else settings.motion
-                val adjust: (Float) -> Unit = { if(current==Performance.DEPTH) settings.depth=it else settings.motion=it }
-                if (Ios) com.asmrhelper.ui.components.AppSlider(amount,adjust,
+        when (current) {
+            Performance.DEPTH -> Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(if(en) "Blur" else "景深",color=TextPrimary,fontSize=12.sp)
+                val adjust: (Float) -> Unit = { settings.depth=it }
+                if (Ios) com.asmrhelper.ui.components.AppSlider(settings.depth,adjust,
                     modifier=Modifier.weight(1f),onValueChangeFinished=settings::save)
-                else Slider(amount,adjust,modifier=Modifier.weight(1f),onValueChangeFinished=settings::save)
+                else Slider(settings.depth,adjust,modifier=Modifier.weight(1f),onValueChangeFinished=settings::save)
             }
+            Performance.WINDOW, Performance.STREET -> SceneWeatherControls(settings,en)
+            else -> Unit
         }
     }
 }
 
 @Composable
-private fun playbackClock(position: Long, offset: Long, playing: Boolean, speed: Float): LongState {
+internal fun playbackClock(position: Long, offset: Long, playing: Boolean, speed: Float, visible: Boolean, fps: Int = 60): LongState {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val clock = remember { StageClock() }
     val time = remember { mutableLongStateOf(position + offset) }
-    LaunchedEffect(position, playing, speed, offset) {
+    LaunchedEffect(position, playing, speed, offset, visible) {
+        if (!visible) return@LaunchedEffect
         val now = SystemClock.elapsedRealtime()
         clock.sample(position, now, playing, speed)
         time.longValue = clock.positionAt(now) + offset
     }
-    LaunchedEffect(lifecycle, playing, offset) {
-        if (playing) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (isActive) withFrameNanos {
-                time.longValue = clock.positionAt(SystemClock.elapsedRealtime()) + offset
+    LaunchedEffect(lifecycle, playing, offset, visible, fps) {
+        if (visible && playing) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var lastFrame = 0L
+            while (isActive) {
+                if (fps <= 30) kotlinx.coroutines.delay(1000L / fps - 7L)
+                withFrameNanos { nanos ->
+                    if (nanos - lastFrame >= 960_000_000L / fps) {
+                        lastFrame = nanos
+                        time.longValue = clock.positionAt(SystemClock.elapsedRealtime()) + offset
+                    }
+                }
             }
         }
     }
@@ -141,7 +146,7 @@ private fun playbackClock(position: Long, offset: Long, playing: Boolean, speed:
 }
 
 @Composable
-private fun Interlude(time: LongState, until: Long, quiet: Boolean) {
+internal fun Interlude(time: LongState, until: Long, quiet: Boolean) {
     val ink = LocalAccentColor.current
     Canvas(Modifier.size(64.dp, 30.dp)) {
         val left = until - time.longValue
@@ -156,21 +161,21 @@ private fun Interlude(time: LongState, until: Long, quiet: Boolean) {
 
 @Composable
 internal fun PerformanceStage(
-    settings: StageSettings, vm: PlayViewModel, lines: List<WordLyricLine>, position: Long, offset: Long,
-    playing: Boolean, speed: Float, fontSize: Int, spacing: Float, shadow: Boolean, alignment: Int,
+    settings: StageSettings, lines: List<WordLyricLine>, position: Long, offset: Long,
+    visible: Boolean, playing: Boolean, speed: Float, fontSize: Int, spacing: Float, shadow: Boolean, alignment: Int,
     captions: List<WordLyricLine>, cover: Any?, modifier: Modifier, mode: LyricMode, scroll: LyricScrollStyle,
-    title: String, artist: String, duration: Long, tint: Color, onBlank: () -> Unit, seek: (Long) -> Unit
+    onBlank: () -> Unit, seek: (Long) -> Unit
 ) {
     val quiet = LowMotion
-    val time = playbackClock(position, offset, playing && !quiet, speed)
+    val time = playbackClock(position, offset, playing && !quiet, speed, visible,
+        if (settings.style==Performance.POSTER || settings.open) 30 else 60)
     val index by remember(lines,time) { derivedStateOf { stageLine(lines,time.longValue) } }
     val gap by remember(lines,time) { derivedStateOf {
         val now = time.longValue
         gapUntil(lines,stageLine(lines,now),now)
     } }
     val caption = captions.getOrNull(index)?.text
-    val motion = if (quiet) 0f else settings.motion
-    val words = settings.words
+    val motion = if (quiet) 0f else .84f
     androidx.compose.animation.Crossfade(settings.style, modifier,
         animationSpec = androidx.compose.animation.core.tween(if (quiet) 0 else 195),
         label = "lyricStyle") { style ->
@@ -189,9 +194,9 @@ internal fun PerformanceStage(
                 Performance.DEPTH -> LyricWheel(lines,lines[index].startMs,Modifier.fillMaxSize(),
                     fontSize,spacing,alignment,LyricScrollStyle.FLAT, captions = captions,
                     onSeek=seek, onExit=onBlank, shadow=shadow, depth=settings.depth,
-                    wordClock=if(words) time else null)
-                else -> DrawStage(style,vm,lines,index,captions,time,motion,words,fontSize,
-                    spacing,alignment,shadow,cover,title,artist,duration,offset,tint,playing,pauseUntil,seek)
+                    wordClock=time)
+                else -> DrawStage(style,lines,index,captions,time,motion,fontSize,
+                    spacing,alignment,shadow,cover,offset,pauseUntil,seek)
             }
         }
     }
@@ -199,10 +204,9 @@ internal fun PerformanceStage(
 
 @Composable
 private fun DrawStage(
-    style: Performance, vm: PlayViewModel, lines: List<WordLyricLine>, index: Int,
-    captions: List<WordLyricLine>, time: LongState, motion: Float, words: Boolean, fontSize: Int,
-    spacing: Float, alignment: Int, shadow: Boolean, cover: Any?, title: String, artist: String,
-    duration: Long, offset: Long, tint: Color, playing: Boolean, gap: Long?, seek: (Long) -> Unit
+    style: Performance, lines: List<WordLyricLine>, index: Int,
+    captions: List<WordLyricLine>, time: LongState, motion: Float, fontSize: Int,
+    spacing: Float, alignment: Int, shadow: Boolean, cover: Any?, offset: Long, gap: Long?, seek: (Long) -> Unit
 ) {
     val color = TextPrimary
     val accent = LocalAccentColor.current
@@ -238,16 +242,15 @@ private fun DrawStage(
         val line = lines[selected]
         val caption = captions.getOrNull(selected)?.text.orEmpty()
         val drawing = remember(style,lines,selected,width,height,fontSize,spacing,alignment,color,accent,
-            shadow,density,caption,title,artist,tint,face,bold) {
+            shadow,density,caption,face,bold) {
             StageDrawing(style,lines,selected,width.toFloat(),height.toFloat(),with(density){fontSize.sp.toPx()},
-                spacing,alignment,color.toArgb(),accent.toArgb(),shadow,caption,title,artist,tint.toArgb(),face,bold)
+                spacing,alignment,color.toArgb(),accent.toArgb(),shadow,caption,face,bold)
         }
-        if (style == Performance.CLOCK || style == Performance.POSTER) {
-            val dial = style == Performance.CLOCK
+        if (style == Performance.CLOCK) {
             val side = with(density) { drawing.coverSize.toDp() }
             Box(Modifier.align(Alignment.Center)
                 .offset { IntOffset((drawing.coverX - width*.5f).roundToInt(),(drawing.coverY - height*.5f).roundToInt()) }
-                .size(side).clip(if(dial) CircleShape else RoundedCornerShape(10.dp)).background(accent.copy(.14f)),
+                .size(side).clip(CircleShape).background(accent.copy(.14f)),
                 contentAlignment=Alignment.Center) {
                 if (cover != null) AsyncImage(cover,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
                 else Text("NACRE",color=accent, fontSize=12.sp)
@@ -255,10 +258,9 @@ private fun DrawStage(
         }
         val resting = gap != null && preview < 0
         Canvas(Modifier.fillMaxSize().semantics { if (!resting) contentDescription=line.text }) {
-            val bands = if (style==Performance.POSTER && playing && motion>0f) vm.meterFrames.value?.columns else null
             val now = if (preview < 0) time.longValue else line.startMs
-            drawing.draw(drawContext.canvas.nativeCanvas,now,motion,words,bands,
-                (now-offset).coerceAtLeast(0),duration,resting,preview >= 0)
+            drawing.draw(drawContext.canvas.nativeCanvas,now,motion,
+                (now-offset).coerceAtLeast(0),resting,preview >= 0)
         }
         if (resting) Box(Modifier.align(Alignment.Center).offset {
             IntOffset((drawing.textX-width*.5f).roundToInt(),(drawing.textY-height*.5f).roundToInt())

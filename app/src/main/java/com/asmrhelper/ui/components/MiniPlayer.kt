@@ -1,4 +1,5 @@
 package com.asmrhelper.ui.components
+import com.asmrhelper.ui.components.MusicPearl as PearlIcon
 
 import androidx.compose.foundation.layout.*
 import com.asmrhelper.ui.theme.*
@@ -16,7 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Icon
+import com.asmrhelper.ui.components.MotionIcon as Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable

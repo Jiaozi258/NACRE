@@ -13,13 +13,15 @@ import java.text.BreakIterator
 import kotlin.math.*
 
 // A stage retains only the current verse and its immediate neighbours. Never cache bitmaps per lyric.
-private class Block(val text: CharSequence, size: Float, width: Float, height: Float,
+internal class Block(val text: CharSequence, size: Float, width: Float, height: Float,
                     alignment: Layout.Alignment, face: Typeface, spacing: Float, private val shadow: Boolean) {
     val ink = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         typeface = face
         textSize = size
         if (shadow) setShadowLayer(size * .1f, 0f, size * .035f, 0x77000000)
     }
+    // Layout is the API 26 equivalent of the API 29 LineBreaker constant.
+    @android.annotation.SuppressLint("WrongConstant")
     val layout: StaticLayout = StaticLayout.Builder.obtain(text, 0, text.length, ink, width.toInt().coerceAtLeast(1))
         .setAlignment(alignment).setIncludePad(true).setLineSpacing(0f, spacing)
         .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
@@ -67,11 +69,14 @@ internal class StageDrawing(
     private val style: Performance, lines: List<WordLyricLine>, index: Int,
     private val w: Float, private val h: Float, font: Float, spacing: Float,
     alignment: Int, private val color: Int, private val accent: Int, shadow: Boolean,
-    caption: String, title: String, artist: String, private val tint: Int,
+    caption: String,
     face: Typeface, boldFace: Typeface
 ) {
     private val line = lines[index]
     private val sweep = WordSweep(line)
+    private val until = lineEnd(lines,index)
+    private val glow = style == Performance.GLOW
+    private val units = if (glow) sungUnits(line,until) else emptyList()
     private val clock = style == Performance.CLOCK
     private val poster = style == Performance.POSTER
     private val scatter = style == Performance.SCATTER
@@ -92,7 +97,7 @@ internal class StageDrawing(
     val coverX = if (poster && wide) w*.25f else w*.5f
     val coverY = if (clock) h*.333f else if (wide) h*.48f else h*.234f
     val textX = if (poster && wide) w*.742f else w*.5f
-    val textY = if (clock) h*.836f else if (poster) h*(if(wide) .58f else .775f) else h*.5f
+    val textY = if (clock) h*.836f else if (poster) h*(if(wide) .45f else .702f) else h*.46f
     private val width = w * when {
         poster && wide -> .446f
         poster -> .85f
@@ -102,7 +107,8 @@ internal class StageDrawing(
     private val limit = h * when {
         clock -> .283f
         poster && wide -> .45f
-        poster -> .242f
+        poster -> .214f
+        glow -> .55f
         else -> .81f
     }
     private val mainSize = size * if (clock || poster) .96f else 1.2f
@@ -112,12 +118,32 @@ internal class StageDrawing(
         face,1.08f,shadow)
     private val extra = if (sub == null) 0f else sub.h + size*.34f
     private val fit = min(1f,limit / (focus.h + extra).coerceAtLeast(1f))
-    private val heading = if (poster) Block(title,size*.91f,width,h*.087f,left,boldFace,1f,shadow) else null
-    private val byline = if (poster) Block(artist,size*.66f,width,h*.052f,left,face,1f,shadow) else null
+    private val following = if (poster || glow) lines.getOrNull(index+1)?.text?.takeIf { it.isNotBlank() }?.let {
+        Block(it,size*.75f,width,h*.132f,align,face,1f,false)
+    } else null
+    // A small prefiltered mask works on pre-Android 12 devices too.
+    private val soft = if (poster && following != null) {
+        val b = following
+        val scale = min(.18f, 256f / width)
+        val image = android.graphics.Bitmap.createBitmap(max(1,(width*scale).roundToInt()),
+            max(1,(b.h*scale).roundToInt()), android.graphics.Bitmap.Config.ALPHA_8)
+        val canvas = Canvas(image)
+        canvas.scale(scale,scale)
+        b.paint(canvas,width*.5f,b.h*.5f,android.graphics.Color.WHITE)
+        image
+    } else null
+    private val softBounds = android.graphics.RectF()
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val phrases = ArrayList<Phrase>()
     private val upper = Path()
     private val lower = Path()
+    private val silk = if (glow) Array(26) { i ->
+        val k = i / 25f
+        Path().apply {
+            moveTo(-w*.14f,h*(.28f+.17f*k))
+            cubicTo(w*.33f,h*(.14f+.32f*k),w*.59f,h*(.91f-.13f*k),w*1.14f,h*(.54f-.28f*k))
+        }
+    } else emptyArray()
     private val before: String
     private val after: String
     private var seconds = -1L
@@ -140,7 +166,7 @@ internal class StageDrawing(
             before = ""
             after = ""
         }
-        if ((scatter || style == Performance.GLOW) && line.text.length <= 144 &&
+        if (scatter && line.text.length <= 144 &&
             !android.text.BidiFormatter.getInstance().isRtl(line.text)) {
             val layout = focus.layout
             val iterator = BreakIterator.getCharacterInstance()
@@ -178,9 +204,9 @@ internal class StageDrawing(
         c.drawLine(x1,y1,x2,y2,pen)
     }
 
-    private fun dial(c: Canvas, position: Long, duration: Long, resting: Boolean) {
+    private fun dial(c: Canvas, position: Long, now: Long, resting: Boolean) {
         val r = diameter*.5f
-        val progress = if (duration > 0) (position.toFloat()/duration).coerceIn(0f,1f) else 0f
+        val progress = linePhase(now,line.startMs,until)
         c.save()
         c.translate(coverX,coverY)
         repeat(60) { tick ->
@@ -198,8 +224,14 @@ internal class StageDrawing(
             if (after.isNotEmpty()) c.drawTextOnPath(after,lower,0f,pen.textSize*.36f,pen)
         }
         c.save()
+        pen.style = Paint.Style.STROKE
+        pen.color = accent
+        pen.strokeWidth = max(1f,unit*.004f)
+        c.drawArc(coverX-r,coverY-r,coverX+r,coverY+r,-90f,progress*360f,false,pen)
+        pen.style = Paint.Style.FILL
         c.rotate(progress*360f,coverX,coverY)
-        rule(c,coverX,coverY-r*.60f,coverX,coverY-r*.97f,1f,2.1f)
+        rule(c,coverX,coverY+r*.1f,coverX,coverY-r*.97f,1f,1.6f)
+        c.drawCircle(coverX,coverY,r*.034f,pen)
         c.drawCircle(coverX,coverY-r*.97f,r*.029f,pen)
         c.restore()
         if (seconds != position/1000L) {
@@ -211,19 +243,57 @@ internal class StageDrawing(
         c.drawText(timeLabel,coverX,h*.682f,pen)
     }
 
-    private fun poster(c: Canvas, bands: FloatArray?) {
-        val top = h * if(wide) .12f else .474f
-        heading?.paint(c,textX,top+heading.h*.5f,color)
-        byline?.paint(c,textX,top+heading!!.h+size*.12f+byline.h*.5f,color,.76f)
-        pen.color = tint
-        pen.strokeWidth = unit*.008f
-        c.drawLine(textX-width*.5f,h*.936f,textX-width*.5f+w*.078f,h*.936f,pen)
-        if (bands == null || bands.isEmpty()) return
-        repeat(40) { i ->
-            val level = bands[i*bands.size/40].coerceIn(0f,1f)
-            val bx = textX - width*.5f + width*(.23f+i*.0194f)
-            rule(c,bx,h*.936f,bx,h*(.932f-.049f*level),.75f,2.2f)
+    private fun preview(c: Canvas) {
+        val b = following ?: return
+        val y = if (poster) h*(if(wide) .815f else .902f) else
+            max(h*.665f, textY + (focus.h+extra)*fit*.5f + b.h*.5f + h*.035f)
+        if (soft == null) b.paint(c,textX,y,color,.52f)
+        else {
+            softBounds.set(textX-width*.5f,y-b.h*.5f,textX+width*.5f,y+b.h*.5f)
+            pen.color = color
+            pen.alpha = 118
+            pen.isFilterBitmap = true
+            c.drawBitmap(soft,null,softBounds,pen)
         }
+    }
+
+    private fun luminous(c: Canvas, y: Float, now: Long, motion: Float) {
+        val layout = focus.layout
+        val ink = focus.ink
+        c.save()
+        c.translate(0f,y)
+        c.scale(focus.fit,focus.fit)
+        c.translate(-layout.width*.5f,-layout.height*.5f)
+        // Use the original layout for shaping and bidi runs, even for long wrapped words.
+        for (k in units.indices) {
+            val token = units[k]
+            val phase = token.phase(now)
+            val pulse = sin(phase * PI.toFloat()) * motion
+            val strength = (phase * 3f).coerceIn(0f,1f)
+            ink.color = android.graphics.Color.argb(255,
+                ((color shr 16 and 255)*(1-strength)+(accent shr 16 and 255)*strength).toInt(),
+                ((color shr 8 and 255)*(1-strength)+(accent shr 8 and 255)*strength).toInt(),
+                ((color and 255)*(1-strength)+(accent and 255)*strength).toInt())
+            ink.alpha = (126+129*strength).toInt()
+            if (pulse>.02f) ink.setShadowLayer(size*.25f*pulse,0f,0f,accent)
+            var start = token.from
+            while (start < token.to) {
+                val row = layout.getLineForOffset(start)
+                val end = min(token.to,layout.getLineEnd(row))
+                if (end <= start) break
+                val rtl = layout.isRtlCharAt(start)
+                val x = layout.getPrimaryHorizontal(start)
+                val baseline = layout.getLineBaseline(row)-pulse*size*.115f
+                c.save()
+                if (pulse>.02f) c.rotate(-3.8f*pulse,x,baseline)
+                c.drawTextRun(line.text,start,end,layout.getLineStart(row),layout.getLineEnd(row),
+                    if (rtl) x-ink.measureText(line.text,start,end) else x,baseline,rtl,ink)
+                c.restore()
+                start = end
+            }
+            if (pulse>.02f) focus.resetShadow()
+        }
+        c.restore()
     }
 
     private fun fragments(c: Canvas, y: Float, time: Long, motion: Float, offset: Float) {
@@ -260,23 +330,39 @@ internal class StageDrawing(
         c.restore()
     }
 
-    fun draw(c: Canvas, time: Long, motion: Float, words: Boolean, bands: FloatArray?,
-             position: Long, duration: Long, resting: Boolean, preview: Boolean) {
-        if (clock) dial(c,position,duration,resting)
-        if (poster) poster(c,bands)
+    fun draw(c: Canvas, time: Long, motion: Float, position: Long, resting: Boolean, preview: Boolean) {
+        if (clock) dial(c,position,time,resting)
+        if (glow && !resting) {
+            pen.style=Paint.Style.STROKE
+            pen.strokeWidth=unit*.0022f
+            pen.color=accent
+            val t=time*.001f
+            c.save()
+            c.rotate(5f*sin(t*.89f)*motion,w*.5f,h*.5f)
+            for(i in silk.indices) {
+                pen.alpha=(14f+7f*cos(i*.48f+t*motion)).toInt()
+                c.drawPath(silk[i],pen)
+            }
+            c.restore()
+            pen.style=Paint.Style.FILL
+        }
+        if (!resting) preview(c)
         if (resting) return
-        val offset = if (words && !preview) sweep.at(time) else -1f
+        val offset = if (!poster && !preview) sweep.at(time) else -1f
         val fade = if (preview) 1f else ((time-line.startMs)/260f).coerceIn(0f,1f)
         val enter = (1-fade)*(1-fade)*motion
         val opacity = 1f - enter*.48f
         c.save()
-        c.translate(textX,textY + enter*size*.43f)
+        val breath = if(glow) size*.083f*sin(time*.002f)*motion else 0f
+        c.translate(textX,textY + enter*size*.43f + breath)
         c.scale(fit,fit)
         val y = -extra*.5f
-        if (motion > 0f && phrases.isNotEmpty() && (scatter || offset >= 0f)) {
+        if (glow && units.isNotEmpty()) {
+            luminous(c,y,time,motion)
+        } else if (motion > 0f && phrases.isNotEmpty()) {
             fragments(c,y,time,motion,offset)
         } else {
-            focus.paint(c,0f,y,if (offset < 0f) accent else color,opacity * if (offset < 0f) 1f else .55f)
+            focus.paint(c,0f,y,if (poster) color else if (offset < 0f) accent else color,opacity * if (offset < 0f) 1f else .55f)
             if (offset >= 0f) focus.paint(c,0f,y,accent,sweep=offset)
         }
         sub?.paint(c,0f,focus.h*.5f+size*.17f,color,opacity*.83f)

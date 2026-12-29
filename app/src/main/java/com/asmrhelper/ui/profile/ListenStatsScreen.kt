@@ -25,13 +25,20 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.asmrhelper.ui.components.MotionIcon as Icon
+import com.asmrhelper.ui.components.MotionButton as IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -287,18 +294,31 @@ private fun BucketBarChart(
     modifier: Modifier = Modifier
 ) {
     val max = (buckets.maxOrNull() ?: 0).coerceAtLeast(1)
+    val quiet = LowMotion
+    // Each range has a different bucket count. Data refreshes within the same
+    // range should not restart the entrance or resize the chart container.
+    val rise = remember(buckets.size, quiet) { Animatable(if (quiet) 1f else 0f) }
+    LaunchedEffect(rise) {
+        if (!quiet) rise.animateTo(1f, tween(540, easing = LinearEasing))
+    }
     Row(
         modifier = modifier.height(120.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        buckets.forEach { count ->
+        buckets.forEachIndexed { index, count ->
             val fraction = count.toFloat() / max
             val barHeight = (fraction * 112).dp.coerceAtLeast(2.dp)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(barHeight)
+                    .graphicsLayer {
+                        val lag = .27f * index / buckets.lastIndex.coerceAtLeast(1)
+                        val t = ((rise.value - lag) / .73f).coerceIn(0f, 1f)
+                        transformOrigin = TransformOrigin(.5f, 1f)
+                        scaleY = if (count == 0) 1f else 1f - (1f - t) * (1f - t) * (1f - t)
+                    }
                     .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
                     .background(accent.copy(alpha = if (count == 0) 0.15f else 0.9f))
             )

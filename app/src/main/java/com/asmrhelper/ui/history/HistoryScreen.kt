@@ -1,4 +1,6 @@
 package com.asmrhelper.ui.history
+import com.asmrhelper.ui.components.MotionIcon as Icon
+import com.asmrhelper.ui.components.MotionButton as IconButton
 
 import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog
 import com.asmrhelper.ui.components.AppCard as Card

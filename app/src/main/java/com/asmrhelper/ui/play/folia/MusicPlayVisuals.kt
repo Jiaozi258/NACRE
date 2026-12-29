@@ -70,8 +70,8 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.asmrhelper.ui.components.MotionIcon as Icon
+import com.asmrhelper.ui.components.MotionButton as IconButton
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -189,7 +189,7 @@ fun AudioReactiveBackground(
         (elapsed.longValue % 5200L) * (kotlin.math.PI.toFloat() / 2600f))
 
     Box(modifier = modifier.clipToBounds()) {
-        if (albumFlow) AlbumFlow(primary,secondary,glassPrefs.background==2,elapsed)
+        if (albumFlow) AlbumFlow(primary,secondary,elapsed)
         else if (plain) {
             val active = motionActive && !quiet && !modalVisible
             Box(Modifier.fillMaxSize().sceneBackdrop(
@@ -669,7 +669,8 @@ fun FoliaCommandBar(
                             Spacer(Modifier.weight(1f))
                             Row(
                                 modifier = Modifier
-                                    .clickable { interactionTick++; onCycleLoopMode() }
+                                    .then(if (Ios) Modifier.appleClickable { interactionTick++; onCycleLoopMode() }
+                                        else Modifier.clickable { interactionTick++; onCycleLoopMode() })
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {

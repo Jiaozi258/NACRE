@@ -7,7 +7,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
 import com.asmrhelper.R
 import kotlin.math.*
@@ -16,6 +16,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 
+// Only nodpi resources. Multiple tabs may show the same full-size background.
+private val backdrops = mutableMapOf<Int, java.lang.ref.WeakReference<ImageBitmap>>()
+
+@Composable
+private fun sharedBackdrop(@androidx.annotation.DrawableRes id: Int): ImageBitmap {
+    val resources = LocalContext.current.resources
+    return remember(resources,id) {
+        backdrops[id]?.get() ?: android.graphics.BitmapFactory.decodeResource(resources,id)
+            .asImageBitmap().also { backdrops[id] = java.lang.ref.WeakReference(it) }
+    }
+}
+
 @Composable
 internal fun Modifier.sceneBackdrop(style: ThemeStyle=Style, subdued:Boolean=false, preview:Boolean=false,
                                     water:Boolean=false, beat:State<Float>?=null, running:Boolean=true):Modifier {
@@ -23,9 +35,9 @@ internal fun Modifier.sceneBackdrop(style: ThemeStyle=Style, subdued:Boolean=fal
     val look=LocalAppearance.current
     val clock=if(!preview&&!LowMotion&&look.animatedScenes)sceneTime(running && !modalVisible) else null
     val image=when(style) {
-        ThemeStyle.GLASS->ImageBitmap.imageResource(R.drawable.jelly)
+        ThemeStyle.GLASS->sharedBackdrop(R.drawable.jelly)
         ThemeStyle.ACID->null
-        else->ImageBitmap.imageResource(R.drawable.theme_scenes)
+        else->sharedBackdrop(R.drawable.theme_scenes)
     }
     val vapor=if(clock!=null && style==ThemeStyle.VAPOR && image!=null)rememberVapor(image) else null
     val choice=look.motion["season"]

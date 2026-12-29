@@ -72,12 +72,13 @@ fun AsmrDropdownMenu(
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val largeText = LocalDensity.current.fontScale > 1.25f
 
     if (Ios) {
         Box(modifier.padding(end=14.dp,top=6.dp)) {
             PearlIcon(Icons.Filled.MoreHoriz,stringResource(R.string.menu_title),{ expanded=true })
         }
-        if (expanded) PlayerMenuWindow({expanded=false}) {
+        if (expanded) PlayerMenuWindow({expanded=false}, asmr=true) {
             Column {
                 items.filterNot { it.id=="settings" }.forEach { item ->
                     Row(Modifier.fillMaxWidth().clickable { expanded=false;onItemClick(item) }
@@ -110,8 +111,8 @@ fun AsmrDropdownMenu(
                     alpha = reveal.value
                     scaleX = .93f + reveal.value * .07f
                     scaleY = scaleX
-                }.width(250.dp).heightIn(max = (height - 110).coerceAtLeast(100).dp)
-                    .padding(12.dp).themeEntrance().panel(opaque = true).verticalScroll(rememberScrollState()).padding(10.dp)) {
+                }.width(if (largeText) 250.dp else 174.dp).heightIn(max = (height - 110).coerceAtLeast(100).dp)
+                    .padding(8.dp).themeEntrance().panel(opaque = true).verticalScroll(rememberScrollState()).padding(6.dp)) {
                     items.forEach { item ->
                         val icon = when (item.id) {
                             "library" -> Icons.Filled.LibraryMusic
@@ -123,10 +124,10 @@ fun AsmrDropdownMenu(
                             else -> Icons.Filled.Settings
                         }
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .clickable { expanded = false; onItemClick(item) }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                            .clickable { expanded = false; onItemClick(item) }.heightIn(min = 48.dp).padding(horizontal = 7.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Icon(icon, null, tint = LocalThemeAccent.current, modifier = Modifier.size(21.dp))
-                            Text(item.label, Modifier.padding(start = 14.dp), color = LocalThemeColors.current.textPrimary)
+                            Text(item.label, Modifier.padding(start = 8.dp), color = LocalThemeColors.current.textPrimary)
                         }
                     }
                 }
@@ -168,7 +169,7 @@ fun AsmrDropdownMenu(
                     FrostedContent {
                         Column(
                             modifier = Modifier
-                                .width(200.dp)
+                                .width(if (largeText) 200.dp else 136.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(FrostedSurface)
                                 .verticalScroll(rememberScrollState())
@@ -201,7 +202,7 @@ fun AsmrDropdownMenu(
                                         expanded = false
                                         onItemClick(item)
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .padding(horizontal = 7.dp, vertical = 12.dp)
                             )
                             if (index < items.lastIndex) {
                                 HorizontalDivider(color = TextSecondary.copy(alpha = 0.2f))

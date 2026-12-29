@@ -108,6 +108,8 @@ private val layers = object : android.util.LruCache<ReliefKey, Bitmap>(5 * 1024 
     override fun sizeOf(key: ReliefKey, value: Bitmap) = value.byteCount
 }
 
+internal fun clearReliefCache() = layers.evictAll()
+
 private fun relief(w: Float, h: Float, radius: Float, depth: Float, inset: Boolean, dark: Boolean): Bitmap {
     val key = ReliefKey(w, h, radius, depth, inset, dark)
     layers.get(key)?.let { return it }

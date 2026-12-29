@@ -2,7 +2,7 @@
 
 # NACRE 🐚
 
-**A healing Android audio app — fall asleep and relax quietly, and listen to music nicely too**
+**Android audio player · ASMR and MUSIC modes · v0.30**
 
 <p>
   🌏 English &nbsp;|&nbsp; <a href="README.md">中文</a>
@@ -14,12 +14,7 @@
 
 ## About this project
 
-Hi there, I'm the author — a student building this in my spare time. NACRE is a personal project, and also the first time I've seriously tried to build an Android app of this size.
-
-This is a **vibe-coding** project: a good chunk of the code was written together with Claude Code.
-
-
-> The name comes from **NACRE (mother-of-pearl)**
+NACRE (mother-of-pearl) is a personal Android project developed by a student in their spare time with assistance from Claude Code and Codex.
 
 ---
 
@@ -30,7 +25,7 @@ NACRE is an Android audio app built around **two modes**:
 | Mode | What it does | Great for |
 |------|--------------|-----------|
 | 🌙 **ASMR mode** | Local audio + white noise + binaural beats + sleep tools | Relaxing, meditating, focusing, sleeping |
-| 🎵 **MUSIC mode** | Online music (NetEase / QQ Music / Bilibili / YouTube) + lyrics + charts & recommendations | Everyday listening |
+| 🎵 **MUSIC mode** | Online music (NetEase / QQ Music / KuGou Concept / Bilibili / YouTube) + lyrics + charts & recommendations | Everyday listening |
 
 Both modes share one audio engine (Media3 ExoPlayer dual-player mixing), so you can layer a background ambient sound on top of the main audio for an immersive feel.
 
@@ -42,13 +37,14 @@ Both modes share one audio engine (Media3 ExoPlayer dual-player mixing), so you 
 
 | Feature | Description |
 |---------|-------------|
-| **Four sources** | NetEase / QQ Music / Bilibili / YouTube, implemented natively (no web shell) |
+| **Online platforms** | NetEase Cloud Music, QQ Music, KuGou Concept, Bilibili and YouTube. Search, sign-in and playback options vary by service. |
 | **Search** | Cross-platform search for songs / artists / playlists / albums / podcasts (Bilibili: uploaders) |
-| **Playlists / charts / recommendations** | Leaderboards, daily recommendations, personal FM, user playlists, Bilibili favorites |
-| **Login** | NetEase account/password or QR login; QQ Music web login; Bilibili web login |
+| **Discover** | Two-column charts, daily recommendations, Personal FM and personal playlists. The floating player collapses to the album cover as you scroll. |
+| **Accounts and sync** | NetEase supports password, verification code and QR sign-in. QQ Music and Bilibili use web sign-in. KuGou Concept supports QR sign-in, playlist sync and an optional daily membership claim, subject to eligibility. |
+| **Listen Together** | Open NetEase Listen Together from the MUSIC menu to sync playback in a room. |
+| **Album covers** | Choose square, edge-to-edge or vinyl artwork. Effects for 98 selected album entries are matched by album metadata and cover edition. |
+| **Immersive scenes** | Original, Depth, Glow, Monet, Clock, Fragments, Radiance, Mist and Street. Custom backgrounds are supported. |
 | **Lyrics** | Word-by-word / line-by-line lyrics, scroll lyrics (flat / fisheye styles), offset calibration, per-mode font size & line spacing (immersive / normal) |
-| **Multiple qualities** | Standard / higher / very high / lossless (per-source fallback) |
-| **Favorites** | Cross-source, login-free favorites saved to a local "Liked" list |
 | **Podcasts / radio** | Podcast search & details (radio programs); Bilibili uploader search and their videos |
 | **Explore module** | Discover "Explore": roaming / daily podcasts / playlist recommendations (platform switch moved into Settings) |
 
@@ -58,62 +54,41 @@ Both modes share one audio engine (Media3 ExoPlayer dual-player mixing), so you 
 |---------|-------------|
 | **Local audio library** | Auto-scans device storage; manual import also supported |
 | **Built-in nature sounds** | 🌧️ Rain · 🌊 Stream · 🔥 Campfire · 💨 Wind · ⚡ Thunder · 🌊 Ocean waves (6 free OGGs) |
+| **Sound timeline** | Layer multiple sounds, schedule playback on a timeline or pick sounds at random. |
 | **Ambient mixing** | Ambient sound can play alongside main audio with independent volume; crossfades at loop boundaries |
 | **Binaural beats** | Delta / Theta / Alpha / Beta / Gamma presets |
 | **Noise generator** | White / pink / brown noise, independent volume |
 | **3D spatial audio** | Left-right sweep / surround rotation / spatial expansion |
-| **Hypnosis mode** | Animated gradient background + auto-hiding UI |
-| **Sleep timer** | Scheduled auto-stop with countdown |
 | **Pomodoro timer** | Focus / break cycles |
-| **Sleep journal** | Record and review sleep sessions |
-| **Title marquee** | Long ASMR titles scroll horizontally |
+| **Sleep journal and resume** | Review sleep sessions and resume your last bedtime audio. |
 
 ### 🎛️ Audio effects
 
 | Effect | Description |
 |--------|-------------|
-| **3-band equalizer** | Bass / mid / treble ±10dB, auto-adapts to device frequency ranges |
-| **Effects rack** | Scene reverb · headphone presets · loudness / threshold (limiter + noise gate) · real L/R balance · speed & pitch |
+| **10-band equalizer** | Adjust band gains, choose a headphone profile and configure reverb in the MUSIC effects panel. |
+| **Playback controls** | Stereo balance, speed and pitch, limiter, noise gate and optional fade-out on pause. |
 | **Volume-triggered effects** | Spray / sparkle / fountain animations with customizable colors & emoji |
-| **Audio visualizer** | Real-time FFT; bar / wave / dot / ring / symmetric / glow — 6 styles |
-| **Haptic feedback** | Beat-synced vibration with adjustable intensity |
+| **Audio visualizer** | Mirror, Aurora, Orbit, Stellar Pulse, Wave Peaks, Neon Peaks and Vinyl Gravity. Expand the controls to adjust parameters. |
 
 ### ✨ Visuals & themes
 
 | Feature | Description |
 |---------|-------------|
-| **Duotone cover background** | Real color sampling from album art + FFT soft light bars, flowing with the audio |
+| **Interface styles** | Both Android and iOS layouts support all six themes. The iOS style includes adjustable glass effects. |
+| **Themes and motion** | Classic, Neumorphism, Jelly Era, Japanese Fresh, Acid Graphics and Vaporwave. The last four offer animated backgrounds. |
 | **16 theme colors** | Apple Blue / Night Purple / Warm Orange / Forest Green / Ocean Blue / Rose Gold / Monochrome / Klein Blue / Dark Gold / Brilliant Red / Mint Green / Cyan Teal / Lavender / Sakura Pink / Rose Red / Dark Gentian Purple |
-| **Theme mode** | Follow system / light / dark |
 | **Custom font** | Import `.ttf` / `.otf`, applied globally |
-| **Background gallery** | Import images, bind to a specific audio or use globally |
 | **Image slideshow** | Full-screen image carousel for visual relaxation |
 
 ### 📂 Content management
 
 | Feature | Description |
 |---------|-------------|
-| **Playlists** | Create / edit / play custom playlists |
-| **Favorites** | Starred favorites for quick access |
-| **Bookmarks** | Save named playback positions |
-| **Play history** | Timestamped playback records |
-| **Extract audio from video** | Extract an audio track from a video file |
-| **Share import** | Share a link from another app; auto-parsed into playable content |
-
-### 🔧 Convenience
-
-| Feature | Description |
-|---------|-------------|
-| **Background playback** | Foreground service + WakeLock + MediaSession; plays with screen off |
-| **Media controls** | Notification (MediaStyle) / lock screen / Bluetooth / headset buttons |
-| **Battery optimization guide** | Detects Chinese ROMs (MIUI / ColorOS / OriginOS) and guides whitelisting |
-| **Home-screen widget** | One-tap play/pause from the launcher |
-| **App shortcuts** | Long-press icon: resume / 30-min timer / favorite / history |
-| **Privacy mode** | Hides audio title in screenshots and the app switcher |
-| **Trigger pad** | Custom sound buttons, independent / parallel playback |
-| **Scene presets** | Save / restore a complete playback state in one tap |
-| **Listen stats** | Weekly / monthly / quarterly / yearly listening counts, artist & album stats, and a Top-10 most-played ranking |
-| **Favorite heartbeat effect** | Heart ECG flash when you favorite a song |
+| **Playlists** | Create, edit, play, import and export playlists. |
+| **Bookmarks and clips** | Name playback positions and save audio clips. |
+| **Video audio** | Extract audio from local videos. Select a Bilibili video part to stream or save its audio using ranged requests. |
+| **Selective backup** | Back up and merge layouts, themes, mixes, timelines, playlists, bookmarks, clips and listening positions by category. JSON backups exclude credentials, caches and original media. |
 
 ---
 
@@ -121,7 +96,7 @@ Both modes share one audio engine (Media3 ExoPlayer dual-player mixing), so you 
 
 | Category | Tech |
 |----------|------|
-| Language | Kotlin 2.x |
+| Language | Kotlin 2.1.0 |
 | UI | Jetpack Compose + Material 3 |
 | Navigation | Jetpack Navigation Compose (three-page horizontal swipe + sub-screens) |
 | DI | Hilt + KSP |
@@ -132,8 +107,6 @@ Both modes share one audio engine (Media3 ExoPlayer dual-player mixing), so you 
 | Images | Coil + Palette |
 | Async | Kotlin Coroutines + StateFlow |
 | Audio effects | Android Equalizer / Virtualizer / DynamicsProcessing + Media3 AudioProcessor / AudioTrack |
-| Widget | AppWidgetProvider + RemoteViews |
-| Haptics | Vibrator / VibratorManager |
 
 ---
 
@@ -148,6 +121,9 @@ app/src/main/java/com/asmrhelper/
 │   ├── music/                  # Online music sources
 │   │   ├── netease/            #   NetEase (weapi/xeapi/eapi)
 │   │   ├── neteaselib/         #   X25519 / Xeapi / Weapi / Eapi crypto
+│   │   ├── bilibili/           #   Bilibili
+│   │   ├── kugou/              #   KuGou Concept
+│   │   ├── youtube/            #   YouTube
 │   │   └── qq/                 #   QQ Music (zzc signature)
 │   └── repository/             # Repository implementations
 ├── di/                         # Hilt dependency injection
@@ -157,6 +133,9 @@ app/src/main/java/com/asmrhelper/
 ├── player/                     # Audio engine layer
 │   ├── PlayerManager.kt        #   Playback orchestration (dual ExoPlayer)
 │   ├── AsmrMediaService.kt     #   Foreground service + WakeLock + MediaSession
+│   ├── ToneAudioProcessor.kt   #   10-band EQ
+│   ├── V3ReverbController.kt   #   Reverb
+│   ├── LayerMixer.kt           #   Multitrack mixing
 │   ├── EqualizerController.kt  #   Equalizer
 │   ├── BinauralBeatEngine.kt   #   Binaural beat synthesis
 │   ├── NoiseGenerator.kt       #   White/pink/brown noise
@@ -171,11 +150,11 @@ app/src/main/java/com/asmrhelper/
 │   ├── discover/               #   Discover (online music)
 │   ├── profile/                #   Profile
 │   ├── library/ playlist/ history/ background/ triggerpad/ sleep/ slideshow/
+│   ├── studio/                 #   Mixing, timeline and backups
 │   ├── settings/               #   Settings
 │   ├── components/             #   Shared components
 │   └── theme/                  #   Material 3 theme, color presets, fonts
 ├── util/                       # Utilities (battery optimization, privacy mask, fonts, i18n, etc.)
-├── widget/                     # Home-screen widget
 ├── MainActivity.kt             # Single activity
 ├── AsmrApplication.kt          # Hilt application + notification channels
 └── CrashHandler.kt             # Global crash handler
@@ -189,9 +168,10 @@ app/src/main/java/com/asmrhelper/
 |-------------|---------|
 | OS | Android 8.0+ (API 26) |
 | IDE | Android Studio (recent version) |
+| Android SDK | 35 |
 | JDK | 17 |
-| Gradle | 8.x |
-| Kotlin | 2.x |
+| Gradle | 8.11.1 |
+| Kotlin | 2.1.0 |
 
 ```bash
 # Clone the repo
@@ -204,20 +184,20 @@ git clone https://github.com/Jiaozi258/NACRE.git
 
 ## ⚠️ Disclaimer
 
-- This is a **personal learning project**; code quality is uneven, so please don't use it for production or commercial purposes.
+- This is a **personal learning project**. Please don't use it for production or commercial purposes.
 - The built-in online music sources are implemented by **reverse-engineering public third-party APIs**, for study/research only. The APIs may break at any time or carry account risk — use at your own discretion.
 - No cracking of paid/copyrighted content is provided; VIP songs and other rights-restricted content will simply report that they can't be played.
 
 ---
 
-## 🙏 Acknowledgements
+## 🙏 Acknowledgements and open-source data
 
 - Thanks to Jetpack Compose, Media3, Room, Hilt, Coil, and the whole Android open-source ecosystem.
 
----
+### Headphone profiles
 
-<div align="center">
-  <br>
-  <p>Made with ❤️, ☕, and a little bit of vibe ✨</p>
-  <p>If you're interested, feel free to give it a try</p>
-</div>
+NACRE includes 506 profiles across 49 brands selected from the [FixedBandEQ results](https://github.com/jaakkopasanen/AutoEq/tree/master/results) of Jaakko Pasanen’s [AutoEq](https://github.com/jaakkopasanen/AutoEq) project. Seven additional legacy presets are maintained separately.
+
+Each AutoEq profile records the measurement source, preamp gain and ten band gains. If any band exceeds ±10 dB, the app scales all band gains and the preamp by the same factor.
+
+[Profile data](app/src/main/assets/autoeq/profiles.tsv) · [MIT license and copyright notice](app/src/main/assets/autoeq/LICENSE.txt) · Copyright © 2018–2022 Jaakko Pasanen

@@ -1,4 +1,6 @@
 package com.asmrhelper.ui.discover
+import com.asmrhelper.ui.components.MotionIcon as Icon
+import com.asmrhelper.ui.components.MotionButton as IconButton
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -111,15 +113,21 @@ internal fun DiscoveryPlayer(
                 }
             }
             if (width > 164.dp && t < .68f) {
+                val stagger = Ios && !quiet
+                fun arrival(limit: Float) = if (!stagger) Modifier else Modifier.graphicsLayer {
+                    val visible = ((limit - t) / .22f).coerceIn(0f, 1f)
+                    alpha = visible
+                    translationX = (1f - visible) * -8.dp.toPx()
+                }
                 Row(Modifier.fillMaxWidth().padding(start = 66.dp, end = 6.dp)
-                    .graphicsLayer { alpha = (1f - t / .68f).coerceIn(0f, 1f) },
+                    .graphicsLayer { alpha = if (stagger) 1f else (1f - t / .68f).coerceIn(0f, 1f) },
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f), color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    IconButton(toggle) {
+                    Text(title, Modifier.weight(1f).then(arrival(.32f)), color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    IconButton(toggle, arrival(.46f), enabled = !stagger || t < .46f) {
                         Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             stringResource(if (playing) R.string.play_pause else R.string.play_play), tint = accent)
                     }
-                    IconButton(next) {
+                    IconButton(next, arrival(.54f), enabled = !stagger || t < .54f) {
                         Icon(Icons.Filled.SkipNext, stringResource(R.string.play_next_track), tint = TextPrimary)
                     }
                 }

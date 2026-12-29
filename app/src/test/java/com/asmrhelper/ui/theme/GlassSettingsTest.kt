@@ -32,15 +32,27 @@ class GlassSettingsTest {
             assertFalse(options.enabled)
             options.enable(true)
             options.font(true)
-            options.scene(2)
+            options.scene(1)
             assertTrue(GlassPreferences(prefs).enabled)
             options.enable(false)
             assertEquals(before,data.filterKeys { it in before })
             val copy=GlassPreferences(prefs)
             assertTrue(copy.inter)
-            assertEquals(2,copy.background)
+            assertEquals(1,copy.background)
             assertFalse(copy.enabled)
         }
+    }
+
+    @Test fun legacyFluidFallsBackToGlowAndThemeCanStillBeSelected() {
+        data["ios_background"]=2
+        data["soft_music_base"]=false
+        val options=GlassPreferences(prefs)
+        assertEquals(1,options.background)
+        options.scene(0)
+        assertEquals(0,GlassPreferences(prefs).background)
+        options.scene(2)
+        assertEquals(1,data["ios_background"])
+        assertEquals(false,data["soft_music_base"])
     }
 
     @Test fun fourMaterialsRoundTripAndDragDoesNotWriteEachFrame() {
@@ -63,7 +75,7 @@ class GlassSettingsTest {
         data["ios_background"]=42
         val options=GlassPreferences(prefs)
         assertEquals(GlassSettings(0,200,200,250),options.material)
-        assertEquals(2,options.background)
+        assertEquals(1,options.background)
     }
 
     @Test fun motionBlurAndTouchCanBeDisabledSeparately() {

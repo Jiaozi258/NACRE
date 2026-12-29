@@ -7,13 +7,52 @@ import org.junit.Test
 
 class LyricPerformanceTest {
     @Test fun stylesAreStableAndOldPreferencesAreSafe() {
-        assertEquals(6, Performance.entries.size)
+        assertEquals(9, Performance.entries.size)
         for (removed in listOf("WHISPER","STILL","VERSE","ORBIT")) {
             assertSame(Performance.ORIGINAL,Performance.restore(removed))
         }
         Performance.entries.forEach { assertSame(it,Performance.restore(it.name)) }
         assertSame(Performance.ORIGINAL,Performance.restore(null))
         assertSame(Performance.ORIGINAL,Performance.restore("missing"))
+    }
+
+    @Test fun multilingualUnitsRespectWordsAndHan() {
+        val l=WordLyricLine(50,4050,"风起 don't stop かな 우리")
+        val units=sungUnits(l,l.endMs)
+        assertEquals(listOf("风","起","don't","stop","か","な","우","리"),
+            units.map { l.text.substring(it.from,it.to) })
+        assertEquals(50L,units.first().start)
+        assertEquals(4050L,units.last().end)
+        assertTrue(units.zipWithNext().all { (a,b)->a.end==b.start })
+    }
+
+    @Test fun timingSplitsCjkButKeepsEnglishSyllablesTogether() {
+        val line=WordLyricLine(0,3500,"风起 again",listOf(WordLyric(0,1200,"风起"),
+            WordLyric(1500,2000,"a"),WordLyric(2000,3150,"gain")))
+        val u=sungUnits(line,3500)
+        assertEquals(3,u.size)
+        assertEquals(600L,u[1].start)
+        assertEquals(1500L,u.last().start)
+        assertEquals(3150L,u.last().end)
+        assertTrue(sungUnits(WordLyricLine(0,100,"   "),100).isEmpty())
+    }
+
+    @Test fun handTurnsOncePerLineAndHoldsDuringGaps() {
+        val lines=listOf(WordLyricLine(400,1600,"a"),WordLyricLine(2000,3300,"b"),
+            WordLyricLine(8400,9600,"c"))
+        assertEquals(2000L,lineEnd(lines,0))
+        assertEquals(.5f,linePhase(1200,400,lineEnd(lines,0)),.001f)
+        assertEquals(0f,linePhase(2000,2000,lineEnd(lines,1)),.001f)
+        assertEquals(1f,linePhase(4700,2000,lineEnd(lines,1)),.001f)
+        assertEquals(9600L,lineEnd(lines,2))
+    }
+
+    @Test fun forecastUsesPrecipitationAndNight() {
+        assertEquals("night",skyFor(3,false,false))
+        assertEquals("snow",skyFor(73,true,false))
+        assertEquals("rain",skyFor(61,true,true))
+        assertEquals("overcast",skyFor(3,false,true))
+        assertEquals("sun",skyFor(0,false,true))
     }
 
     @Test fun clockFreezesWhenPausedAndSnapsOnSeek() {

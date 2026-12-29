@@ -1,4 +1,5 @@
 package com.asmrhelper.ui.settings
+import com.asmrhelper.ui.components.MotionIcon as Icon
 
 import kotlin.math.sin
 import androidx.compose.ui.graphics.drawscope.rotate

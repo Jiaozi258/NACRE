@@ -30,8 +30,9 @@ internal class GlassPreferences(private val prefs: SharedPreferences) {
         private set
     var motion by mutableStateOf(prefs.getBoolean("ios_motion",true))
         private set
+    // Legacy Fluid (2) uses Glow (1) without changing the active custom background.
     var background by mutableIntStateOf(prefs.getInt("ios_background",
-        if (ThemeStyle.restore(prefs.getString("ui_style",null),false).illustrated) 0 else 1).coerceIn(0,2))
+        if (ThemeStyle.restore(prefs.getString("ui_style",null),false).illustrated) 0 else 1).coerceIn(0,1))
         private set
     var material by mutableStateOf(GlassSettings(prefs.getInt("glass_light",120),
         prefs.getInt("glass_blur",78),prefs.getInt("glass_tint",86),prefs.getInt("glass_bend",140)).valid())
@@ -43,7 +44,7 @@ internal class GlassPreferences(private val prefs: SharedPreferences) {
     fun haptics(value:Boolean) { feedback=value; prefs.edit().putBoolean("ios_feedback",value).apply() }
     fun animate(value:Boolean) { motion=value; prefs.edit().putBoolean("ios_motion",value).apply() }
     fun scene(index:Int) {
-        background=index.coerceIn(0,2)
+        background=index.coerceIn(0,1)
         prefs.edit().putInt("ios_background",background).apply()
     }
     fun adjust(value:GlassSettings) { material=value.valid() }

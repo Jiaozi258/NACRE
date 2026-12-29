@@ -22,9 +22,61 @@ class RefererHttpDataSourceFactory(
     override fun createDataSource(): HttpDataSource {
         val upstream = baseFactory.createDataSource()
         return object : HttpDataSource by upstream {
+            private var original: DataSpec? = null
+            private var cursor: BiliRange? = null
+
             override fun open(dataSpec: DataSpec): Long {
-                refererFor(dataSpec.uri?.host)?.let { upstream.setRequestProperty("Referer", it) }
-                return upstream.open(dataSpec)
+                val host = dataSpec.uri.host
+                upstream.clearRequestProperty("Referer")
+                upstream.clearRequestProperty("Range")
+                if (!isBiliMedia(host) || dataSpec.httpMethod != DataSpec.HTTP_METHOD_GET) {
+                    refererFor(host)?.let { upstream.setRequestProperty("Referer", it) }
+                    return upstream.open(dataSpec)
+                }
+                upstream.setRequestProperty("Referer", "https://www.bilibili.com/")
+                original = dataSpec
+                val range = BiliRange(dataSpec.position, dataSpec.length)
+                cursor = range
+                nextChunk(range)
+                return range.length
+            }
+
+            private fun nextChunk(range: BiliRange) {
+                val builder = checkNotNull(original).buildUpon().setPosition(range.position)
+                if (range.position == 0L) {
+                    upstream.setRequestProperty("Range", range.header)
+                    builder.setLength(androidx.media3.common.C.LENGTH_UNSET.toLong())
+                } else {
+                    upstream.clearRequestProperty("Range")
+                    builder.setLength(range.requestSize)
+                }
+                val size = upstream.open(builder.build())
+                when (upstream.responseCode) {
+                    200 -> range.acceptFull(size)
+                    206 -> range.accept(upstream.responseHeaders.entries.firstOrNull {
+                        it.key.equals("Content-Range", ignoreCase = true)
+                    }?.value?.firstOrNull())
+                    else -> throw java.io.IOException("Unexpected media response")
+                }
+            }
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                val range = cursor ?: return upstream.read(buffer, offset, length)
+                if (length == 0) return 0
+                if (range.done) return -1
+                if (range.remaining == 0L) {
+                    upstream.close()
+                    nextChunk(range)
+                }
+                val count = upstream.read(buffer, offset, minOf(range.remaining, length.toLong()).toInt())
+                range.advance(count)
+                return count
+            }
+
+            override fun close() {
+                cursor = null
+                original = null
+                upstream.close()
             }
         }
     }
@@ -34,10 +86,6 @@ class RefererHttpDataSourceFactory(
         host == "music.126.net" || host.endsWith(".music.126.net") -> "https://music.163.com"
         host == "y.qq.com" || host.endsWith(".y.qq.com") ||
             host.endsWith(".qqmusic.qq.com") || host.endsWith(".tc.qq.com") -> "https://y.qq.com/"
-        // B站 DASH 音频流 CDN（*.bilivideo.com / *.mcdn.bilivideo.cn 等）校验 Referer，
-        // 缺失时返回 403/412 导致「B站视频全部无法播放」。
-        host.endsWith(".bilivideo.com") || host.endsWith(".bilivideo.cn") ||
-            host.endsWith(".hdslb.com") || host.endsWith(".biliimg.com") -> "https://www.bilibili.com"
         else -> null
     }
 }

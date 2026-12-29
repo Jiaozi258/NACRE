@@ -62,7 +62,8 @@ class BilibiliMusicSource(
         val detail = when (code) {
             412, 429, -352, -412, -509, -799 -> R.string.bili_block
             401, -101, -111 -> R.string.bili_login
-            403, -403, -10403 -> R.string.bili_rights
+            403 -> R.string.bili_api_denied
+            -403, -10403 -> R.string.bili_rights
             404, -404, 62002, 62004 -> R.string.bili_missing
             else -> R.string.bili_failed
         }

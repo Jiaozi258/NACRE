@@ -1,4 +1,6 @@
 package com.asmrhelper.ui.slideshow
+import com.asmrhelper.ui.components.MotionIcon as Icon
+import com.asmrhelper.ui.components.MotionButton as IconButton
 
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.asmrhelper.ui.components.AppAlertDialog as AlertDialog

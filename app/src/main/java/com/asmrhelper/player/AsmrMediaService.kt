@@ -41,10 +41,6 @@ class AsmrMediaService : Service() {
     // ── 封面异步加载（通知栏 / 锁屏专辑封面）─────────────
     private val coverScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var coverJob: kotlinx.coroutines.Job? = null
-    private val prefs by lazy { getSharedPreferences("asmr_settings", MODE_PRIVATE) }
-    private val visibilityChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "show_on_lockscreen") refreshNotificationAndSession()
-    }
     private var lastState: PlayerState? = null
     private var artworkKey: String? = null
     private var coverBitmap: Bitmap? = null
@@ -87,10 +83,8 @@ class AsmrMediaService : Service() {
         )
 
         setupMediaSession()
-        prefs.registerOnSharedPreferenceChangeListener(visibilityChanged)
         playerManager.setStateListener { state ->
             lastState = state
-            WallpaperTrack.post(state)
             val changed = maybeRefreshArtwork(state.currentAudio)
             updateNotification(state,changed)
             updateMediaSessionState(state,changed)
@@ -132,7 +126,6 @@ class AsmrMediaService : Service() {
         MediaButtonReceiver.handleIntent(mediaSession, intent)
         val state = playerManager.mediaState()
         lastState = state
-        WallpaperTrack.post(state)
         maybeRefreshArtwork(state.currentAudio)
         val notification = buildNotification(state)
 
@@ -201,12 +194,10 @@ class AsmrMediaService : Service() {
     override fun onDestroy() {
         playerManager.books.relinquish()
         releaseWakeLock()
-        prefs.unregisterOnSharedPreferenceChangeListener(visibilityChanged)
         coverScope.cancel()
         mediaSession.isActive = false
         mediaSession.release()
         playerManager.setStateListener(null)
-        WallpaperTrack.post(null)
         super.onDestroy()
     }
 
@@ -237,7 +228,6 @@ class AsmrMediaService : Service() {
 
     private fun buildNotification(state: PlayerState): android.app.Notification {
         val book = state.currentAudio?.sourceId == "xima"
-        val showOnLockScreen = prefs.getBoolean("show_on_lockscreen", false)
         val loopLabel = when (state.loopMode) {
             LoopMode.NONE -> ""
             LoopMode.SINGLE -> " | " + getString(R.string.settings_loop_single)
@@ -303,10 +293,7 @@ class AsmrMediaService : Service() {
                     .setShowActionsInCompactView(0, 1, 2)
             )
             .setOngoing(true)
-            .setVisibility(
-                if (showOnLockScreen) NotificationCompat.VISIBILITY_PUBLIC
-                else NotificationCompat.VISIBILITY_SECRET
-            )
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)

@@ -6,7 +6,7 @@ import com.asmrhelper.ui.studio.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import com.asmrhelper.ui.components.PearlIcon
+import com.asmrhelper.ui.components.MusicPearl as PearlIcon
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import com.asmrhelper.ui.theme.*
@@ -47,8 +47,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.asmrhelper.ui.components.MotionIcon as Icon
+import com.asmrhelper.ui.components.MotionButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextFieldDefaults

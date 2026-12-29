@@ -170,3 +170,5 @@ internal data class Position(
         return result
     }
 }
+
+internal fun Position.oriented(index:Int,first:Boolean)=if(first)index else board.lastIndex-index

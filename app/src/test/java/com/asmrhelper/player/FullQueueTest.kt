@@ -9,6 +9,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FullQueueTest {
+    @Test fun playlistExportKeepsRemoteIdentityAndDropsTemporaryLinks() {
+        val online = remoteQueue(listOf(RemoteSong("abc","Song")), "qq").first()
+            .copy(id=88, filePath="https://example.org/temporary",album="Album")
+        val json = com.asmrhelper.ui.playlist.playlistJson("P", listOf(online, online.copy(sourceId="netease")))
+        assertFalse(json.contains("temporary"))
+        val tracks = com.asmrhelper.ui.playlist.readPlaylistJson(json).second
+        assertEquals(listOf("qq","netease"), tracks.map { it.sourceId })
+        assertTrue(tracks.all { it.sourceSongId=="abc" && it.id==0L && it.album=="Album" })
+    }
+
+    @Test fun legacyPlaylistRetainsPathsAndRejectsMissingRemoteIds() {
+        val json = """{"playlist":{"name":"P","audios":[{"title":"T","filePath":"/music"}]}}"""
+        assertEquals("/music",com.asmrhelper.ui.playlist.readPlaylistJson(json).second.single().filePath)
+        assertTrue(runCatching { com.asmrhelper.ui.playlist.readPlaylistJson(json.replace("/music","")) }.isFailure)
+    }
+
+    @Test fun radioMergesEachTrackOnceWithoutMixingPlatformIds() {
+        val a = RemoteSong("42","A",sourceId="netease")
+        val (first, other) = remoteQueue(listOf(a,a.copy(sourceId="qq")), "qq")
+        val original = listOf(first)
+        val merged = mergeRadioBatch(original, listOf(first, other, other))
+        assertEquals(listOf(first,other), merged)
+        assertSame(merged, mergeRadioBatch(merged, listOf(other,first)))
+        assertSame(original, mergeRadioBatch(original, emptyList()))
+    }
+
     @Test fun everySelectionKeepsEveryRowIncludingTheTail() {
         val songs = List(1003) { RemoteSong("song-$it", "Track $it") }
         val queue = remoteQueue(songs, "qq")

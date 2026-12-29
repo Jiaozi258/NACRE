@@ -1,5 +1,8 @@
 package com.asmrhelper.ui.components
 import androidx.compose.foundation.gestures.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.drawLayer
 
@@ -19,6 +22,11 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import com.asmrhelper.R
+import com.asmrhelper.domain.model.PlaybackBackgroundMode
 import com.asmrhelper.ui.studio.tr
 import com.asmrhelper.ui.theme.*
 
@@ -65,20 +73,40 @@ private fun Options(labels:List<String>,selected:Int,choose:(Int)->Unit) {
 }
 
 @Composable
-internal fun PlayerMenuWindow(close:()->Unit, content:@Composable ()->Unit) {
-    AppWindow(close, DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
+internal fun PlayerMenuWindow(close:()->Unit, asmr:Boolean=false, content:@Composable ()->Unit) {
+    val exit = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    val reduce = LowMotion
+    val dismiss: () -> Unit = {
+        if (reduce) close()
+        else if (!exit.isRunning) scope.launch {
+            exit.animateTo(0f, tween(135))
+            close()
+        }
+    }
+    AppWindow(dismiss, DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
         com.asmrhelper.ui.studio.KeepScreenOn(com.asmrhelper.ui.studio.LocalDialogAwake.current)
         val conf = androidx.compose.ui.platform.LocalConfiguration.current
         val scroll = rememberScrollState()
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp),contentAlignment=Alignment.TopEnd) {
-            Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() },null,onClick=close))
+            Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() },null,onClick=dismiss))
             CompositionLocalProvider(LocalAppColors provides LocalThemeColors.current,
                 LocalAccentColor provides LocalThemeAccent.current,
                 LocalContentColor provides LocalThemeColors.current.textPrimary) {
                 val scrollInk = TextPrimary.copy(.33f)
-                Column(Modifier.fillMaxWidth(.93f).wrapContentWidth(Alignment.End).widthIn(max=374.dp).fillMaxWidth()
-                    .heightIn(max=(conf.screenHeightDp*.84f).dp)
-                    .iosEntrance(corner=true).iosGlass(27.dp,opaque=true)
+                // Short ASMR menu needs less width. For MUSIC split the area reduction
+                // across both axes to keep the shortcut grid legible.
+                val expandedText = conf.fontScale > 1.25f
+                val fraction = when { expandedText -> .93f; asmr -> .62f; else -> .76f }
+                val limit = when { expandedText -> 374.dp; asmr -> 250.dp; else -> 306.dp }
+                Column(Modifier.fillMaxWidth(fraction).wrapContentWidth(Alignment.End).widthIn(max=limit).fillMaxWidth()
+                    .heightIn(max=(conf.screenHeightDp * (if (asmr || expandedText) .84f else .69f)).dp)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(.94f,.03f)
+                        alpha = exit.value
+                        scaleX = .88f + exit.value * .12f
+                        scaleY = .82f + exit.value * .18f
+                    }.iosEntrance(corner=true).iosGlass(27.dp,opaque=true)
                     .drawWithContent {
                         drawContent()
                         if (scroll.maxValue in 1 until Int.MAX_VALUE) {
@@ -97,14 +125,58 @@ internal fun PlayerMenuWindow(close:()->Unit, content:@Composable ()->Unit) {
 }
 
 @Composable
-internal fun ScenePicker(onSelect: () -> Unit = {}) {
-    val look=LocalAppearance.current
-    val prefs=look.glass
-    Options(listOf(tr("主题","Theme"),tr("流光","Glow"),tr("流体","Fluid")),
-        if (look.musicBase) prefs.background else -1) {
+private fun BackgroundRow(label: String, active: Boolean, choose: () -> Unit) {
+    TextButton(onClick = choose, modifier = Modifier.fillMaxWidth().semantics { selected = active }) {
+        Text(
+            text = if (active) "▶ $label" else label,
+            color = if (active) LocalAccentColor.current else TextSecondary,
+            fontSize = 14.sp,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun ScenePicker(onSelect: () -> Unit = {}) {
+    val look = LocalAppearance.current
+    BackgroundRow(tr("主题", "Theme"), look.musicBase && look.glass.background == 0) {
+        look.glass.scene(0)
         look.musicDefault(true)
-        prefs.scene(it)
         onSelect()
+    }
+    BackgroundRow(tr("流光", "Glow"), look.musicBase && look.glass.background == 1) {
+        look.glass.scene(1)
+        look.musicDefault(true)
+        onSelect()
+    }
+}
+
+@Composable
+internal fun MusicBackgroundRows(
+    current: PlaybackBackgroundMode,
+    select: (PlaybackBackgroundMode) -> Unit,
+    close: () -> Unit,
+    openGallery: () -> Unit
+) {
+    val look = LocalAppearance.current
+    val base = Styled && look.musicBase
+    if (Ios) ScenePicker(close)
+    else if (Styled) BackgroundRow(stringResource(R.string.ui_base), base) {
+        look.musicDefault(true)
+        close()
+    }
+    listOf(
+        PlaybackBackgroundMode.BLURRED_COVER to R.string.bg_blurred_cover,
+        PlaybackBackgroundMode.FOLIA_DUOTONE to R.string.bg_folia_duotone,
+        PlaybackBackgroundMode.SYSTEM_SOLID to R.string.bg_system_solid,
+        PlaybackBackgroundMode.CUSTOM_IMAGE to R.string.bg_custom_image
+    ).forEach { (mode, label) ->
+        BackgroundRow(stringResource(label), !base && current == mode) {
+            look.musicDefault(false)
+            select(mode)
+            close()
+            if (mode == PlaybackBackgroundMode.CUSTOM_IMAGE) openGallery()
+        }
     }
 }
 

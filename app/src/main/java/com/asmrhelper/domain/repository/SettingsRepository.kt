@@ -60,11 +60,9 @@ interface SettingsRepository {
     fun getHypnosisBackgroundType(): Flow<Int>
     suspend fun setHypnosisBackgroundType(type: Int)
 
-    // ── 通知与锁屏 ───────────────────────────────────
+    // ── 通知 ───────────────────────────────────
     fun getShowNotification(): Flow<Boolean>
     suspend fun setShowNotification(enabled: Boolean)
-    fun getShowOnLockScreen(): Flow<Boolean>
-    suspend fun setShowOnLockScreen(enabled: Boolean)
 
     // ── 触发特效参数 ─────────────────────────────────
     fun getTriggerParticleCount(): Flow<Int>

@@ -79,8 +79,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.asmrhelper.ui.components.MotionIcon as Icon
+import com.asmrhelper.ui.components.MotionButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SliderDefaults
@@ -175,9 +175,11 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     onBack: () -> Unit = {}
 ) {
-    var category by remember { mutableStateOf<SettingsCategory?>(null) }
-    androidx.activity.compose.BackHandler { if (category!=null) category=null else onBack() }
-    when (category) {
+    var category by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    if (!Ios) androidx.activity.compose.BackHandler { if (category!=null) category=null else onBack() }
+    com.asmrhelper.ui.components.IosPageStack(category, { if (it == null) 0 else 1 },
+        previous = null, pop = if (category == null) null else ({ category = null })) { current ->
+    when (current) {
         null -> SettingsHub(
             onOpen = { category = it },
             onNavigateToHistory = onNavigateToHistory,
@@ -193,6 +195,7 @@ fun SettingsScreen(
         SettingsCategory.LYRICS -> LyricsSettingsScreen(onBack = { category = null }, viewModel = viewModel)
         SettingsCategory.AUDIO_EFFECTS -> AudioEffectsSettingsScreen(onBack = { category = null }, viewModel = viewModel)
         SettingsCategory.ABOUT -> AboutSettingsScreen(onBack = { category = null })
+    }
     }
 }
 
@@ -232,7 +235,7 @@ private fun IosSettingsHub(
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(DarkSurface.copy(.94f))) {
                 group.forEachIndexed { i,link ->
                     if (i>0) HorizontalDivider(Modifier.padding(start=57.dp),thickness=.5.dp,color=TextPrimary.copy(.15f))
-                    Row(Modifier.fillMaxWidth().clickable(onClick=link.open).heightIn(min=52.dp)
+                    Row(Modifier.fillMaxWidth().appleClickable(onClick=link.open).heightIn(min=52.dp)
                         .padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.size(30.dp).background(link.color,RoundedCornerShape(8.dp)),contentAlignment=Alignment.Center) {
                             Icon(link.icon,null,Modifier.size(20.dp),tint=Color.White)
@@ -404,7 +407,7 @@ private fun SubScreenScaffold(
 }
 
 // ═══════════════════════════════════════════════════════════
-//  1. 个人偏好（隐私 + 通知与锁屏）
+//  1. 个人偏好（隐私 + 通知）
 // ═══════════════════════════════════════════════════════════
 
 @Composable
@@ -414,7 +417,6 @@ private fun PersonalPreferenceScreen(
 ) {
     val isPrivacyMode by viewModel.isPrivacyMode.collectAsStateWithLifecycle()
     val showNotification by viewModel.showNotification.collectAsStateWithLifecycle()
-    val showOnLockScreen by viewModel.showOnLockScreen.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val autoPlayEnabled by viewModel.autoPlayEnabled.collectAsStateWithLifecycle()
     val killOnTaskRemoved by viewModel.killOnTaskRemoved.collectAsStateWithLifecycle()
@@ -575,37 +577,6 @@ private fun PersonalPreferenceScreen(
                 Icon(Icons.Filled.ChevronRight, null, tint = TextHint, modifier = Modifier.size(20.dp))
             }
 
-            HorizontalDivider(color=if(Ios) TextPrimary.copy(.12f) else DarkSurfaceVariant.copy(.5f),
-                thickness=if(Ios) .5.dp else 1.dp,modifier=Modifier.padding(start=16.dp,end=if(Ios) 0.dp else 16.dp))
-
-            // 锁屏界面展示
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_lock_screen), color = TextPrimary, fontSize = 15.sp, fontWeight = themeWeight(FontWeight.Medium))
-                    Text(
-                        stringResource(R.string.settings_lock_screen_desc),
-                        color = TextHint,
-                        fontSize = 12.sp
-                    )
-                }
-                Switch(
-                    checked = showOnLockScreen,
-                    onCheckedChange = { viewModel.setShowOnLockScreen(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = LocalAccentColor.current,
-                        checkedTrackColor = LocalAccentColor.current.copy(alpha = 0.4f),
-                        uncheckedThumbColor = TextSecondary,
-                        uncheckedTrackColor = DarkSurfaceVariant
-                    )
-                )
-            }
-            WallpaperOptions(showOnLockScreen,isPrivacyMode)
         }
 
         SectionSpacer()
